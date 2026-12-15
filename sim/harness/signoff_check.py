@@ -52,7 +52,16 @@ RENDER_EXITS = (EXIT_T1, EXIT_BELOW_T1)
 BLOCK_KINDS = ("analog", "digital", "mixed-signal")
 REPORT_SCHEMA_VERSION = 1
 SATISFIED = ("met", "not_applicable")
-ROW_STATUSES = ("met", "unmet", "not_applicable", "met_by_composition")
+# Row statuses per the pinned contract (``docs/cli/signoff.md``, "items[]
+# entries"). ``not_applicable`` exists for item 6 of a digital partition only,
+# and ``met_by_composition`` for items 3 and 4 only; it is never a pass.
+T1_STATUSES = ("met", "unmet", "not_applicable", "met_by_composition")
+NOT_APPLICABLE_ITEM = 6
+COMPOSED_ITEMS = (3, 4)
+# The T2-T4 ladder rows: this repository has no mechanism to run a T2+ check.
+LADDER_TIERS = ("T2", "T3", "T4")
+LADDER_STATUS = "unmet"
+LADDER_REASON = "tier_not_supported"
 # The pinned grader's wording for an ``evidence`` field that is not an object:
 # "block manifest 'evidence' must be a JSON object, got list". The quoted
 # field name is part of the match so a root-array manifest, another field
@@ -124,6 +133,88 @@ def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _t1_row_problems(index: int, row: dict, kind: object) -> list[str]:
+    """Why a T1 row's status is not allowed for its item and partition."""
+    status = row.get("status")
+    name = f"items[{index}] T1 row (id {row.get('id')!r}, partition {row.get('partition')!r})"
+    if status not in T1_STATUSES:
+        return [f"{name} status {status!r} is not one of {', '.join(T1_STATUSES)}"]
+    item = row.get("id")
+    if status == "not_applicable":
+        # Only a digital partition's item 6 (a mixed-signal report's digital row,
+        # or a digital block's own row) may be recorded not_applicable.
+        digital = row.get("partition") == "digital" or (
+            kind == "digital" and row.get("partition") is None
+        )
+        if not (_is_int(item) and item == NOT_APPLICABLE_ITEM and digital):
+            return [
+                (
+                    f"{name} is not_applicable, which only item {NOT_APPLICABLE_ITEM} "
+                    "of a digital partition may be"
+                )
+            ]
+    if status == "met_by_composition" and not (
+        _is_int(item) and item in COMPOSED_ITEMS
+    ):
+        return [
+            (
+                f"{name} is met_by_composition, which only items "
+                f"{' and '.join(map(str, COMPOSED_ITEMS))} may be"
+            )
+        ]
+    if status == "unmet" and not isinstance(row.get("reason"), str):
+        return [f"{name} is unmet with reason {row.get('reason')!r}, not a string"]
+    return []
+
+
+def _ladder_problems(ladder: list[dict]) -> list[str]:
+    """The T2-T4 rows must be exactly the three unsupported ladder rungs."""
+    tiers = [row.get("tier") for row in ladder]
+    problems = []
+    if tiers != list(LADDER_TIERS):
+        problems.append(
+            f"tier report ladder rows are {tiers!r}, not {list(LADDER_TIERS)!r}"
+        )
+    for row in ladder:
+        if (
+            row.get("status") != LADDER_STATUS
+            or row.get("reason") != LADDER_REASON
+            or row.get("id") is not None
+        ):
+            problems.append(
+                f"ladder row {row.get('tier')!r} must be {LADDER_STATUS} with reason "
+                f"{LADDER_REASON!r} and no id, got status {row.get('status')!r}, "
+                f"reason {row.get('reason')!r}, id {row.get('id')!r}"
+            )
+    return problems
+
+
+def unmet_reason_counts(t1: list[dict]) -> dict[str, int]:
+    """Reason -> count over the unmet T1 rows, as the grader derives it."""
+    counts: dict[str, int] = {}
+    for row in t1:
+        reason = row.get("reason")
+        if row.get("status") == "unmet" and isinstance(reason, str):
+            counts[reason] = counts.get(reason, 0) + 1
+    return counts
+
+
+def _reason_count_problems(report: dict, t1: list[dict]) -> list[str]:
+    """``unmet_reason_counts`` is present exactly when a T1 row is unmet, and equals the rows."""
+    expected = unmet_reason_counts(t1)
+    reasons = report.get("unmet_reason_counts", {})
+    if not isinstance(reasons, dict):
+        return [f"unmet_reason_counts {reasons!r} is not an object"]
+    if not all(_is_int(value) for value in reasons.values()) or reasons != expected:
+        return [
+            (
+                f"unmet_reason_counts {reasons!r} does not match the unmet T1 rows "
+                f"in items[] ({expected!r})"
+            )
+        ]
+    return []
+
+
 def report_problems(report: object, exit_status: int) -> list[str]:
     """Why ``report`` is not a valid tier report for ``exit_status``.
 
@@ -159,13 +250,14 @@ def report_problems(report: object, exit_status: int) -> list[str]:
     ]
     if bad_rows:
         problems.append(f"items[{bad_rows[0]}] is not an object with a string tier")
-    t1 = [row for row in items if isinstance(row, dict) and row.get("tier") == "T1"]
+    rows = [row for row in items if isinstance(row, dict)]
+    t1 = [row for row in rows if row.get("tier") == "T1"]
+    ladder = [row for row in rows if row.get("tier") != "T1"]
+    kind = report.get("kind")
     for index, row in enumerate(items):
-        if isinstance(row, dict) and row.get("status") not in ROW_STATUSES:
-            problems.append(
-                f"items[{index}] {row.get('tier')!r} row status {row.get('status')!r} "
-                f"is not one of {', '.join(ROW_STATUSES)}"
-            )
+        if isinstance(row, dict) and row.get("tier") == "T1":
+            problems.extend(_t1_row_problems(index, row, kind))
+    problems.extend(_ladder_problems(ladder))
     if not t1:
         problems.append("tier report has no T1 rows")
     count = report.get("t1_item_count")
@@ -181,6 +273,14 @@ def report_problems(report: object, exit_status: int) -> list[str]:
             f"t1_met_count {report.get('t1_met_count')!r} does not match the "
             f"{met} met T1 rows in items[]"
         )
+    not_applicable = sum(row.get("status") == "not_applicable" for row in t1)
+    na_count = report.get("t1_not_applicable_count", 0)
+    if not _is_int(na_count) or na_count != not_applicable:
+        problems.append(
+            f"t1_not_applicable_count {report.get('t1_not_applicable_count')!r} "
+            f"does not match the {not_applicable} not_applicable T1 rows in items[]"
+        )
+    problems.extend(_reason_count_problems(report, t1))
     unmet = sum(row.get("status") not in SATISFIED for row in t1)
     if "tier" not in report:
         problems.append("tier report has no tier verdict")
@@ -202,7 +302,7 @@ def _verdict(status: int, report: dict) -> str:
         f"signoff: exit {status}, tier {json.dumps(report.get('tier'))}, "
         f"{report.get('t1_met_count')}/{report.get('t1_item_count')} T1 items met"
     )
-    reasons = report.get("unmet_reason_counts") or {}
+    reasons = report.get("unmet_reason_counts", {})
     if reasons:
         counted = ", ".join(f"{reason}: {count}" for reason, count in reasons.items())
         verdict += f" ({counted})"

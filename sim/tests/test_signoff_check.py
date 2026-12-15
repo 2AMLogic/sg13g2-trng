@@ -23,21 +23,41 @@ from pathlib import Path
 from harness import signoff_check
 
 PIN = "git+https://github.com/2AMLogic/klayout-tools@" + "0" * 40
-LADDER_ROW = {
-    "tier": "T2",
-    "id": None,
-    "status": "unmet",
-    "reason": "tier_not_supported",
-}
+LADDER_ROWS = [
+    {"tier": tier, "id": None, "status": "unmet", "reason": "tier_not_supported"}
+    for tier in ("T2", "T3", "T4")
+]
+LADDER_ROW = LADDER_ROWS[0]
 REJECTION = "klt signoff: block manifest 'evidence' must be a JSON object, got list"
 
 
-def t1_row(status: str, reason: str | None = None) -> dict:
-    return {"tier": "T1", "status": status, "reason": reason}
+def t1_row(
+    status: str,
+    reason: str | None = None,
+    id: int | None = None,
+    partition: str | None = None,
+) -> dict:
+    return {
+        "tier": "T1",
+        "id": id,
+        "partition": partition,
+        "status": status,
+        "reason": reason,
+    }
 
 
 def report(tier: str | None, t1_rows: list[dict], **overrides) -> dict:
-    """A tier report in the pinned CLI's documented shape."""
+    """A tier report in the pinned CLI's documented shape.
+
+    A row without an ``id`` is numbered in order and put in the analog
+    partition; ``unmet_reason_counts`` is derived from the rows the way the
+    grader derives it, and ``t1_not_applicable_count`` is present only when
+    some row is ``not_applicable``.
+    """
+    t1_rows = [
+        {**row, "id": row["id"] or n, "partition": row["partition"] or "analog"}
+        for n, row in enumerate(t1_rows, start=1)
+    ]
     out = {
         "schema_version": 1,
         "block": "sg13g2-trng",
@@ -45,8 +65,14 @@ def report(tier: str | None, t1_rows: list[dict], **overrides) -> dict:
         "tier": tier,
         "t1_item_count": len(t1_rows),
         "t1_met_count": sum(row["status"] == "met" for row in t1_rows),
-        "items": t1_rows + [LADDER_ROW],
+        "items": t1_rows + [dict(row) for row in LADDER_ROWS],
     }
+    not_applicable = sum(row["status"] == "not_applicable" for row in t1_rows)
+    if not_applicable:
+        out["t1_not_applicable_count"] = not_applicable
+    reasons = signoff_check.unmet_reason_counts(t1_rows)
+    if reasons:
+        out["unmet_reason_counts"] = reasons
     out.update(overrides)
     return out
 
@@ -96,8 +122,109 @@ class ReportProblemsTest(unittest.TestCase):
         self.assertEqual(signoff_check.report_problems(AT_T1, 0), [])
 
     def test_not_applicable_counts_as_satisfied(self):
-        at_t1 = report("T1", [t1_row("met"), t1_row("not_applicable")])
+        at_t1 = report(
+            "T1", [t1_row("met"), t1_row("not_applicable", None, 6, "digital")]
+        )
         self.assertEqual(signoff_check.report_problems(at_t1, 0), [])
+
+    def test_digital_block_item_6_not_applicable_is_valid(self):
+        at_t1 = report("T1", [t1_row("not_applicable", None, 6)], kind="digital")
+        at_t1["items"][0]["partition"] = None
+        self.assertEqual(signoff_check.report_problems(at_t1, 0), [])
+
+    def test_not_applicable_is_refused_outside_digital_item_6(self):
+        for name, row in {
+            "analog item 6": t1_row("not_applicable", None, 6, "analog"),
+            "digital item 5": t1_row("not_applicable", None, 5, "digital"),
+            "no id": t1_row("not_applicable", None, None, "digital"),
+        }.items():
+            with self.subTest(name):
+                bad = report("T1", [row])
+                bad["items"][0].update(id=row["id"], partition=row["partition"])
+                self.assertTrue(signoff_check.report_problems(bad, 0), name)
+
+    def test_all_rows_not_applicable_does_not_reach_t1(self):
+        rows = [t1_row("not_applicable", None, n, "analog") for n in range(1, 23)]
+        bad = report("T1", rows)
+        problems = signoff_check.report_problems(bad, 0)
+        self.assertTrue(problems)
+        self.assertIn("not_applicable", " ".join(problems))
+
+    def test_not_applicable_count_must_match_the_rows(self):
+        good = report(
+            "T1", [t1_row("met"), t1_row("not_applicable", None, 6, "digital")]
+        )
+        for value in (0, 2, True, "1"):
+            with self.subTest(value=value):
+                good["t1_not_applicable_count"] = value
+                self.assertTrue(signoff_check.report_problems(good, 0))
+        del good["t1_not_applicable_count"]
+        self.assertTrue(signoff_check.report_problems(good, 0))
+
+    def test_met_by_composition_is_only_for_items_3_and_4_and_never_t1(self):
+        composed = report(
+            None,
+            [t1_row("met_by_composition", None, 3), t1_row("met", None, 1)],
+            t1_composed_count=1,
+        )
+        composed["items"][0]["reason"] = "composed_from_sub_blocks_only"
+        self.assertEqual(signoff_check.report_problems(composed, 3), [])
+        bad_item = report(None, [t1_row("met_by_composition", None, 5)])
+        self.assertTrue(signoff_check.report_problems(bad_item, 3))
+        claimed_t1 = report("T1", [t1_row("met_by_composition", None, 4)])
+        self.assertTrue(signoff_check.report_problems(claimed_t1, 0))
+
+    def test_ladder_rows_must_be_the_three_unsupported_rungs(self):
+        base = report(None, [t1_row("unmet", "no_evidence")])
+        t1_only = base["items"][:1]
+        renamed = [dict(row) for row in LADDER_ROWS]
+        renamed[0]["tier"] = "T5"
+        as_met = [dict(row) for row in LADDER_ROWS]
+        as_met[1].update(status="met", reason=None)
+        wrong_reason = [dict(row) for row in LADDER_ROWS]
+        wrong_reason[2]["reason"] = "no_evidence"
+        with_id = [dict(row) for row in LADDER_ROWS]
+        with_id[0]["id"] = 1
+        for name, ladder in {
+            "removed": [],
+            "only T2": LADDER_ROWS[:1],
+            "duplicated": LADDER_ROWS + LADDER_ROWS[:1],
+            "T2 renamed T5": renamed,
+            "a rung met": as_met,
+            "wrong reason": wrong_reason,
+            "id set": with_id,
+        }.items():
+            with self.subTest(name):
+                bad = dict(base, items=t1_only + ladder)
+                self.assertTrue(signoff_check.report_problems(bad, 3), name)
+        for status in ("T2", "T3", "T4"):
+            with self.subTest(met=status):
+                bad = report(None, [t1_row("unmet", "no_evidence")])
+                for row in bad["items"]:
+                    if row["tier"] == status:
+                        row.update(status="met", reason=None)
+                self.assertTrue(signoff_check.report_problems(bad, 3))
+
+    def test_reason_counts_must_match_the_unmet_rows(self):
+        rows = [t1_row("unmet", "no_evidence"), t1_row("unmet", "stale_evidence")]
+        for name, value in {
+            "inflated": {"no_evidence": 999, "stale_evidence": 1},
+            "missing reason": {"no_evidence": 2},
+            "extra reason": {"no_evidence": 1, "stale_evidence": 1, "bogus": 1},
+            "non-integer": {"no_evidence": "1", "stale_evidence": True},
+            "empty list": [],
+            "nonempty list": ["no_evidence"],
+            "null": None,
+            "empty map": {},
+        }.items():
+            with self.subTest(name):
+                bad = report(None, rows, unmet_reason_counts=value)
+                self.assertTrue(signoff_check.report_problems(bad, 3), name)
+        absent = report(None, rows)
+        del absent["unmet_reason_counts"]
+        self.assertTrue(signoff_check.report_problems(absent, 3))
+        met_only = report("T1", [t1_row("met")], unmet_reason_counts={"no_evidence": 1})
+        self.assertTrue(signoff_check.report_problems(met_only, 0))
 
     def test_exit_3_with_a_t1_verdict_is_rejected(self):
         problems = signoff_check.report_problems(AT_T1, 3)
@@ -347,7 +474,6 @@ class CheckTest(unittest.TestCase):
                         run=FakeRun(result),
                     )
                 )
-
 
     def test_nonstandard_json_numbers_in_a_report_are_rejected(self):
         body = json.dumps(BELOW_T1).replace('"t1_met_count": 0', '"t1_met_count": NaN')
