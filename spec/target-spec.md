@@ -69,7 +69,16 @@ boundary and are not counted in AREA or power.
 bias, the N per-ring sampler cells, and the XOR that combines the sampled ring
 bits. *Digital*: from the `clk`-synchronized `raw_bit` register onward —
 synchronizer, per-ring liveness, RCT, APT, conditioner, FIFO, status and the
-streaming handshakes. The wire between them is one bit per sample clock.
+streaming handshakes. The partition is crossed by **N + 1 bits per sample
+clock**: the XOR-combined `raw_bit` and each ring's own sampled bit
+`ring_bit[i]` (internal signals, not ports), every one through its own
+synchronizer on `clk`. The per-ring liveness RCT needs `ring_bit[i]` because
+the combined bit keeps toggling while a single ring is stopped; a design that
+instead places a monitor beside the samplers must carry that monitor's failure
+indication across with the same synchronization and fault-handling checks. The
+IF and HT benches check these crossings with the raw tap active: a stopped
+ring is seen on its own `ring_bit[i]` while `raw_bit` still toggles, and
+`fault_src[2]` is set.
 
 **External components**: none required. Specifically:
 
@@ -131,7 +140,7 @@ and are not used.
 
 | Campaign | Set | Requirements |
 |---|---|---|
-| Mismatch Monte Carlo | `mos_tt_mismatch` at 25 °C/1.20 V, `mos_ss_mismatch` at 125 °C/1.08 V, `mos_ff_mismatch` at −40 °C/1.32 V | ≥ 1000 samples per point, `mm_ok = 1`, seed recorded per run (ngspice `setseed`); negative controls: `mm_ok = 0` (every mismatch term off — the spread must vanish) and the harness's corner sabotage (all sections forced typical — proves the process axes are live) |
+| Mismatch Monte Carlo | **Corner selection**: first screen all 45 PVT points with mismatch off and rank them by the entropy margin `Q_array / Q_H₀` (jitter statistics from the screening runs). The campaign covers the **three lowest-margin points** of that ranking plus the three fixed points `mos_tt_mismatch` at 25 °C/1.20 V, `mos_ss_mismatch` at 125 °C/1.08 V and `mos_ff_mismatch` at −40 °C/1.32 V (a fixed point that is also in the ranking counts once). If the ranking's margins at its third and fourth points differ by less than the screening uncertainty, the fourth point is covered too. | ≥ 1000 samples per point, `mm_ok = 1`, seed recorded per run (ngspice `setseed`); negative controls: `mm_ok = 0` (every mismatch term off — the spread must vanish) and the harness's corner sabotage (all sections forced typical — proves the process axes are live). **Pass criterion**: a sample passes when the entropy bound evaluated on that sample's own jitter statistics is ≥ the H-RAW floor under the entropy model of record. A point passes when at most 4 of 1000 samples fail (with n > 1000 samples, when the one-sided 95 % Clopper–Pearson upper limit on the failure fraction is < 1 %) — i.e. yield ≥ 99 % at 95 % confidence; H-RAW is met under mismatch only if every covered point passes. A point's pass is reported with the failure count, the sample count and the confidence limit, never as a bare "pass". |
 | Transient noise | every PVT point a statistical row binds at | ≥ 8 independent fresh-process runs per point; see the seed caveat under H-RAW |
 
 **Binding corner** — the corner at which a row is compared against its bound
@@ -152,7 +161,7 @@ Target and Stretch columns are reproduced verbatim in the repository
 | `RAW-TAP` | Raw tap and sample-clock window | Unconditioned, un-gated raw-bit tap at the sampler output. Fixed sample clock `f_s`: 8.0 MHz ≤ `f_s` ≤ `f_s,max`, where `f_s,max` is the ceiling the sizing law sets at the entropy-binding corner | — | Stat | both | entropy-binding corner for `f_s,max` |
 | `H-COND` | Conditioned output min-entropy | ≥ 0.99 bit/bit, credited per SP 800-90B §3.1.5.2 for a non-vetted conditioner; raw bypass tap preserved for SP 800-90B testing | full-entropy credit through a vetted conditioner | Stat | digital | follows H-RAW |
 | `COND` | Conditioner | 32-bit CRC-32 LFSR compressor, state cleared per block, K = 4 (128 raw bits in, one 32-bit word out) | K = 8; a vetted conditioner | Det | digital | — |
-| `HT` | Online health tests (NIST SP 800-90B §4.4) | Hardware RCT and APT on the raw stream, window W = 1024, false-positive rate α ≤ 2⁻³⁰ per evaluation (design point 2⁻⁴⁰: C_RCT = 81, C_APT = 824 at H₀ = 0.5), plus a per-ring liveness RCT, start-up holdoff and sticky fault flag | — | Det (cutoffs) | digital | — |
+| `HT` | Online health tests (NIST SP 800-90B §4.4) | Hardware RCT and APT on the raw stream, window W = 1024, false-positive rate α ≤ 2⁻³⁰ per evaluation per test (per-test design point 2⁻⁴³, so that all N + 1 per-sample tests and the APT stay inside a 2⁻⁴⁰ block budget for N ≤ 6: C_RCT = 87, C_APT = 828 at H₀ = 0.5), plus a per-ring liveness RCT on each ring's own sampled bit, start-up holdoff and sticky fault flag | — | Det (cutoffs) | digital | — |
 | `HT-FA` | Health-test false-alarm policy | A single trip gates output and re-runs the start-up test without latching; `fault` latches on a second trip. Worst-case intervals at `f_s` = 8.0 MHz: non-latching trip ≥ 1 day, spurious latch ≥ 10 years | — | Det | digital | — |
 | `TTFV` | Time-to-first-valid (start-up holdoff) | ≤ 150 µs after `enable` or `clear_fault` at `f_s` = 8.0 MHz (`data_valid` low until 1024 consecutive raw samples pass both tests and one conditioner block is ready) | — | Det | digital | slowest allowed `f_s` |
 | `RATE` | Conditioned throughput | ≥ 2.0 Mbit/s sustained at the conditioned port (`tt`, 1.2 V, 25 °C, `f_s` = 8.0 MHz, `data_ready` high) | ≥ 10 Mbit/s (`f_s` = 40 MHz, inside `f_s,max`) | Det | both | rate-binding corner for `f_s,max` |
@@ -162,7 +171,7 @@ Target and Stretch columns are reproduced verbatim in the repository
 | `AREA-EFF` | Area efficiency (layout economy) | `klt economy`: `bbox_tightness` = 1.0; `dead_margins_um` ≤ 5 µm on every edge; largest single empty region ≤ 10 % of the bounding box; utilization ≥ 0.40; `economy-review` verdict `pass` | utilization ≥ 0.60 | Det | both | — |
 | `IF` | Interface | 32-bit valid/ready conditioned stream; raw tap never gated; sticky `fault` with source bits; on-demand test; loads per "External boundary" | — | Det | digital | — |
 | `PDN` | Digital partition power delivery (T1 item 11) | All three reads of `flow/README.md` pass on the routed digital partition: `power.pdn: true` in the P&R response, `power_connectivity.status: "match"` in a gate-level `klt lvs`, and a `klt erc` supply read with one island per supply and zero `missing_tie` | — | Det | digital | — |
-| `CORNERS` | PVT and statistical corner matrix | 45-point analog PVT factorial, three paired digital liberty corners, mismatch Monte Carlo ≥ 1000 samples × 3 points, transient noise ≥ 8 runs per bound corner, as defined in "Operating box" | — | Det | both | — |
+| `CORNERS` | PVT and statistical corner matrix | 45-point analog PVT factorial, three paired digital liberty corners, mismatch Monte Carlo ≥ 1000 samples at each covered point (the 3 fixed points plus the 3 lowest-margin PVT points of a 45-point screen), transient noise ≥ 8 runs per bound corner, as defined in "Operating box" | — | Det | both | — |
 
 ## Test conditions
 
@@ -177,17 +186,17 @@ whose only evidence can be silicon says so and is not claimed earlier.
 | `ENT-SRC` | Ring array sized by the law under "Entropy model and sizing law"; rings at non-integer nominal frequency ratios; each ring on its own supply branch from the block rail (no shared segment between rings) | jitter-energy characterization of the delay cell (the `a` constant) across the factorial; aperture measurement of the sampler cell | — | `GATE` |
 | `H-RAW` | Transient-noise SPICE with calibrated physical noise (see "Entropy model"), at the entropy-binding corner, at the rated sample clock, ≥ 8 independent runs; deterministic runs are **not** evidence of entropy | Stochastic-model lower bound from measured jitter statistics (Baudet bound, see below), reported with its run count and the seed caveat of "Entropy model" §1; negative controls listed under INJ | SP 800-90B §6 IID/non-IID estimators on the raw tap | `GATE`, `TOOL-GAP` |
 | `RAW-TAP` | `f_s,max` computed from the measured `a`, `E_cycle` and sampler resolution at the entropy-binding corner with margin M = 1.5, and published in the characterization report | sizing tool with a `--check` that re-evaluates the inequality over the measured grid | re-derived from measured jitter | `GATE` |
-| `H-COND` | Output of COND fed by the behavioural raw model and by transient-noise raw streams; ≥ 10⁶ conditioned bits; credited per §3.1.5.2 with `n_in` = 128, `n_out` = `n_w` = 32, `h_in` = H-RAW × 128 | SP 800-90B §6.1/§6.2 estimators on the simulated stream (design-stage estimate, labelled as such) | SP 800-90B validation on the conditioned output | — |
+| `H-COND` | Output of COND fed by the behavioural raw model and by transient-noise raw streams; ≥ 10⁶ conditioned bits; credited per §3.1.5.2 with `n_in` = 128, `n_out` = `n_w` = 32, `h_in` = H-RAW × 128. The `Output_Entropy` term alone limits the credit below the 0.99 target for any raw H < 0.2657 bit/sample (31.00 bit per word, 0.96875 bit/bit, at H = 0.25); the 0.999 cap first binds near H = 0.2928 | SP 800-90B §6.1/§6.2 estimators on the simulated stream (design-stage estimate, labelled as such) | SP 800-90B validation on the conditioned output | — |
 | `COND` | RTL checked bit-exact against a normative behavioural model; state cleared at every block boundary; one output word a function of exactly 128 raw samples and of no earlier sample | cocotb bench, randomized and directed vectors | — | — |
-| `HT` | Both tests on the raw stream before conditioning, at full `f_s`, undecimated; APT evaluated once per 1024-sample window; RCT and liveness continuous; liveness is an RCT with `C_LIVE` = C_RCT on each ring's own sampled bit. Detection latency: APT ≤ 2048 samples, RCT ≤ 2 × C_RCT, liveness ≤ 2 × C_RCT | cocotb replay of RCT/APT over ≥ 10⁹ simulated raw samples from the behavioural model, false-positive rate measured and compared with α; cutoffs computed by the formula tool, not hard-coded | health-test counters read over operating life | — |
-| `HT-FA` | Arithmetic bound under the worst-case biased iid source at H₀ = 0.5 (RCT interval 1/(α·`f_s`), APT interval W/(α·`f_s`)), reproduced by the formula tool; the two-trip policy exercised in cocotb with injected single and repeated trips | formula tool `--check`; cocotb fault-policy bench | `trip_count` read over operating life | — |
+| `HT` | Both tests on the raw stream before conditioning, at full `f_s`, undecimated; APT evaluated once per 1024-sample window; RCT and liveness continuous; liveness is an RCT on each ring's own sampled bit `ring_bit[i]` (see "Partition boundary") with cutoff `C_LIVE` computed from the per-ring min-entropy `H_ring` — not from the XOR's H, which a single ring does not share (a ring's own bit has less entropy than the combined bit, so `C_LIVE` ≥ C_RCT). Detection latency: APT ≤ 2048 samples, RCT ≤ 2 × C_RCT, liveness ≤ 2 × C_LIVE | **Cutoff exactness**: directed vectors — a run of C−1 identical samples does not trip, a run of C does, for the RCT, the liveness RCT and an APT window with C−1 versus C matches. **Implementation rate check**: cocotb replay of the RTL against the behavioural model on a biased iid source at an *elevated* α (2⁻²⁰, where ≥ 10⁹ samples give an observable count), observed trip rate compared with the formula within its confidence interval. The analytic α (2⁻⁴³ per test) is an arithmetic result; a simulation of 10⁹ samples with zero trips only bounds the per-trial rate below ≈ 3 × 10⁻⁹ at 95 % one-sided, which is above 2⁻³⁰, so it is an implementation check and never evidence of the α bound. Cutoffs computed by the formula tool, not hard-coded | health-test counters read over operating life | — |
+| `HT-FA` | Arithmetic bound for the **whole block** under the stated healthy-source assumptions (see "Health-test parameters", false-alarm bound): every trip source — the raw RCT, the APT and the N per-ring liveness RCTs — is combined by a union bound, the first-trip interval is `1/(α_block·f_s)` and the retrip probability within the restart window is bounded separately; reproduced by the formula tool. The two-trip policy exercised in cocotb with injected single and repeated trips, including a trip on a ring's liveness test while the others run | formula tool `--check`; cocotb fault-policy bench | `trip_count` read over operating life | — |
 | `TTFV` | Cycle count from `enable` rising to first `data_valid`, `data_ready` high | cocotb bench; arithmetic: (1024 + 128 + 4) sample periods = 144.5 µs at 8.0 MHz | — | — |
 | `RATE` | Sustained: counted over ≥ 10⁶ sample periods with `data_ready` high; the floor is `f_s` ÷ K | gate-level simulation of the digital partition; `f_s,max` from RAW-TAP must exceed 8.0 MHz for the row to be met | — | `HIGH-RISK`, `GATE` |
-| `INJ` | Statistical (the entropy half) with a deterministic fault-latency bound. Ripple source `30 mV × sin(2πf·t)` in series with `VDD`; f on a geometric sweep 10 kHz–200 MHz at ≥ 20 points per decade plus a dense set (±5 %, 21 points) around every `f_osc,i`/m and m·`f_osc,i` for m ≤ 16 and every `f_s`/m, m ≤ 16. At each point: ≥ 8 transient-noise runs at the binding corner | Model H-RAW at every point (bound ≥ 0.50), or `fault` within 2048 samples. Negative controls, each with zero physical noise: (a) rings driven to one common frequency — RCT or APT must latch `fault`; (b) one ring stopped — liveness must latch `fault`; (c) rings at non-integer ratios — the statistical battery must show the entropy collapse, and whether RCT/APT respond is recorded, not assumed | conducted ripple injection on the supply pin | — |
+| `INJ` | Statistical (the entropy half) with a deterministic fault-latency bound. Ripple source `30 mV × sin(2πf·t)` in series with `VDD`; f on a geometric sweep 10 kHz–200 MHz at ≥ 20 points per decade plus a dense set (±5 %, 21 points) around every `f_osc,i`/m and m·`f_osc,i` for m ≤ 16 and every `f_s`/m, m ≤ 16. At each point: ≥ 8 transient-noise runs at the binding corner | Model H-RAW at every point (bound ≥ 0.50), or `fault` within 2048 samples. Negative controls, each with zero physical noise: (a) rings driven to one common frequency — RCT or APT must latch `fault`; (b) one ring stopped while the other rings run and `raw_bit` keeps toggling — the liveness test on that ring's `ring_bit[i]` must trip and the two-trip policy must latch `fault` with `fault_src[2]` set; (c) rings at non-integer ratios — the statistical battery must show the entropy collapse, and whether RCT/APT respond is recorded, not assumed | conducted ripple injection on the supply pin | — |
 | `PWR` | Average `VDD` current over ≥ 1024 sample periods, all outputs loaded with 50 fF and toggling, `data_ready` high; analog at `mos_tt`/25 °C/1.20 V, digital at `sg13g2_stdcell_typ_1p20V_25C` | SPICE for the analog partition; gate-level activity-based power for the digital partition; roll-up with both terms labelled | current measurement | — |
 | `AREA` | Bounding-box area of the top-level block in the committed GDS, guard ring included, pad ring excluded, read from `klt economy` | `klt economy` on the composed layout | — | — |
 | `AREA-EFF` | `klt economy` with `--area-eff-*` bounds from the row, on the same layout; `economy-review` verdict recorded beside the numbers | `klt economy --area-eff-...` report and the review artifact | — | — |
-| `IF` | cocotb benches: valid/ready protocol, raw tap available in every state including `fault`, `clear_fault` and `test_req` behaviour; STA on the three liberty corners with the stated loads | protocol benches; `klt sta` across the three corners | — | — |
+| `IF` | cocotb benches: valid/ready protocol, raw tap available in every state including `fault`, `clear_fault` and `test_req` behaviour; the N + 1 partition crossings (`raw_bit` and each `ring_bit[i]`) synchronized, with a stopped ring detected and latched while the raw tap is active and the consumer applies backpressure (`data_ready` low); STA on the three liberty corners with the stated loads | protocol benches; `klt sta` across the three corners | — | — |
 | `PDN` | The three reads of `flow/README.md` on the routed digital partition; every `klt place-and-route` request carries a `power` block | `klt place-and-route`, `klt lvs` (`reference.form: gate-level-verilog`), `klt erc` reports | — | `GATE` (no tap or endcap master in the pinned library — see "Power delivery") |
 | `CORNERS` | Every Det row: full factorial pass/fail with the binding corner recorded. Every Stat row: Monte Carlo and transient-noise campaigns with the stated seeds and counts | `klt sim` envelopes per row; `klt yield` for the statistical rows | corner and operating-life characterization | `TOOL-GAP` (transient-noise seeds) |
 
@@ -249,15 +258,37 @@ bit of that ring by (L, as quoted by S — gf180-trng DR-0007)
 H ≥ 1 − (4 / (π² · ln 2)) · exp(−4π² · Q₁)
 ```
 
-For N independent rings whose sampled bits are XOR-combined the variances
-add, `Q_array = Σ Q_i`, and the bound holds with `Q₁` replaced by `Q_array`.
-No "piling-up" bonus is credited for the XOR (the single-ring bound is used
-unchanged). That is gf180-trng's conservative reading (S, DR-0007 §2), kept
-here: its argument for a bonus rests on a first-harmonic truncation of the
-phase distribution that is invalid exactly in the low-Q regime this design
-works in.
+**Status of this expression: a planning estimate, not a bound.** Three
+defects keep it from setting an acceptance decision:
 
-`H = 0.5` requires `Q_H₀ = 3.96 × 10⁻³`; `H = 0.75` requires `2.15 × 10⁻²`.
+- It is not a bound at low Q. At `Q = 0` — a deterministic ring with a known
+  initial state — it returns `1 − 4/(π²·ln 2) = 0.4153 bit/sample`, although
+  the min-entropy of such a source is 0. Baudet et al. (Corollary 1,
+  equations 13–14) give an *average conditional Shannon* entropy and retain
+  an asymptotic remainder; dropping the remainder and reading the result as
+  a conditional min-entropy floor is not justified for small `Q`, which is
+  the regime the sizing law targets (L, Baudet et al., J. Cryptology 24,
+  pp. 403–405).
+- It describes one sampled ring. Summing `Q_i` for rings that are sampled
+  *separately* and XOR-combined is a statement about summed phases, not about
+  the XOR of separately sampled bits. For independent bits the XOR bias obeys
+  `E[(−1)^XOR] = ∏ E[(−1)^bit_i]`; whether that product yields the claimed
+  entropy, with dependence between rings (shared supply, injection) and sample
+  history accounted for, is not derived here.
+- The no-"piling-up" reading (gf180-trng, S, DR-0007 §2) keeps the
+  single-ring expression unchanged with `Q_array`; that choice is
+  conservative about the XOR but inherits both defects above.
+
+Consequences, binding on every number below that derives from the expression:
+`Q_H₀`, the sizing law's threshold, `f_s,max` and the rate table in DR-0001
+are **planning estimates**. The H-RAW **acceptance decision stays open** until
+a conditional min-entropy bound valid at low `Q` and for the sampled-XOR
+topology is derived (or cited) and recorded — open item 8 — and the sizing
+law is re-evaluated against it. The H-RAW *target* (≥ 0.50 bit/sample) is not
+changed by this.
+
+For planning only: `H = 0.5` corresponds to `Q_H₀ = 3.96 × 10⁻³` and
+`H = 0.75` to `2.15 × 10⁻²` under the expression above.
 
 ### 3. The sizing law
 
@@ -306,7 +337,9 @@ period `T₀`, ring count N, ring power). All three must hold at once:
    source.
 
 `f_s,max` — the RAW-TAP ceiling — is the largest `1/T_s` at which constraint
-1 holds with M = 1.5 at the entropy-binding corner. It is a ceiling on what
+1 holds with M = 1.5 at the entropy-binding corner. Until open item 8 closes,
+the threshold `Q_H₀` it uses is a planning estimate, so `f_s,max` and the
+rate table derived from it in DR-0001 are planning estimates too. It is a ceiling on what
 an integrator may clock, not a target: above it the H-RAW floor is void.
 
 ### 4. Why these rows carry `HIGH-RISK`
@@ -338,26 +371,66 @@ cutoffs are never looser than the measured H supports.
 - **APT**, binary source, window `W = 1024`: `C_APT` is the smallest `C` with
   `Pr(B ≥ C) ≤ α` for `B ~ Binomial(W, 2^(−H))` — the standard's own
   spreadsheet form `1 + CRITBINOM(W, 2^(−H), 1 − α)`.
-- **α**: the row's bound is α ≤ 2⁻³⁰ per evaluation. The design point is
-  **2⁻⁴⁰**, inside the band SP 800-90B §4.3 recommends (2⁻²⁰ to 2⁻⁴⁰) and
-  the value gf180-trng ratified and sky130-trng adopted, chosen here for the
-  rate: the RCT's
-  worst-case false-alarm rate is α per sample, 134 s apart at 2⁻³⁰ and 8 MHz.
+- **α**: the row's bound is α ≤ 2⁻³⁰ per evaluation, per test. The block
+  runs N + 1 per-sample tests (the raw RCT and N liveness RCTs) and one APT
+  per window, any of which gates the output, so the **block** budget is
+  2⁻⁴⁰ (the top of the band SP 800-90B §4.3 recommends, 2⁻²⁰ to 2⁻⁴⁰; the
+  value gf180-trng ratified and sky130-trng adopted *for its single raw
+  stream*). The **per-test design point is 2⁻⁴³**, which keeps the block
+  inside 2⁻⁴⁰ for N ≤ 6 (see the false-alarm bound below). A test's
+  worst-case false-alarm rate is α per sample for an RCT, 134 s apart at
+  2⁻³⁰ and 8 MHz.
 
 Cutoffs at the design-point H₀ = 0.5, and at the stretch:
 
 | α | H = 0.50: C_RCT / C_APT | H = 0.75: C_RCT / C_APT | H = 1.00: C_RCT / C_APT |
 |---|---|---|---|
 | 2⁻³⁰ (bound) | 61 / 810 | 41 / 703 | 31 / 609 |
-| 2⁻⁴⁰ (design point) | **81 / 824** | 55 / 719 | 41 / 625 |
+| 2⁻⁴⁰ (single-stream budget) | 81 / 824 | 55 / 719 | 41 / 625 |
+| 2⁻⁴³ (per-test design point) | **87 / 828** | 59 / 723 | 44 / 630 |
 
-The 2⁻⁴⁰ column reproduces gf180-trng DR-0002's table and the formula
-reproduces SP 800-90B Table 2 exactly (DR-0001 §"Reproduction").
+The 2⁻⁴⁰ row reproduces gf180-trng DR-0002's table and the formula
+reproduces SP 800-90B Table 2 exactly (DR-0001 §"Reproduction"); the 2⁻⁴³ row
+is the same formula at the smaller per-test α.
+
+**False-alarm bound for the block.** Stated assumptions: the source is
+healthy, i.e. the raw stream has min-entropy at least H₀ per sample; each
+ring's own sampled bit has min-entropy at least `H_ring` (a *measured*
+per-ring quantity, below H₀ in general because a ring's own bit carries only
+its share of the jitter), and each liveness cutoff `C_LIVE = 1 + ⌈(−log₂ α) /
+H_ring⌉` is computed from it; the APT is evaluated once per W samples.
+Per-sample trip probability, by union bound over every trip source (no
+independence assumed):
+
+```
+α_block ≤ (N + 1)·α_test + α_test / W          (RCT + N liveness; APT per window)
+```
+
+At α_test = 2⁻⁴³, N = 6: α_block = 7.96 × 10⁻¹³ < 2⁻⁴⁰ = 9.09 × 10⁻¹³, so the
+first-trip interval is at least `1/(α_block·f_s)` = 1.8 days at 8.0 MHz —
+the HT-FA target of 1 day holds with margin only for N ≤ 6 (the N + 1 per-sample
+tests each at 2⁻⁴⁰ would give about 1.59/(N + 1) days, below 1 day for N ≥ 1).
+The second trip is conditioned on the first: a healthy source at the
+worst-case bias, restarted with cleared counters, can retrip from a run in
+progress (probability ≤ α per test) or from any new run inside the 1024-sample
+restart window, so
+
+```
+P(second trip | first) ≤ W·α_block + (N + 2)·α_test ≈ 8.2 × 10⁻¹⁰
+```
+
+and the spurious-latch interval is the first-trip interval divided by it —
+about 6 × 10⁶ years at 8.0 MHz, N = 6, against the 10-year target. All three
+numbers are reproduced by the formula tool, not computed by hand. They are
+*analytic* results; a simulation of the implementation is a separate check
+(see the HT test condition).
 
 **Degeneracy floor.** `C_APT` cannot exceed W. At 2⁻⁴⁰ it reaches 1024 at
-H = 0.04 and no valid cutoff exists at H ≤ 0.03: the APT can never trip and
-the block would carry a health test that is structurally unable to fail.
-This parameterization is meaningful only for H ≳ 0.05. If the measured H
+H = 0.04 and no valid cutoff exists at H ≤ 0.03; at the per-test design
+point 2⁻⁴³ no valid cutoff exists at H ≤ 0.04 (C_APT = 1023 at H = 0.05): the
+APT can never trip and the block would carry a health test that is
+structurally unable to fail. This parameterization is meaningful only for
+H ≳ 0.06. If the measured H
 lands below that, the response is structural (decimation ahead of the tests,
 a larger W, or fixing the source) by superseding record — never a lower row
 of the table.
@@ -491,3 +564,12 @@ Each names its gate. None blocks design work on the rows it does not touch.
    a serialized AES-CBC-MAC or SHA-3 conditioner in `sg13g2_stdcell`. The
    only fleet figure is gf180-trng's (88–124 % of its block budget at 3.3 V);
    this library's gate is smaller, so the answer may differ.
+8. **Conditional min-entropy bound for the sampled-XOR topology** — not
+   derived. The Baudet-form expression of "Jitter to phase, phase to
+   entropy" returns 0.4153 bit/sample at `Q = 0` and is not a min-entropy
+   bound for the XOR of separately sampled rings. Gate for the H-RAW verdict,
+   `Q_H₀`, `f_s,max` and the rate table. Closed by a derivation or citation
+   valid at low `Q`, with ring dependence and sample history accounted for,
+   recorded by a superseding or amending record.
+9. **Per-ring min-entropy `H_ring`** — unmeasured. Gate for `C_LIVE`, the
+   liveness detection latency and the liveness term of the false-alarm bound.
