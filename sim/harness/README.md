@@ -381,10 +381,11 @@ PDK except the analog smoke's SPICE stage.
 | `cd sim && python3 -m harness.smoke` | pinned PDK + OSDI-capable ngspice | Analog smoke: estimator self-check, then `ro-smoke` at `tt`, `ss` and `tt_mismatch`. `--require-pdk` fails a skip; `--allow-toolchain-drift` runs despite a pin drift; `--json` prints the full report. |
 | `python3 verification/smoke.py` | cocotb + Icarus (`iverilog`, `vvp`); no PDK | Digital smoke: compiles `rtl/trng_health_test.v` and runs the cocotb bench against `verification/health_model.py`. `--require-tools` fails a skip; `--json` prints the full report. |
 
-Test modules carry no `__init__.py` and put their package root on
-`sys.path` themselves, so the same tree runs under `unittest discover`
-(give `-s <dir>/tests -t <dir>/tests`) and under pytest's default import
-mode. Test basenames are unique across the two trees for the same reason.
+The unittest commands above use each `tests/` directory as its discovery
+root. CI discovers packaged suites from their parent directory so unittest
+can call the package's `load_tests` hook. The test modules add their source
+directories to `sys.path` and use unique basenames so pytest can collect
+both trees together.
 
 Exit codes are shared by both smokes: `0` pass or skip, `1` a failed check
 or a skipped smoke run with `--require-*`, `2` a malformed fixture. The
