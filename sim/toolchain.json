@@ -1,0 +1,27 @@
+{
+  "_comment": [
+    "Pinned toolchain for this repo's sim/ evidence, CHECKED (not merely recorded)",
+    "before any PVT point is simulated (sim/harness/toolchain.py). Same shape and",
+    "the same sg13g2 pins as the sibling canaries (2AMLogic/sg13g2-comparator,",
+    "2AMLogic/sg13g2-ldo): re-derived against this repo's install, not copied blind.",
+    "  pdk_version        exact IHP-Open-PDK release, read from the installed checkout's",
+    "                     .fetched-version marker (sim/pdk.json release_marker). EXACT,",
+    "                     because the release IS the device models: a different one",
+    "                     silently yields numbers no other record in sim/ is comparable",
+    "                     with. 0.3.0 is the release the fleet's fetch recipe installs",
+    "                     (IHP-GmbH/IHP-Open-PDK tag v0.3.0).",
+    "  ngspice_min_major  floor, not an exact match -- newer is allowed and recorded;",
+    "                     older is refused. SG13G2's PSP103 models load from OSDI, and",
+    "                     that .osdi targets OSDI ABI v0.4, which ngspice releases before",
+    "                     46 reject at load ('NGSPICE only supports OSDI v0.3 but ...",
+    "                     targets v0.4!'). Ubuntu noble's apt ngspice is 42, and an",
+    "                     ngspice built without OSDI has no pre_osdi command at all.",
+    "  python_min         floor, as 'major.minor'. The harness and its block-specific",
+    "                     modules are stdlib-only; sim/tests/test_sg13g2.py parses them",
+    "                     at this version's grammar so the floor stays checkable.",
+    "A drift is fatal by default; --allow-toolchain-drift overrides it and is recorded."
+  ],
+  "pdk_version": "0.3.0",
+  "ngspice_min_major": 46,
+  "python_min": "3.9"
+}

@@ -1,0 +1,56 @@
+{
+  "_fixture": [
+    "FIXTURE VALUES for the sg13_lv smoke deck (issue #3). Nothing in this file is a",
+    "ratified spec row: the entropy floor, the sample period and the jitter floor are",
+    "placeholders that let the smoke pass and fail for the right reasons until issue #1",
+    "ratifies the raw min-entropy target and the jitter evidence behind it.",
+    "  points                  the PVT points to run: corner (registered name), temp_c, vdd and a",
+    "                          role, exactly one each of nominal (mos_tt), alternate (mos_ss) and",
+    "                          mismatch (mos_tt_mismatch, the agauss includes)",
+    "  threshold_v             crossing level for edge-time extraction from the exported waveform",
+    "  jitter_floor_sigma_1_s  a graded source must reach this one-period jitter; the noiseless",
+    "                          smoke deck must stay BELOW it (the zero-noise negative control)",
+    "  t_sample_s              sampler period the Q / H bound is evaluated at",
+    "  min_h_bound             Baudet-bound entropy a graded source must reach",
+    "  min_period_ratio_delta  |T(ss)/T(tt) - 1| must exceed this: the process sections switch",
+    "  min_mismatch_ratio_delta|T(tt_mismatch)/T(tt) - 1| must exceed this: the agauss include draws",
+    "The limits were set from the first local run (ngspice-47 with OSDI, IHP-Open-PDK 0.3.0,",
+    "2026-12-15): period tt 320.1 ps, ss 390.2 ps (+21.9 %), tt_mismatch 323.2 ps (+0.95 %);",
+    "the noiseless deck's numerical sigma_1 is at most 4.4e-18 s with the deck's tight",
+    "tolerances (7e-14 s at ngspice defaults), far below jitter_floor_sigma_1_s, while a real",
+    "ring's thermal period jitter is picoseconds and clears it.",
+    "The tt_mismatch point's agauss draws are NOT reproducible run to run on",
+    "ngspice-47: neither `set rndseed` nor `pre_set rndseed` pinned them, so its",
+    "period moves by a few percent between runs. The smoke only requires the",
+    "mismatch include to take effect; pinning the seed is follow-up work."
+  ],
+  "points": [
+    {
+      "corner": "tt",
+      "temp_c": 27,
+      "vdd": 1.2,
+      "role": "nominal"
+    },
+    {
+      "corner": "ss",
+      "temp_c": 27,
+      "vdd": 1.2,
+      "role": "alternate"
+    },
+    {
+      "corner": "tt_mismatch",
+      "temp_c": 27,
+      "vdd": 1.2,
+      "role": "mismatch"
+    }
+  ],
+  "threshold_v": 0.6,
+  "wave_file": "ro_out.txt",
+  "checks": {
+    "jitter_floor_sigma_1_s": 1e-13,
+    "t_sample_s": 5e-07,
+    "min_h_bound": 0.5,
+    "min_period_ratio_delta": 0.05,
+    "min_mismatch_ratio_delta": 0.0001
+  }
+}
