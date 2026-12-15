@@ -1,0 +1,33 @@
+{
+  "_comment": [
+    "The block manifest `klt signoff --manifest` grades (klayout-tools",
+    "docs/cli/signoff.md, \"Tier-verdict report\"). It is the machine-readable",
+    "form of this block's T1 evidence state: every T1 checklist item with no",
+    "citation here renders `unmet` / `no_evidence`, the report says",
+    "`tier: null` and the grader exits 3, which CI accepts as the honest",
+    "verdict of a block that is not at T1 rather than as a failure.",
+    "",
+    "  block     identifies this block's row in the fleet tier roll-up.",
+    "  kind      `mixed-signal`: an analog entropy source and digitizer",
+    "            beside a digital conditioner and health-test section, so",
+    "            both columns of the per-kind items (1, 2, 5, 7, 11) apply,",
+    "            once per partition. `partition_boundary` is deliberately not",
+    "            declared yet: which nets and cells belong to which side is a",
+    "            design decision this repo has not made.",
+    "  evidence  item id -> evidence entry. Empty on purpose: no `klt`",
+    "            evidence envelope exists yet. Add an entry as each piece of",
+    "            design and verification lands, citing a committed `klt`",
+    "            JSON envelope and pinning its `content_hash` where the",
+    "            envelope records one, so a stale citation fails loudly",
+    "            instead of passing silently.",
+    "",
+    "Tiers are graded per block per PDK; this one is IHP SG13G2",
+    "(IHP-GmbH/IHP-Open-PDK). The grader is installed at the exact commit",
+    "pinned in layout/toolchain.json (`klt_install`), and CI runs it",
+    "through sim/harness/signoff_check.py on every pull request,",
+    "merge-queue candidate and push to main."
+  ],
+  "block": "sg13g2-trng",
+  "kind": "mixed-signal",
+  "evidence": {}
+}
