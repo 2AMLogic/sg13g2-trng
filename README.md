@@ -97,6 +97,7 @@ flow/          synthesis + place-and-route (Yosys, OpenROAD)
 layout/        physical verification (DRC/LVS) + its tooling; artifact locations set by the adopted flow
 measurements/  silicon characterization (empty until tape-out)
 rtl/           Verilog sources
+signoff/       block manifest graded by `klt signoff` against the T1 evidence tiers
 sim/           analog testbenches + PVT corner results
 spec/          ratified spec + decision records
 verification/  cocotb testbenches
