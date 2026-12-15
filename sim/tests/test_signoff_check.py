@@ -126,6 +126,32 @@ class ReportProblemsTest(unittest.TestCase):
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("t1_item_count", problems[0])
 
+    def test_json_booleans_are_not_counts_or_versions(self):
+        for field, value in (
+            ("schema_version", True),
+            ("t1_met_count", False),
+            ("t1_item_count", True),
+        ):
+            with self.subTest(field=field):
+                bad = report(None, [t1_row("unmet", "no_evidence")], **{field: value})
+                if field == "t1_item_count":
+                    bad[field] = True  # equals len(t1) == 1 numerically
+                problems = signoff_check.report_problems(bad, 3)
+                self.assertTrue(problems, field)
+
+    def test_every_ladder_row_needs_a_valid_status(self):
+        for status in ("missing", "bogus", None):
+            with self.subTest(status=status):
+                bad = report(None, [t1_row("unmet", "no_evidence")])
+                row = dict(LADDER_ROW)
+                if status == "missing":
+                    del row["status"]
+                else:
+                    row["status"] = status
+                bad["items"] = bad["items"][:-1] + [row]
+                problems = signoff_check.report_problems(bad, 3)
+                self.assertTrue(problems, status)
+
     def test_error_envelope_is_rejected_whatever_the_exit_status(self):
         for status in (0, 1, 3):
             with self.subTest(status=status):
@@ -337,6 +363,21 @@ class CheckTest(unittest.TestCase):
             "klt signoff: manifest file not found: /nope.json",
             "klt signoff: block manifest is not valid JSON",
             "",
+        ):
+            with self.subTest(stderr=stderr):
+                problems = signoff_check.check(
+                    self.manifest,
+                    self.toolchain,
+                    expect_rejected=True,
+                    run=FakeRun(completed(1, stderr=stderr)),
+                )
+                self.assertEqual(len(problems), 1, problems)
+
+    def test_wrong_field_or_root_array_does_not_satisfy_the_control(self):
+        for stderr in (
+            "klt signoff: block manifest must be a JSON object, got list",
+            "klt signoff: block manifest 'disclosed_evidence' must be a JSON object, got list",
+            "klt signoff: manifest file not found: /tmp/array-evidence.json (JSON object)",
         ):
             with self.subTest(stderr=stderr):
                 problems = signoff_check.check(

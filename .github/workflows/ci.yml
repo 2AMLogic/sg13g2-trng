@@ -34,10 +34,11 @@ jobs:
         run: |
           total=0
           for dir in sim verification views; do
-            # Run discovery whenever the tests tree holds a test_*.py at any
-            # depth, so a suite whose tests are all in subpackages still runs.
+            # Run discovery whenever the tests tree holds a file matching
+            # unittest's default pattern (test*.py) at any depth, so the
+            # precheck and discovery agree and nested suites still run.
             [ -d "$dir/tests" ] || continue
-            [ -n "$(find "$dir/tests" -name 'test_*.py' -print -quit)" ] || continue
+            [ -n "$(find "$dir/tests" -name 'test*.py' -print -quit)" ] || continue
             echo "== $dir/tests"
             output="$(cd "$dir" && python3 -m unittest discover -s tests -t . -v 2>&1)" \
               || { printf '%s\n' "$output"; exit 1; }

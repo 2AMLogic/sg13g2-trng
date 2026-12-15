@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -52,7 +53,13 @@ BLOCK_KINDS = ("analog", "digital", "mixed-signal")
 REPORT_SCHEMA_VERSION = 1
 SATISFIED = ("met", "not_applicable")
 ROW_STATUSES = ("met", "unmet", "not_applicable", "met_by_composition")
-EVIDENCE_TYPE_DIAGNOSTIC = "evidence"
+# The pinned grader's wording for an ``evidence`` field that is not an object:
+# "block manifest 'evidence' must be a JSON object, got list". The quoted
+# field name is part of the match so a root-array manifest, another field
+# (``'disclosed_evidence'``) or a file name containing "evidence" cannot pass.
+EVIDENCE_TYPE_DIAGNOSTIC = re.compile(
+    r"'evidence' must be a JSON object, got (?:list|array)"
+)
 RUNNER = "uvx"
 
 
@@ -112,6 +119,11 @@ def grade(
     return done.returncode, done.stdout, done.stderr
 
 
+def _is_int(value: object) -> bool:
+    """A JSON integer; ``bool`` is an ``int`` subclass in Python but not a count."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def report_problems(report: object, exit_status: int) -> list[str]:
     """Why ``report`` is not a valid tier report for ``exit_status``.
 
@@ -127,7 +139,8 @@ def report_problems(report: object, exit_status: int) -> list[str]:
             f"grader returned an error envelope instead of a report: {report['error']}"
         ]
     problems = []
-    if report.get("schema_version") != REPORT_SCHEMA_VERSION:
+    version = report.get("schema_version")
+    if not _is_int(version) or version != REPORT_SCHEMA_VERSION:
         problems.append(
             f"tier report schema_version {report.get('schema_version')!r} "
             f"is not {REPORT_SCHEMA_VERSION}"
@@ -148,24 +161,22 @@ def report_problems(report: object, exit_status: int) -> list[str]:
         problems.append(f"items[{bad_rows[0]}] is not an object with a string tier")
     t1 = [row for row in items if isinstance(row, dict) and row.get("tier") == "T1"]
     for index, row in enumerate(items):
-        if (
-            isinstance(row, dict)
-            and row.get("tier") == "T1"
-            and row.get("status") not in ROW_STATUSES
-        ):
+        if isinstance(row, dict) and row.get("status") not in ROW_STATUSES:
             problems.append(
-                f"items[{index}] T1 row status {row.get('status')!r} is not one of "
-                f"{', '.join(ROW_STATUSES)}"
+                f"items[{index}] {row.get('tier')!r} row status {row.get('status')!r} "
+                f"is not one of {', '.join(ROW_STATUSES)}"
             )
     if not t1:
         problems.append("tier report has no T1 rows")
-    if report.get("t1_item_count") != len(t1):
+    count = report.get("t1_item_count")
+    if not _is_int(count) or count != len(t1):
         problems.append(
             f"t1_item_count {report.get('t1_item_count')!r} does not match the "
             f"{len(t1)} T1 rows in items[]"
         )
     met = sum(row.get("status") == "met" for row in t1)
-    if report.get("t1_met_count") != met:
+    met_count = report.get("t1_met_count")
+    if not _is_int(met_count) or met_count != met:
         problems.append(
             f"t1_met_count {report.get('t1_met_count')!r} does not match the "
             f"{met} met T1 rows in items[]"
@@ -214,8 +225,7 @@ def _is_evidence_type_error(detail: str) -> bool:
     An unrelated exit 1 (a missing file, bad JSON, a bad ``kind``) must not
     satisfy the negative control, so the diagnostic is part of the check.
     """
-    lowered = detail.lower()
-    return EVIDENCE_TYPE_DIAGNOSTIC in lowered and "json object" in lowered
+    return EVIDENCE_TYPE_DIAGNOSTIC.search(detail) is not None
 
 
 def _evaluate(
