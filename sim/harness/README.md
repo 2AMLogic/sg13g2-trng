@@ -337,7 +337,7 @@ and changes nothing in the core:
 | Module | What it adds | Core extension point it uses |
 |---|---|---|
 | `sg13g2.py` | Binds the generic `tt`/`ff`/`ss`/`fs`/`sf` corners to `cornerMOSlv.lib`'s `mos_*` sections, registers the `*_mismatch` twins and the `smoke` set (`tt`, `ss`, `tt_mismatch`); reads the install's `.fetched-version` as the PDK release; probes ngspice for the `pre_osdi` command. | `corners.register_corner()` / `register_corner_set()`; a `pdk.Pdk` subclass (`Sg13g2Pdk`, so `version` is what `sim/toolchain.json` pins). |
-| `entropy.py` | The measurement helpers this block's spec rows are stated in: `crossing_times` / `edge_times_from_wrdata` (edge times from a deck's exported waveform), `jitter_variance` (per-period and accumulated `sigma_k` jitter, with a white-jitter linearity residual), `q_ring` / `h_from_q` (the Baudet et al. min-entropy bound), `mcv_min_entropy` (SP 800-90B §6.3.1 over a bitstream), and the graders `grade_jitter` / `grade_bits`. | None needed: pure post-processing of a run's output. |
+| `entropy.py` | The measurement helpers this block's spec rows are stated in: `crossing_times` / `edge_times_from_wrdata` (edge times from a deck's exported waveform), `jitter_variance` (per-period and accumulated `sigma_k` jitter, with a white-jitter linearity residual), `q_ring` / `h_from_q` (conditional min-entropy under the Gaussian phase model), `mcv_min_entropy` (SP 800-90B §6.3.1 over a bitstream), and the graders `grade_jitter` / `grade_bits`. | None needed: pure post-processing of a run's output. |
 | `smoke.py` | The analog smoke: a PDK-free estimator self-check, then the `ro-smoke` deck at the fixture points through the core's `load` / `run_point` / `analyze_results`. | `runner.compose_deck`'s `extra_subckts` hook carries the OSDI prelude (`sg13g2.osdi_prelude`); `toolchain.load_pins` / `check` is the pin preflight. |
 | `synthetic.py` | Deterministic synthetic traces (white-jitter ring, zero-noise ring, injection-locked ring, biased / stuck bitstreams) for the estimator tests and the self-check. | None. |
 
@@ -355,11 +355,18 @@ PDK, the model library and the OSDI models; `sim/toolchain.json` pins the
 release (`0.3.0`), the ngspice floor (46, the first release that loads the
 PDK's OSDI v0.4 models) and the Python floor.
 
-**Deterministic SPICE is not proof of entropy.** The `ro-smoke` deck is
-noiseless on purpose. The smoke requires its jitter to fall *below* the
-fixture floor and its entropy grade to *fail*; a noiseless deck that
-cleared the floor would fail the smoke. Noisy traces are synthetic until
-the entropy source exists.
+The half-period sampler model assumes independent Gaussian phase increments.
+Its min-entropy bound uses the maximum bit-guessing probability over all
+prior phases. The derivation is in `entropy.h_from_q`. The grader gives
+zero credit when jitter falls below the fixture floor or when the variance
+growth across accumulation spans exceeds the configured fit residual.
+Passing the fit checks consistency with white jitter. It cannot establish
+the physical origin or independence of the noise.
+
+Run the SG13G2 fixture with `python3 -m harness.smoke` from `sim/`. Its
+manifest lives in `ro-smoke/deck/` for this dedicated runner. Every
+noiseless corner must stay below the jitter floor and fail its entropy
+grade. The positive control uses synthetic noise.
 
 ## Test entry points
 
@@ -407,8 +414,7 @@ Named in `CLAUDE.md`; read for the split, not vendored.
   conditioned stream" rule; `digital/tb/cocotb/test_trng_digital_fv.py`:
   the cocotb drive-on-falling-edge / observe-before-drive protocol;
   `sim/bin/bitstream_stats.py`: the SP 800-90B §6.3.1 most-common-value
-  estimate; `sim/bin/ro_array_math.py`: `Q`, the Baudet et al. bound and
-  its inverse; `sim/ro-ring-jitter-accumulation`: `sigma_k` accumulation
+  estimate; `sim/bin/ro_array_math.py`: the per-ring phase variance `Q`; `sim/ro-ring-jitter-accumulation`: `sigma_k` accumulation
   as the jitter record's form.
 - `2AMLogic/sg13g2-pll` -- the `PDK_ROOT`/`PDK` environment convention and
   `.lib <cornerMOShv.lib> <section>` corner sections;

@@ -33,7 +33,7 @@ CLEAN = {
     "errors": 0,
     "skipped": 0,
     "failed": [],
-    "names": ["a", "b", "c", "d"],
+    "names": sorted(smoke.REQUIRED_CASES),
 }
 
 
@@ -197,6 +197,14 @@ class VerdictTests(unittest.TestCase):
             },
         )
         self.assertIn("4/4 cocotb tests passed", report["checks"][-1]["detail"])
+
+    def test_filtered_or_substituted_cases_fail_even_if_all_reported_cases_pass(self):
+        names = CLEAN["names"]
+        for partial in ([names[0]], names[:-1] + [names[0]]):
+            with self.subTest(partial=partial):
+                report = self.run_smoke(dict(CLEAN, tests=len(partial), names=partial))
+                self.assertEqual((report["status"], report["exit"]), ("fail", 1))
+                self.assertIn(names[-1], report["checks"][-1]["detail"])
 
     def test_a_failing_or_erroring_cocotb_test_fails_the_smoke(self):
         for results in (

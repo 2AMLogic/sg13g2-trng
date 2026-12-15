@@ -59,6 +59,7 @@ CHECK_KEYS = (
     "jitter_floor_sigma_1_s",
     "t_sample_s",
     "min_h_bound",
+    "max_linearity_residual",
     "min_period_ratio_delta",
     "min_mismatch_ratio_delta",
 )
@@ -101,6 +102,7 @@ class Fixture:
             min_sigma_1_s=self.checks["jitter_floor_sigma_1_s"],
             t_sample_s=self.checks["t_sample_s"],
             min_h_bound=self.checks["min_h_bound"],
+            max_linearity_residual=self.checks["max_linearity_residual"],
         )
 
 
@@ -200,10 +202,6 @@ def load_fixture(path: Path) -> Fixture:
     )
 
 
-def _role(fixture: Fixture, role: str) -> dict:
-    return next(p for p in fixture.points if p["role"] == role)
-
-
 def estimator_selfcheck(fixture: Fixture) -> list[dict]:
     """Grade three synthetic traces against the fixture's jitter limits.
 
@@ -255,14 +253,15 @@ def prerequisites(
     osdi_support=None,
 ) -> dict:
     """Resolve everything the SPICE stage needs, or raise :class:`SmokeSkipped`."""
+    missing = []
     if not which(runner.NGSPICE):
-        raise SmokeSkipped(f"{runner.NGSPICE} not found on PATH")
+        missing.append(f"{runner.NGSPICE} not found on PATH")
     try:
         pdk = pdk_finder(sim_dir)
-    except (pdk_mod.PdkNotFound, pdk_mod.PdkConfigError) as exc:
-        raise SmokeSkipped(
-            f"the IHP-Open-PDK sg13g2 install was not located: {exc}"
-        ) from exc
+    except pdk_mod.PdkNotFound as exc:
+        missing.append(f"the IHP-Open-PDK sg13g2 install was not located: {exc}")
+    if missing:
+        raise SmokeSkipped("; ".join(missing))
     support = (
         osdi_support() if osdi_support is not None else sg13g2.ngspice_osdi_support()
     )
@@ -294,10 +293,10 @@ def run_spice_stage(
     for it, so the core's own analysis can grade the manifest limits.
     """
     sg13g2.register_corners()
-    tb = testbench_mod.load(Path(sim_dir) / EXPERIMENT)
+    tb = testbench_mod.load(Path(sim_dir) / EXPERIMENT / "deck")
     rows: list[dict] = []
     results: list[runner.PointResult] = []
-    for point in _pvt_points(fixture):
+    for spec, point in zip(fixture.points, _pvt_points(fixture)):
         result = run_point(
             tb,
             pdk,
@@ -312,7 +311,7 @@ def run_spice_stage(
             "status": result.status,
             "message": result.message,
             "measurements": result.measurements,
-            "role": _role_for(fixture, point.corner.name),
+            "role": spec["role"],
         }
         try:
             stats = entropy_mod.jitter_variance(
@@ -327,15 +326,6 @@ def run_spice_stage(
             row["jitter_error"] = str(exc)
         rows.append(row)
     return rows, results
-
-
-def _role_for(fixture: Fixture, corner: str) -> str:
-    return next(p["role"] for p in fixture.points if p["corner"] == corner)
-
-
-def _by_role(rows: list[dict], fixture: Fixture, needle: str) -> dict:
-    corner = _role(fixture, needle)["corner"]
-    return next(r for r in rows if r["corner_id"].startswith(corner + "_"))
 
 
 def evaluate(fixture: Fixture, rows: list[dict], analysis: dict) -> list[dict]:
@@ -353,14 +343,15 @@ def evaluate(fixture: Fixture, rows: list[dict], analysis: dict) -> list[dict]:
         f"{analysis['n_ok']}/{len(rows)} points ok, {len(failures)} limit failure(s)",
     )
 
-    nominal = _by_role(rows, fixture, "nominal")
+    by_role = {row["role"]: row for row in rows}
+    nominal = by_role["nominal"]
     limits = fixture.checks
 
     for name, role, key in (
         ("corner_section_effect", "alternate", "min_period_ratio_delta"),
         ("mismatch_include_effect", "mismatch", "min_mismatch_ratio_delta"),
     ):
-        other = _by_role(rows, fixture, role)
+        other = by_role[role]
         if "jitter" in nominal and "jitter" in other:
             ratio = (
                 other["jitter"]["mean_period_s"] / nominal["jitter"]["mean_period_s"]
@@ -374,31 +365,29 @@ def evaluate(fixture: Fixture, rows: list[dict], analysis: dict) -> list[dict]:
         else:
             add(name, False, "no period measured for both points")
 
-    if "jitter" in nominal:
-        sigma_1 = nominal["jitter"]["sigma_1_fit_s"]
-        floor = limits["jitter_floor_sigma_1_s"]
-        add(
-            "noiseless_below_jitter_floor",
-            sigma_1 < floor,
-            f"sigma_1 = {sigma_1:.3e} s (< {floor:g})",
-        )
-        graded = nominal["grade"]["status"]
-        add(
-            "noiseless_fails_entropy_grade",
-            graded == "fail",
-            f"entropy grade of the noiseless deck = {graded} (h_bound {nominal['grade']['h_bound']:.3f})",
-        )
-    else:
-        add(
-            "noiseless_below_jitter_floor",
-            False,
-            "no waveform graded for the nominal point",
-        )
-        add(
-            "noiseless_fails_entropy_grade",
-            False,
-            "no waveform graded for the nominal point",
-        )
+    floor = limits["jitter_floor_sigma_1_s"]
+    above_or_missing = [
+        row["corner_id"]
+        for row in rows
+        if "jitter" not in row or not row["jitter"]["sigma_1_fit_s"] < floor
+    ]
+    add(
+        "noiseless_below_jitter_floor",
+        not above_or_missing,
+        f"all points below {floor:g} s"
+        if not above_or_missing
+        else f"jitter missing or at/above the floor at {', '.join(above_or_missing)}",
+    )
+    unexpected_grades = [
+        row["corner_id"] for row in rows if row.get("grade", {}).get("status") != "fail"
+    ]
+    add(
+        "noiseless_fails_entropy_grade",
+        not unexpected_grades,
+        "all noiseless points failed the entropy grade"
+        if not unexpected_grades
+        else f"expected a failing entropy grade at {', '.join(unexpected_grades)}",
+    )
     return checks
 
 
@@ -424,9 +413,13 @@ def run_smoke(
     selfcheck_ok = all(item["pass"] for item in selfcheck)
 
     try:
+        pins = toolchain_mod.load_pins(sim_dir)
         pre = prerequisites(
             sim_dir, which=which, pdk_finder=pdk_finder, osdi_support=osdi_support
         )
+    except (pdk_mod.PdkConfigError, toolchain_mod.PinsError) as exc:
+        report["spice_stage"] = {"status": "error", "reason": str(exc)}
+        return report
     except SmokeSkipped as exc:
         report["spice_stage"] = {"status": "skipped", "reason": exc.reason}
         report["status"] = "pass" if selfcheck_ok else "fail"
@@ -438,8 +431,7 @@ def run_smoke(
     report["osdi_support"] = pre["osdi_support"][1]
     try:
         ngspice = ngspice_version()
-        pins = toolchain_mod.load_pins(sim_dir)
-    except (runner.NgspiceMissing, toolchain_mod.PinsError) as exc:
+    except runner.NgspiceMissing as exc:
         report["spice_stage"] = {"status": "error", "reason": str(exc)}
         return report
     report["ngspice"] = ngspice
@@ -460,7 +452,7 @@ def run_smoke(
     scratch = _allocate_workspace(workdir or sim_dir / EXPERIMENT / "_selftest")
     report["scratch_workspace"] = str(scratch)
     rows, results = run_spice_stage(sim_dir, fixture, pdk, scratch, run_point=run_point)
-    tb = testbench_mod.load(sim_dir / EXPERIMENT)
+    tb = testbench_mod.load(sim_dir / EXPERIMENT / "deck")
     analysis = analyze_results(tb, [r.point for r in results], results)
     checks = evaluate(fixture, rows, analysis)
     report["spice_stage"] = {

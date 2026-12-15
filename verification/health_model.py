@@ -13,8 +13,8 @@ the cutoff arithmetic below is gf180-trng's.
   sample value repeats ``cutoff`` times in a row.
 - **Adaptive Proportion Test (APT, section 4.4.2).**  Splits the stream into
   non-overlapping windows of ``window`` samples; the first sample of a
-  window is its reference, and the test fails when the window closes with
-  ``cutoff`` or more occurrences of the reference (the reference included).
+  window is its reference and counts as the first match. The test trips
+  on the sample that brings the match count to ``cutoff``.
 
 Cutoffs are derived from the min-entropy the source is assumed to deliver,
 ``H``, and the false-positive probability ``alpha``:
@@ -153,20 +153,18 @@ class AdaptiveProportionTest:
         self.ref: int | None = None
 
     def update(self, bit: int) -> bool:
-        """Absorb one raw sample; True exactly on the window's last sample
-        when the reference recurred at least ``cutoff`` times."""
+        """Return True on the cutoff-th reference match in each window."""
         bit &= 1
         if self.index == 0:
             self.ref = bit
-            self.matches = 1
-        elif bit == self.ref:
+        matches_ref = bit == self.ref
+        if matches_ref:
             self.matches += 1
+        trip = matches_ref and self.matches == self.cutoff
         self.index += 1
         if self.index == self.window:
-            trip = self.matches >= self.cutoff
             self.reset()
-            return trip
-        return False
+        return trip
 
 
 @dataclass

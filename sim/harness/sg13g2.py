@@ -179,9 +179,14 @@ def read_release(path: Path, marker: str = RELEASE_MARKER) -> str:
 def find_sg13g2_pdk(sim_dir: Path | None = None) -> Sg13g2Pdk:
     """Locate the PDK through the core's resolution order and bind it to SG13G2."""
     sim_dir = Path(sim_dir or pdk_mod.SIM_DIR)
-    base = pdk_mod.find_pdk(sim_dir)
     config = pdk_mod._load_config(sim_dir)
-    marker = str(config.get("release_marker") or RELEASE_MARKER)
+    osdi_names = _names(config.get("osdi"), sim_dir / pdk_mod.CONFIG_FILENAME)
+    marker = config.get("release_marker", RELEASE_MARKER)
+    if not isinstance(marker, str) or not marker.strip():
+        raise pdk_mod.PdkConfigError(
+            f"{sim_dir}: 'release_marker' must be a non-blank string"
+        )
+    base = pdk_mod.find_pdk(sim_dir)
     return Sg13g2Pdk(
         name=base.name,
         path=base.path,
@@ -190,7 +195,7 @@ def find_sg13g2_pdk(sim_dir: Path | None = None) -> Sg13g2Pdk:
         model_lib_rel=base.model_lib_rel,
         design_include_rel=base.design_include_rel,
         release=read_release(base.path, marker),
-        osdi_names=_names(config.get("osdi"), sim_dir / pdk_mod.CONFIG_FILENAME),
+        osdi_names=osdi_names,
     )
 
 

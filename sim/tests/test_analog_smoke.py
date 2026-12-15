@@ -105,11 +105,11 @@ def _sim_tree(
     """A sim/ tree holding only what the smoke reads, copied from the real one."""
     sim = root / "sim"
     experiment = sim / smoke.EXPERIMENT
-    (experiment / "testbench").mkdir(parents=True)
+    (experiment / "deck").mkdir(parents=True)
     for name in ("tb.json", "ro_smoke.sp"):
         shutil.copy(
-            SIM_DIR / smoke.EXPERIMENT / "testbench" / name,
-            experiment / "testbench" / name,
+            SIM_DIR / smoke.EXPERIMENT / "deck" / name,
+            experiment / "deck" / name,
         )
     fixture = json.loads(REAL_FIXTURE.read_text())
     if fixture_edits:
@@ -193,6 +193,35 @@ class SkipTests(SmokeCase):
         self.assertSkipped(
             self.run_smoke(which=lambda name: None), "ngspice not found on PATH"
         )
+
+    def test_invalid_pdk_config_is_an_error_even_without_ngspice(self):
+        (self.sim / "pdk.json").write_text("{invalid")
+        for which in (FOUND, lambda name: None):
+            with self.subTest(which=which):
+                report = self.run_smoke(pdk_finder=sg13g2.find_sg13g2_pdk, which=which)
+                self.assertEqual((report["status"], report["exit"]), ("fail", 1))
+                self.assertEqual(report["spice_stage"]["status"], "error")
+                self.assertIn("not valid JSON", report["spice_stage"]["reason"])
+
+    def test_invalid_osdi_and_toolchain_config_fail_on_a_pdk_free_host(self):
+        for filename, invalid in (
+            ("pdk.local.json", {"osdi": "models"}),
+            ("toolchain.json", []),
+        ):
+            with self.subTest(filename=filename):
+                path = self.sim / filename
+                path.write_text(json.dumps(invalid))
+                report = self.run_smoke(
+                    pdk_finder=sg13g2.find_sg13g2_pdk, which=lambda name: None
+                )
+                self.assertEqual(
+                    (report["exit"], report["spice_stage"]["status"]), (1, "error")
+                )
+                self.assertIn(
+                    "osdi" if filename.startswith("pdk") else filename,
+                    report["spice_stage"]["reason"],
+                )
+                path.unlink()
 
     def test_no_pdk_skips_and_says_so(self):
         def missing(sim_dir):
@@ -315,13 +344,22 @@ class GradingTests(SmokeCase):
         )
         self.assertTrue(all(checks.values()), checks)
 
-    def test_a_jittery_nominal_deck_fails_the_noiseless_controls(self):
-        report = self.run_smoke(run_point=fake_run_point(sigma={"tt": 2e-12}))
-        checks = self.checks(report)
-        self.assertEqual((report["status"], report["exit"]), ("fail", 1))
-        self.assertFalse(checks["noiseless_below_jitter_floor"])
-        self.assertFalse(checks["noiseless_fails_entropy_grade"])
-        self.assertTrue(checks["points_ok"])
+    def test_each_jittery_deck_fails_the_noiseless_controls(self):
+        for corner in PERIODS:
+            with self.subTest(corner=corner):
+                report = self.run_smoke(run_point=fake_run_point(sigma={corner: 3e-12}))
+                checks = self.checks(report)
+                self.assertEqual((report["status"], report["exit"]), ("fail", 1))
+                self.assertFalse(checks["noiseless_below_jitter_floor"])
+                self.assertFalse(checks["noiseless_fails_entropy_grade"])
+                self.assertTrue(checks["points_ok"])
+
+    def test_reversing_the_fixture_points_preserves_the_comparisons(self):
+        self.sim = _sim_tree(
+            self.root / "reordered", fixture_edits=lambda f: f["points"].reverse()
+        )
+        report = self.run_smoke()
+        self.assertEqual(report["exit"], 0, report["spice_stage"]["checks"])
 
     def test_a_failed_point_fails_the_smoke(self):
         report = self.run_smoke(run_point=fake_run_point(fail=("ss",)))
@@ -410,6 +448,11 @@ class FixtureTests(unittest.TestCase):
             smoke.load_fixture(REAL_FIXTURE).checks["jitter_floor_sigma_1_s"], 1e-13
         )
 
+    def test_generic_cli_does_not_advertise_the_dedicated_smoke(self):
+        from harness.testbench import discover
+
+        self.assertNotIn(SIM_DIR / smoke.EXPERIMENT, discover(SIM_DIR))
+
     def test_each_role_is_required_exactly_once(self):
         self._edit(lambda f: f["points"].pop(1))
         with self.assertRaisesRegex(smoke.FixtureError, "alternate"):
@@ -489,7 +532,7 @@ class FakePdkEndToEndTests(unittest.TestCase):
 
         with _fake_pdk.env(self.variant):
             pdk = sg13g2.find_sg13g2_pdk(self.sim)
-        tb = tb_mod.load(self.sim / smoke.EXPERIMENT)
+        tb = tb_mod.load(self.sim / smoke.EXPERIMENT / "deck")
         for name, section in (("ss", "mos_ss"), ("tt_mismatch", "mos_tt_mismatch")):
             with self.subTest(corner=name):
                 deck = runner_mod.compose_deck(

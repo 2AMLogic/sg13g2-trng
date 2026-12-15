@@ -103,10 +103,16 @@ class RepetitionCountTests(unittest.TestCase):
 
 
 class AdaptiveProportionTests(unittest.TestCase):
-    def test_trips_on_the_window_end_when_the_reference_recurse_enough(self):
+    def test_trips_once_on_the_cutoff_match(self):
         apt = hm.AdaptiveProportionTest(window=4, cutoff=3)
         self.assertEqual(
-            [apt.update(b) for b in (1, 1, 1, 1)], [False, False, False, True]
+            [apt.update(b) for b in (1, 1, 1, 0)], [False, False, True, False]
+        )
+
+    def test_cutoff_one_counts_the_reference_once_per_window(self):
+        apt = hm.AdaptiveProportionTest(window=3, cutoff=1)
+        self.assertEqual(
+            [apt.update(b) for b in (0, 1, 0, 1)], [True, False, False, True]
         )
 
     def test_does_not_trip_below_the_cutoff(self):
@@ -120,7 +126,7 @@ class AdaptiveProportionTests(unittest.TestCase):
         bits = (1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1)
         self.assertEqual(
             [apt.update(b) for b in bits],
-            [False, False, False, True] + [False, False, False, True] + [False] * 4,
+            [False, False, True, False] * 2 + [False] * 4,
         )
 
     def test_the_reference_is_the_first_sample_and_counts_once(self):
@@ -197,8 +203,8 @@ class FixtureStreamTests(unittest.TestCase):
         bits = fixture_stream("stuck_at")
         rct_at, apt_at = hm.first_trip(bits, fixture_monitor())
         self.assertEqual(rct_at, FIXTURE["c_rct"])
-        self.assertIsNone(apt_at, "the stuck stream is shorter than one APT window")
-        self.assertLess(len(bits), WINDOW)
+        self.assertLess(len(bits), FIXTURE["c_apt"])
+        self.assertIsNone(apt_at)
         before, _ = hm.first_trip(bits[: FIXTURE["c_rct"] - 1], fixture_monitor())
         self.assertIsNone(before)
 
@@ -209,7 +215,7 @@ class FixtureStreamTests(unittest.TestCase):
         self.assertGreaterEqual(hm.ones_fraction(bits) * WINDOW, FIXTURE["c_apt"])
         rct_at, apt_at = hm.first_trip(bits, fixture_monitor())
         self.assertIsNone(rct_at)
-        self.assertEqual(apt_at, WINDOW)
+        self.assertEqual(apt_at, 906)  # 113 full 8-bit patterns, then two more ones
 
     def test_streams_are_reproducible(self):
         for name in FIXTURE["streams"]:

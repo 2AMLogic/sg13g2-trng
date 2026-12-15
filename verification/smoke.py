@@ -35,6 +35,14 @@ import health_model as hm  # noqa: E402
 RTL = REPO_ROOT / "rtl" / "trng_health_test.v"
 BENCH_DIR = HERE / "health_test"
 TEST_MODULE = "test_health_test"
+REQUIRED_CASES = frozenset(
+    {
+        "test_healthy_stream_completes_with_fault_clear",
+        "test_stuck_at_stream_trips_rct_at_the_configured_boundary",
+        "test_biased_stream_trips_apt_inside_the_window_without_rct",
+        "test_fault_is_sticky_until_reset",
+    }
+)
 TOP = "trng_health_test"
 FIXTURE = HERE / "health_test_fixture.json"
 BUILD_PARENT = HERE / "_build"
@@ -226,17 +234,21 @@ def run_smoke(
     else:
         results = run_tests(fixture, build)
     report.update(results)
-    passed = results["tests"] > 0 and not (
-        results["failures"] or results["errors"] or results["skipped"]
-    )
+    missing = sorted(REQUIRED_CASES.difference(results["names"]))
+    failed_count = results["failures"] + results["errors"]
+    passed_count = max(0, results["tests"] - failed_count - results["skipped"])
+    details = [f"{passed_count}/{results['tests']} cocotb tests passed"]
+    if results["failed"]:
+        details.append(f"failed: {', '.join(results['failed'])}")
+    if results["skipped"]:
+        details.append(f"skipped: {results['skipped']}")
+    if missing:
+        details.append(f"missing required cases: {', '.join(missing)}")
     report["checks"].append(
         {
             "name": "cocotb_bench",
-            "pass": passed,
-            "detail": f"{results['tests'] - len(results['failed'])}/{results['tests']} cocotb tests passed"
-            + (
-                f"; failed: {', '.join(results['failed'])}" if results["failed"] else ""
-            ),
+            "pass": not (missing or failed_count or results["skipped"]),
+            "detail": "; ".join(details),
         }
     )
     ok = all(c["pass"] for c in report["checks"])

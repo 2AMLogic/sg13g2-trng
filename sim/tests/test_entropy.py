@@ -23,7 +23,7 @@ from harness import entropy as ent  # noqa: E402
 from harness import synthetic as synth  # noqa: E402
 
 PERIOD_S = 400e-12
-SIGMA_1_S = 2e-12
+SIGMA_1_S = 3e-12
 T_SAMPLE_S = 500e-9
 N_EDGES = 4000
 
@@ -33,7 +33,12 @@ def _noisy_edges(seed: int = 1) -> list[float]:
 
 
 def _limits(**overrides) -> ent.JitterLimits:
-    base = dict(min_sigma_1_s=1e-13, t_sample_s=T_SAMPLE_S, min_h_bound=0.5)
+    base = dict(
+        min_sigma_1_s=1e-13,
+        t_sample_s=T_SAMPLE_S,
+        min_h_bound=0.5,
+        max_linearity_residual=0.25,
+    )
     base.update(overrides)
     return ent.JitterLimits(**base)
 
@@ -153,18 +158,33 @@ class StochasticModelTests(unittest.TestCase):
         self.assertAlmostEqual(ent.q_ring(SIGMA_1_S, PERIOD_S, 2 * T_SAMPLE_S), 2 * q)
         self.assertAlmostEqual(ent.q_ring(SIGMA_1_S, 2 * PERIOD_S, T_SAMPLE_S), q / 8)
 
-    def test_baudet_bound_is_monotonic_and_inverts(self):
-        self.assertAlmostEqual(ent.h_from_q(0.0), 1.0 - ent.BAUDET_A)
+    def test_conditional_min_entropy_bound_is_monotonic_and_inverts(self):
+        self.assertEqual(ent.h_from_q(0.0), 0.0)
+        self.assertEqual(ent.q_for_h(0.0), 0.0)
         self.assertGreater(ent.h_from_q(1.0), ent.h_from_q(0.1))
         self.assertLessEqual(ent.h_from_q(100.0), 1.0)
-        for h in (0.6, 0.9, 0.99):
+        for h in (0.01, 0.6, 0.9, 0.99):
             with self.subTest(h=h):
                 self.assertAlmostEqual(ent.h_from_q(ent.q_for_h(h)), h, delta=1e-12)
         self.assertGreater(ent.q_for_h(0.75), ent.q_for_h(0.5))
 
+    def test_bound_against_integrated_gaussian_at_a_half_cycle_center(self):
+        # At Q=1/8, integrate N(0,Q) over the repeated high half-cycles
+        # around their centers. This uses Gaussian interval masses directly.
+        q = 0.125
+        scale = math.sqrt(2 * q)
+        p_high = sum(
+            (math.erf((k + 0.25) / scale) - math.erf((k - 0.25) / scale)) / 2
+            for k in range(-5, 6)
+        )
+        reference = -math.log2(p_high)
+        bound = ent.h_from_q(q)
+        self.assertLessEqual(bound, reference)
+        self.assertGreater(bound, reference - 0.001)
+
     def test_q_for_h_refuses_unreachable_entropy(self):
         with self.assertRaises(ValueError):
-            ent.q_for_h(0.3)
+            ent.q_for_h(-0.01)
         with self.assertRaises(ValueError):
             ent.q_for_h(1.0)
 
@@ -234,7 +254,8 @@ class GradeJitterTests(unittest.TestCase):
         verdict = ent.grade_jitter(ent.jitter_variance(_noisy_edges()), _limits())
         self.assertEqual(verdict["status"], "pass")
         self.assertEqual(
-            [c["name"] for c in verdict["checks"]], ["sigma_1_min", "h_bound_min"]
+            [c["name"] for c in verdict["checks"]],
+            ["sigma_1_min", "h_bound_min", "white_jitter_fit"],
         )
         self.assertTrue(all(c["pass"] for c in verdict["checks"]))
         self.assertGreater(verdict["h_bound"], 0.5)
@@ -247,6 +268,26 @@ class GradeJitterTests(unittest.TestCase):
         failing = {c["name"] for c in verdict["checks"] if not c["pass"]}
         self.assertIn("sigma_1_min", failing)
         self.assertIn("h_bound_min", failing)
+
+    def test_deterministic_period_modulation_receives_zero_entropy_credit(self):
+        stats = ent.jitter_variance(
+            synth.ring_edges(N_EDGES, PERIOD_S, 0.0, flicker_s=2e-11)
+        )
+        verdict = ent.grade_jitter(stats, _limits())
+        self.assertGreater(stats.sigma_1_fit_s, _limits().min_sigma_1_s)
+        self.assertEqual(verdict["status"], "fail")
+        self.assertEqual(verdict["h_bound"], 0.0)
+        self.assertFalse(
+            next(
+                c["pass"] for c in verdict["checks"] if c["name"] == "white_jitter_fit"
+            )
+        )
+
+    def test_one_span_cannot_establish_variance_growth(self):
+        stats = ent.jitter_variance(_noisy_edges(), ks=[1])
+        verdict = ent.grade_jitter(stats, _limits())
+        self.assertEqual(verdict["status"], "fail")
+        self.assertEqual(verdict["h_bound"], 0.0)
 
     def test_locked_trace_fails_the_checks(self):
         verdict = ent.grade_jitter(
@@ -270,6 +311,7 @@ class GradeJitterTests(unittest.TestCase):
             dict(t_sample_s=float("nan")),
             dict(t_sample_s=0.0),
             dict(min_h_bound=1.5),
+            dict(max_linearity_residual=float("nan")),
             dict(min_h_bound=float("inf")),
         ):
             with self.subTest(bad=bad), self.assertRaises(ValueError):

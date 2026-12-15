@@ -10,8 +10,9 @@
     "  threshold_v             crossing level for edge-time extraction from the exported waveform",
     "  jitter_floor_sigma_1_s  a graded source must reach this one-period jitter; the noiseless",
     "                          smoke deck must stay BELOW it (the zero-noise negative control)",
+    "  max_linearity_residual  maximum relative variance-fit error across accumulation spans",
     "  t_sample_s              sampler period the Q / H bound is evaluated at",
-    "  min_h_bound             Baudet-bound entropy a graded source must reach",
+    "  min_h_bound             conditional min-entropy under the Gaussian phase model a graded source must reach",
     "  min_period_ratio_delta  |T(ss)/T(tt) - 1| must exceed this: the process sections switch",
     "  min_mismatch_ratio_delta|T(tt_mismatch)/T(tt) - 1| must exceed this: the agauss include draws",
     "The limits were set from the first local run (ngspice-47 with OSDI, IHP-Open-PDK 0.3.0,",
@@ -50,6 +51,7 @@
     "jitter_floor_sigma_1_s": 1e-13,
     "t_sample_s": 5e-07,
     "min_h_bound": 0.5,
+    "max_linearity_residual": 0.25,
     "min_period_ratio_delta": 0.05,
     "min_mismatch_ratio_delta": 0.0001
   }

@@ -23,9 +23,8 @@
 //        when the run reaches C_RCT samples. The counter then saturates, so a
 //        tap stuck for far longer produces one trip, not one every C_RCT.
 //   APT  non-overlapping windows of W samples. The first sample of a window
-//        is its reference and counts as one match; fault_apt trips on the
-//        window's Wth sample when the reference recurred at least C_APT
-//        times, and a fresh window starts on the very next sample.
+//        counts as the first reference match. fault_apt latches on the
+//        C_APT-th match. A new reference is chosen every W samples.
 //   fault = fault_rct | fault_apt, latched until rst_n.
 //   raw_valid low holds all state: no sample is absorbed that cycle.
 
@@ -78,7 +77,7 @@ module trng_health_test #(
                                                   : apt_matches + {{(APT_W-1){1'b0}}, (raw_bit == apt_ref)};
     wire [APT_W-1:0] apt_index_next   = apt_index + 1'b1;
     wire             apt_window_done  = (apt_index_next == W_W);
-    wire             apt_trip         = apt_window_done && (apt_matches_next >= C_APT_W);
+    wire             apt_trip         = (apt_matches_next == C_APT_W);
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin

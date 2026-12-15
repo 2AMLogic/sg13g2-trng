@@ -29,7 +29,7 @@ The three streams, all reproducible:
 |---|---|---|
 | `healthy` | unbiased IID bits from a SHA-256 counter stream (seeded) | `fault` stays clear across two APT windows |
 | `stuck_at` | a tap stuck at 1 | RCT trips on exactly sample `c_rct` (41): the configured boundary, not one sample earlier |
-| `biased` | `11111110` repeated: 7/8 ones, longest run 7 | APT trips at the end of its first window (sample `W` = 1024, inside the configured window) while RCT, whose cutoff is 41, never trips |
+| `biased` | `11111110` repeated: 7/8 ones, longest run 7 | APT trips on accepted sample 906, the 793rd match to the first bit in the 1024-sample window. RCT stays clear |
 
 On every cycle of every stream the DUT's `fault_rct` / `fault_apt` /
 `fault` must equal the reference model's state after the same prefix of

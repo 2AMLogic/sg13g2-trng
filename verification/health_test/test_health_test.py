@@ -9,8 +9,8 @@ checks the trip timing the fixture configures:
 * the healthy stream completes with ``fault`` clear;
 * the stuck-at stream trips RCT exactly on sample ``c_rct`` -- the configured
   boundary -- and not one sample earlier;
-* the biased stream trips APT at the end of a window (inside the configured
-  ``window`` samples of its onset) while RCT never trips, since its longest
+* the biased stream trips APT on the cutoff-th match to the first bit
+  within the configured window while RCT stays clear, since its longest
   run stays below the RCT cutoff;
 * a tripped ``fault`` is sticky until reset.
 
@@ -24,6 +24,8 @@ Run through ``python3 verification/smoke.py`` (writes the fixture's cutoffs
 in as ``TRNG_HEALTH_*`` defines), which skips with a reason when cocotb or
 Icarus is absent.
 """
+
+from __future__ import annotations
 
 import json
 import sys
@@ -70,7 +72,9 @@ def _observe(dut) -> tuple[int, int, int]:
     return _flag(dut.fault_rct), _flag(dut.fault_apt), _flag(dut.fault)
 
 
-async def _drive(dut, bits: list[int]) -> list[tuple[int, int, int]]:
+async def _drive(
+    dut, bits: list[int], *, stall_before: int | None = None
+) -> list[tuple[int, int, int]]:
     """Reset the DUT, stream ``bits`` into it and return observation ``i``
     for ``i`` in ``0..len(bits)`` (state after ``i`` samples).
 
@@ -90,6 +94,10 @@ async def _drive(dut, bits: list[int]) -> list[tuple[int, int, int]]:
         if count == len(bits):
             break
         dut.raw_bit.value = int(bits[count])
+        if count + 1 == stall_before:
+            dut.raw_valid.value = 0
+            await FallingEdge(dut.clk)
+            assert _observe(dut) == observed[-1], "fault changed on an invalid sample"
         dut.raw_valid.value = 1
         await FallingEdge(dut.clk)
     dut.raw_valid.value = 0
@@ -148,7 +156,7 @@ async def test_stuck_at_stream_trips_rct_at_the_configured_boundary(dut):
 
 @cocotb.test()
 async def test_biased_stream_trips_apt_inside_the_window_without_rct(dut):
-    """7/8 ones with runs of seven: APT trips at a window end, RCT never."""
+    """APT latches on the cutoff-th match in the first window of the biased stream."""
     bits = _stream("biased")
     window = MONITOR.window
     assert len(bits) >= 2 * window, "biased stream must span at least two windows"
@@ -156,22 +164,16 @@ async def test_biased_stream_trips_apt_inside_the_window_without_rct(dut):
     assert longest < MONITOR.c_rct, (
         f"fixture stream must stay below the RCT cutoff ({longest})"
     )
-    assert hm.ones_fraction(bits) * window >= MONITOR.c_apt, (
-        "fixture stream must exceed the APT cutoff"
+    matches = [i for i, bit in enumerate(bits[:window], start=1) if bit == bits[0]]
+    assert len(matches) >= MONITOR.c_apt, "first window must reach the APT cutoff"
+    cutoff_sample = matches[MONITOR.c_apt - 1]
+    observed = await _drive(dut, bits, stall_before=cutoff_sample)
+    first_apt = next((i for i, flags in enumerate(observed) if flags[1]), None)
+    assert first_apt == cutoff_sample, (
+        f"fault_apt first seen after {first_apt} samples, expected {cutoff_sample}"
     )
-    observed = await _drive(dut, bits)
+    assert all(flags[0] == 0 for flags in observed), "RCT tripped on the biased stream"
     _check_trace("biased", bits, observed)
-    rct_at, apt_at = hm.first_trip(bits, MONITOR)
-    assert apt_at is not None and apt_at <= window, (
-        f"model expects an APT trip within one window, got {apt_at}"
-    )
-    first_apt = next(i for i, flags in enumerate(observed) if flags[1])
-    assert first_apt == apt_at, (
-        f"fault_apt first seen after {first_apt} samples, model says {apt_at}"
-    )
-    assert rct_at is None and all(flags[0] == 0 for flags in observed), (
-        "RCT tripped on the biased stream"
-    )
 
 
 @cocotb.test()

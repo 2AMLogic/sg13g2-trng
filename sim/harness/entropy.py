@@ -17,10 +17,9 @@ canaries state their jitter records in this ``sigma_k`` form
 
 Stochastic min-entropy.  Two estimators, one per side of the raw tap:
 
-- :func:`h_from_q` / :func:`q_ring` -- the analytic Baudet, Lubicz, Micolod
-  and Tassiaux (CHES 2011) lower bound carried over from sky130-trng's
-  ``sim/bin/ro_array_math.py``: ``Q = sigma_1**2 * T_s / T_0**3`` and
-  ``H >= 1 - (4 / (pi**2 ln 2)) * exp(-4 pi**2 Q)``.
+- :func:`h_from_q` / :func:`q_ring` -- a per-sample conditional min-entropy
+  bound for a half-period sampler with independent Gaussian phase increments
+  of variance ``Q = sigma_1**2 * T_s / T_0**3`` in cycles squared.
 - :func:`mcv_min_entropy` -- the SP 800-90B section 6.3.1 most-common-value
   estimate over an observed bitstream (as sky130-trng's
   ``sim/bin/bitstream_stats.mcv_estimate`` and gf180-trng's
@@ -39,10 +38,6 @@ import math
 import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass
-
-#: Baudet et al. bound constant, 4 / (pi**2 * ln 2).
-BAUDET_A = 4.0 / (math.pi**2 * math.log(2.0))
-BAUDET_B = 4.0 * math.pi**2
 
 #: SP 800-90B section 6.3.1's one-sided 99 % normal-approximation multiplier.
 Z_99 = 2.5758293035489004
@@ -242,21 +237,33 @@ def q_ring(sigma_1_s: float, t_0_s: float, t_s_s: float) -> float:
 
 
 def h_from_q(q: float) -> float:
-    """Baudet et al. (CHES 2011) min-entropy lower bound for a given ``Q``."""
+    """Conditional min-entropy given the prior phase in the ``ring_bits`` model.
+
+    The indicator of a half-cycle has mean 1/2 and odd Fourier harmonics
+    of amplitude 2/(pi*n). Independent N(0, q) phase noise damps harmonic
+    n by r**(n*n), where r = exp(-2*pi**2*q). For either bit, at every
+    starting phase, the deviation from 1/2 is therefore at most
+    (2/pi) * sum(r**n/n for n odd) = (2/pi) * atanh(r), since n*n >= n.
+    Clamp the guessing probability at one before taking its negative log.
+    """
     if not math.isfinite(q) or q < 0.0:
         raise ValueError("q must be a finite non-negative number")
-    return min(1.0, 1.0 - BAUDET_A * math.exp(-BAUDET_B * q))
+    r = math.exp(-2 * math.pi**2 * q)
+    if r >= math.tanh(math.pi / 4):
+        return 0.0
+    h = 1.0 - math.log1p(4 / math.pi * math.atanh(r)) / math.log(2)
+    # Full entropy is approached only asymptotically for finite phase noise.
+    return min(h, math.nextafter(1.0, 0.0))
 
 
 def q_for_h(h: float) -> float:
-    """Smallest ``Q`` whose bound reaches ``h`` (the inverse of
-    :func:`h_from_q`).  The bound never drops below ``1 - BAUDET_A``, so a
-    smaller target is refused rather than answered with a negative ``Q``."""
-    if not math.isfinite(h) or not 1.0 - BAUDET_A <= h < 1.0:
-        raise ValueError(
-            f"h must lie in [1 - BAUDET_A, 1) = [{1.0 - BAUDET_A!r}, 1), got {h!r}"
-        )
-    return -math.log((1.0 - h) / BAUDET_A) / BAUDET_B
+    """Smallest Q for which the conservative model bound reaches h."""
+    if not math.isfinite(h) or not 0.0 <= h < 1.0:
+        raise ValueError(f"h must lie in [0, 1), got {h!r}")
+    if h == 0.0:
+        return 0.0
+    twice_bias = math.expm1((1 - h) * math.log(2))
+    return -math.log(math.tanh(math.pi / 4 * twice_bias)) / (2 * math.pi**2)
 
 
 def mcv_min_entropy(bits: Sequence[int]) -> dict:
@@ -324,9 +331,10 @@ class JitterLimits:
     min_sigma_1_s: float
     t_sample_s: float
     min_h_bound: float
+    max_linearity_residual: float
 
     def __post_init__(self) -> None:
-        for name in ("min_sigma_1_s", "t_sample_s"):
+        for name in ("min_sigma_1_s", "t_sample_s", "max_linearity_residual"):
             value = float(getattr(self, name))
             if not math.isfinite(value) or value <= 0.0:
                 raise ValueError(
@@ -345,14 +353,26 @@ def _check(name: str, value: float, limit: float) -> dict:
 def grade_jitter(stats: JitterStats, limits: JitterLimits) -> dict:
     """Grade one ring's jitter against ``limits``.
 
-    Both the jitter floor and the entropy bound must hold; a trace with no
-    jitter fails both rather than being waved through on a bound alone.
+    The phase model assumes independent Gaussian period jitter. Variance
+    growth over multiple spans is a necessary diagnostic for this model.
+    A failed fit or a sub-floor measurement receives zero entropy credit.
     """
     q = q_ring(stats.sigma_1_fit_s, stats.mean_period_s, limits.t_sample_s)
-    h_bound = h_from_q(q)
+    floor = _check("sigma_1_min", stats.sigma_1_fit_s, limits.min_sigma_1_s)
+    fit_ok = (
+        len(stats.sigma_k_s) >= 2
+        and stats.linearity_residual <= limits.max_linearity_residual
+    )
+    h_bound = h_from_q(q) if floor["pass"] and fit_ok else 0.0
     checks = [
-        _check("sigma_1_min", stats.sigma_1_fit_s, limits.min_sigma_1_s),
+        floor,
         _check("h_bound_min", h_bound, limits.min_h_bound),
+        {
+            "name": "white_jitter_fit",
+            "value": stats.linearity_residual,
+            "limit": limits.max_linearity_residual,
+            "pass": fit_ok,
+        },
     ]
     return {
         "status": "pass" if all(c["pass"] for c in checks) else "fail",

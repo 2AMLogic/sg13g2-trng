@@ -13,7 +13,7 @@
     "              healthy  unbiased IID bits from a SHA-256 counter stream (seeded): no test may trip",
     "              stuck_at a tap stuck at 1: RCT must trip exactly on sample c_rct",
     "              biased   the pattern 11111110 repeated: 7/8 ones with a longest run of 7, so APT",
-    "                       trips at the end of its first window while RCT (cutoff 41) never does"
+    "                       trips on the 793rd reference match (sample 906 of 1024) while RCT stays clear"
   ],
   "window": 1024,
   "assumed_h": 0.5,
