@@ -209,7 +209,6 @@ class FillMarkerTest(unittest.TestCase):
         for own in (
             "sim/harness/repo_hygiene.py",
             "sim/tests/test_repo_hygiene.py",
-            "sim/tests/fixtures/x.md",
         ):
             with self.subTest(own=own):
                 tmp = make_tree({own: MARKER.encode()})
@@ -219,6 +218,19 @@ class FillMarkerTest(unittest.TestCase):
                     )
                 finally:
                     tmp.cleanup()
+
+    def test_other_files_under_sim_tests_are_not_exempt(self):
+        for other in ("sim/tests/test_other.py", "sim/tests/fixtures/x.md"):
+            with self.subTest(other=other):
+                tmp = make_tree({other: MARKER.encode()})
+                try:
+                    problems = repo_hygiene.fill_marker_problems(
+                        Path(tmp.name), [other]
+                    )
+                finally:
+                    tmp.cleanup()
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(other, problems[0])
 
     def test_tracked_files_outside_a_git_checkout_is_an_error(self):
         with self.assertRaises(repo_hygiene.HygieneError):
@@ -250,6 +262,15 @@ class JsonSyntaxTest(unittest.TestCase):
         problems = repo_hygiene.json_problems([Path(tmp.name) / "dup.json"])
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("duplicate", problems[0])
+
+    def test_nonstandard_numbers_are_reported(self):
+        for literal in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(literal=literal):
+                tmp = make_tree({"n.json": f'{{"result": {literal}}}\n'.encode()})
+                self.addCleanup(tmp.cleanup)
+                problems = repo_hygiene.json_problems([Path(tmp.name) / "n.json"])
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(literal, problems[0])
 
     def test_missing_file_is_reported(self):
         problems = repo_hygiene.json_problems([Path("/nonexistent/dir/x.json")])

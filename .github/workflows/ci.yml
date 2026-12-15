@@ -30,11 +30,14 @@ jobs:
             ':(exclude).loom/**' ':(exclude).claude/**' ':(exclude).codex/**' ':(exclude).agents/**' \
             | xargs -0 -r python3 -m compileall -q
 
-      - name: Unit tests (sim/tests, verification/tests and views/tests)
+      - name: Unit tests (sim/tests, verification/tests and views/tests, at any depth)
         run: |
           total=0
           for dir in sim verification views; do
-            compgen -G "$dir/tests/test_*.py" > /dev/null || continue
+            # Run discovery whenever the tests tree holds a test_*.py at any
+            # depth, so a suite whose tests are all in subpackages still runs.
+            [ -d "$dir/tests" ] || continue
+            [ -n "$(find "$dir/tests" -name 'test_*.py' -print -quit)" ] || continue
             echo "== $dir/tests"
             output="$(cd "$dir" && python3 -m unittest discover -s tests -t . -v 2>&1)" \
               || { printf '%s\n' "$output"; exit 1; }

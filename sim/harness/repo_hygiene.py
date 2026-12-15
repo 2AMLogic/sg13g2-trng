@@ -11,9 +11,10 @@ open the sources:
   placeholder from the scaffold;
 - every JSON file CI reads (``layout/toolchain.json``, ``signoff/*.json``
   and ``flow/*.json`` when present) parses, decoded through
-  :func:`harness.strict_json.no_duplicate_keys` for the same reason the
+  :func:`harness.strict_json.loads_strict` for the same reason the
   harness's own inputs are: the stdlib decoder would otherwise keep only
-  the last of two identical keys, so a file could read two ways.
+  the last of two identical keys, so a file could read two ways, and
+  would accept bare ``NaN``/``Infinity`` that ``JSON.parse`` rejects.
 
 Each check is a function returning a list of problem strings (empty means
 clean), so :mod:`tests.test_repo_hygiene` can pin each refusal against a
@@ -30,7 +31,6 @@ rejected for its syntax.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import subprocess
@@ -38,7 +38,7 @@ import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from .strict_json import no_duplicate_keys
+from .strict_json import loads_strict
 
 HARNESS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = HARNESS_DIR.parent.parent
@@ -62,7 +62,12 @@ OPTIONAL_JSON_DIRS = ("signoff", "flow")
 
 _MEASURED_AREA_RE = re.compile(r"\d+(?:\.\d+)?\s+[^\W\d_]\S*")
 _SELF_REL = Path(__file__).resolve().relative_to(REPO_ROOT).as_posix()
-_TESTS_REL = (HARNESS_DIR.parent / "tests").relative_to(REPO_ROOT).as_posix()
+_TEST_REL = (
+    (HARNESS_DIR.parent / "tests" / "test_repo_hygiene.py")
+    .relative_to(REPO_ROOT)
+    .as_posix()
+)
+_MARKER_OWNERS = frozenset({_SELF_REL, _TEST_REL})
 
 
 class HygieneError(RuntimeError):
@@ -158,14 +163,15 @@ def fill_marker_paths(
 
 
 def _owns_marker_literal(rel: str) -> bool:
-    return rel == _SELF_REL or rel.startswith(_TESTS_REL + "/")
+    return rel in _MARKER_OWNERS
 
 
 def fill_marker_problems(root: Path, tracked: list[str] | None = None) -> list[str]:
     """Unfilled FILL markers across the tracked tree, as problem strings.
 
-    This module and ``sim/tests/`` are exempt: the checker and its tests
-    necessarily contain the literal they look for.
+    Only this module and its own test module are exempt: they necessarily
+    contain the literal they look for. Any other file, including one under
+    ``sim/tests/``, is checked.
     """
     if tracked is None:
         tracked = tracked_files(root)
@@ -193,9 +199,7 @@ def json_problem(path: Path, label: str | None = None) -> str | None:
     absolute path but wants to name it relative to the repository.
     """
     try:
-        json.loads(
-            path.read_text(encoding="utf-8"), object_pairs_hook=no_duplicate_keys
-        )
+        loads_strict(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         return f"{label or path}: not acceptable JSON: {exc}"
     return None

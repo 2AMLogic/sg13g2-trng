@@ -37,7 +37,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from .strict_json import no_duplicate_keys
+from .strict_json import loads_strict
 
 HARNESS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = HARNESS_DIR.parent.parent
@@ -51,6 +51,8 @@ RENDER_EXITS = (EXIT_T1, EXIT_BELOW_T1)
 BLOCK_KINDS = ("analog", "digital", "mixed-signal")
 REPORT_SCHEMA_VERSION = 1
 SATISFIED = ("met", "not_applicable")
+ROW_STATUSES = ("met", "unmet", "not_applicable", "met_by_composition")
+EVIDENCE_TYPE_DIAGNOSTIC = "evidence"
 RUNNER = "uvx"
 
 
@@ -66,9 +68,7 @@ def read_klt_install(toolchain: Path) -> str:
     ``PATH``.
     """
     try:
-        pins = json.loads(
-            toolchain.read_text(encoding="utf-8"), object_pairs_hook=no_duplicate_keys
-        )
+        pins = loads_strict(toolchain.read_text(encoding="utf-8"))
         pin = pins["klt_install"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise SignoffCheckError(
@@ -139,7 +139,24 @@ def report_problems(report: object, exit_status: int) -> list[str]:
     items = report.get("items")
     if not isinstance(items, list) or not items:
         return problems + ["tier report has no items[]"]
+    bad_rows = [
+        index
+        for index, row in enumerate(items)
+        if not isinstance(row, dict) or not isinstance(row.get("tier"), str)
+    ]
+    if bad_rows:
+        problems.append(f"items[{bad_rows[0]}] is not an object with a string tier")
     t1 = [row for row in items if isinstance(row, dict) and row.get("tier") == "T1"]
+    for index, row in enumerate(items):
+        if (
+            isinstance(row, dict)
+            and row.get("tier") == "T1"
+            and row.get("status") not in ROW_STATUSES
+        ):
+            problems.append(
+                f"items[{index}] T1 row status {row.get('status')!r} is not one of "
+                f"{', '.join(ROW_STATUSES)}"
+            )
     if not t1:
         problems.append("tier report has no T1 rows")
     if report.get("t1_item_count") != len(t1):
@@ -147,7 +164,15 @@ def report_problems(report: object, exit_status: int) -> list[str]:
             f"t1_item_count {report.get('t1_item_count')!r} does not match the "
             f"{len(t1)} T1 rows in items[]"
         )
+    met = sum(row.get("status") == "met" for row in t1)
+    if report.get("t1_met_count") != met:
+        problems.append(
+            f"t1_met_count {report.get('t1_met_count')!r} does not match the "
+            f"{met} met T1 rows in items[]"
+        )
     unmet = sum(row.get("status") not in SATISFIED for row in t1)
+    if "tier" not in report:
+        problems.append("tier report has no tier verdict")
     tier = report.get("tier")
     if tier != ("T1" if t1 and unmet == 0 else None):
         problems.append(
@@ -183,6 +208,16 @@ def _detail(stderr: str) -> str:
     return str(message)
 
 
+def _is_evidence_type_error(detail: str) -> bool:
+    """Does the grader's complaint say the manifest's ``evidence`` has the wrong type?
+
+    An unrelated exit 1 (a missing file, bad JSON, a bad ``kind``) must not
+    satisfy the negative control, so the diagnostic is part of the check.
+    """
+    lowered = detail.lower()
+    return EVIDENCE_TYPE_DIAGNOSTIC in lowered and "json object" in lowered
+
+
 def _evaluate(
     manifest: Path,
     toolchain: Path,
@@ -194,15 +229,21 @@ def _evaluate(
     except SignoffCheckError as exc:
         return [str(exc)], ""
     if expect_rejected:
-        if status == EXIT_INVALID_MANIFEST and not stdout.strip():
+        detail = _detail(stderr)
+        if (
+            status == EXIT_INVALID_MANIFEST
+            and not stdout.strip()
+            and _is_evidence_type_error(detail)
+        ):
             return (
                 [],
-                f"signoff: rejected as expected (exit 1, no report): {_detail(stderr)}",
+                f"signoff: rejected as expected (exit 1, no report): {detail}",
             )
         return [
             (
-                f"expected the grader to reject {manifest} with exit 1 and no report, "
-                f"got exit {status}: {_detail(stderr)}"
+                f"expected the grader to reject {manifest} with exit 1, no report and "
+                f"a diagnostic that its evidence is not a JSON object, "
+                f"got exit {status}: {detail}"
             )
         ], ""
     if status not in RENDER_EXITS:
@@ -210,7 +251,7 @@ def _evaluate(
             f"grader exit {status} where 0 (tier T1) or 3 (below T1) was expected: {_detail(stderr)}"
         ], ""
     try:
-        report = json.loads(stdout, object_pairs_hook=no_duplicate_keys)
+        report = loads_strict(stdout)
     except ValueError as exc:
         return [f"grader exit {status} but stdout is not a JSON report: {exc}"], ""
     problems = report_problems(report, status)
@@ -259,9 +300,9 @@ def main(
         help="pass only when the grader refuses the manifest with exit 1 and no report",
     )
     args = parser.parse_args(argv)
-    problems, verdict = _evaluate(
-        args.manifest, args.toolchain, args.expect_rejected, run
-    )
+    # The grader runs from REPO_ROOT, so a relative path must be fixed first.
+    manifest = args.manifest.resolve()
+    problems, verdict = _evaluate(manifest, args.toolchain, args.expect_rejected, run)
     for problem in problems:
         print(f"error: {problem}", file=sys.stderr)
     if problems:

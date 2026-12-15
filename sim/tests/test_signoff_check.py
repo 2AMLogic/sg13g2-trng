@@ -154,6 +154,28 @@ class ReportProblemsTest(unittest.TestCase):
         )
 
 
+class MalformedReportTest(unittest.TestCase):
+    def test_missing_or_invalid_verdict_fields_are_rejected(self):
+        def without(mutate):
+            out = json.loads(json.dumps(BELOW_T1))
+            mutate(out)
+            return out
+
+        cases = {
+            "row tier removed": without(lambda r: r["items"][0].pop("tier")),
+            "row status removed": without(lambda r: r["items"][0].pop("status")),
+            "unknown row status": without(
+                lambda r: r["items"][0].update(status="bogus")
+            ),
+            "met count inflated": without(lambda r: r.update(t1_met_count=2)),
+            "met count removed": without(lambda r: r.pop("t1_met_count")),
+            "tier key removed": without(lambda r: r.pop("tier")),
+        }
+        for name, broken in cases.items():
+            with self.subTest(name):
+                self.assertTrue(signoff_check.report_problems(broken, 3))
+
+
 class CheckTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -301,6 +323,43 @@ class CheckTest(unittest.TestCase):
                 )
 
 
+    def test_nonstandard_json_numbers_in_a_report_are_rejected(self):
+        body = json.dumps(BELOW_T1).replace('"t1_met_count": 0', '"t1_met_count": NaN')
+        self.assertIn("NaN", body)
+        problems = signoff_check.check(
+            self.manifest, self.toolchain, run=FakeRun(completed(3, body))
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("NaN", problems[0])
+
+    def test_unrelated_exit_1_does_not_satisfy_the_control(self):
+        for stderr in (
+            "klt signoff: manifest file not found: /nope.json",
+            "klt signoff: block manifest is not valid JSON",
+            "",
+        ):
+            with self.subTest(stderr=stderr):
+                problems = signoff_check.check(
+                    self.manifest,
+                    self.toolchain,
+                    expect_rejected=True,
+                    run=FakeRun(completed(1, stderr=stderr)),
+                )
+                self.assertEqual(len(problems), 1, problems)
+
+    def test_enveloped_evidence_diagnostic_satisfies_the_control(self):
+        envelope = json.dumps({"error": {"message": REJECTION}})
+        self.assertEqual(
+            signoff_check.check(
+                self.manifest,
+                self.toolchain,
+                expect_rejected=True,
+                run=FakeRun(completed(1, stderr=envelope)),
+            ),
+            [],
+        )
+
+
 class CliTest(unittest.TestCase):
     def run_cli(
         self, argv: list[str], result: subprocess.CompletedProcess
@@ -325,6 +384,20 @@ class CliTest(unittest.TestCase):
         self.assertEqual((status, err), (0, ""), err)
         self.assertIn("exit 3", out)
         self.assertIn("0/2", out)
+
+    def test_relative_manifest_is_resolved_before_the_grader_changes_directory(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        toolchain = Path(tmp.name) / "toolchain.json"
+        toolchain.write_text(json.dumps({"klt_install": PIN}))
+        run = FakeRun(completed(3, BELOW_T1))
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = signoff_check.main(
+                ["--toolchain", str(toolchain), "--manifest", "rel/m.json"], run=run
+            )
+        self.assertEqual(status, 0)
+        passed = Path(run.argv[run.argv.index("--manifest") + 1])
+        self.assertTrue(passed.is_absolute(), passed)
 
     def test_problem_exits_1_and_goes_to_stderr(self):
         tmp = tempfile.TemporaryDirectory()
