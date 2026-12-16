@@ -139,8 +139,11 @@ eight ring oscillators, where the samples bits are XORed together").
 **This departs from both siblings, deliberately.** gf180-trng (DR-0007 §1)
 and sky130-trng XOR the ring outputs *ahead of* one sampler, to keep the raw
 tap a single analog node. The cost was measured in both: sky130-trng found
-the combining gate's bandwidth binding before the entropy law and capping
-the raw rate at about 78 kbit/s at any array size (DR-0003); gf180-trng
+the combining gate's bandwidth binding before the entropy law: the combiner
+admits at most `N ≤ floor(T₀/(2·w_90))` rings (loaded ring period over twice
+the 90 % pulse width), while the entropy law needs a minimum `N` that grows as
+the sample period shortens, and the two limits cross at about 78 kbit/s
+(DR-0003); gf180-trng
 measured its XOR tree at 44–56 % of the entropy source's whole active power
 at N = 4 (DR-0010 §3). Both effects scale with ring speed, and a 1.2 V
 `sg13_lv` ring is expected to be faster than either sibling's (unmeasured).
@@ -450,15 +453,11 @@ further evidence (see spec open item 13).
   instantiated mismatch-capable model and compare its device value across
   identical seed lists with its local mismatch enabled and disabled.
   Require spread only in the enabled case.
-- In ngspice-47 with PDK `5cccb161`, a 7 µm × 7 µm `cap_cmim` at
-  25 °C under a 1 V AC excitation at 1 MHz gave 67.2695,
-  74.6195 and 81.9694 fF in `cap_bcs`, `cap_typ` and `cap_wcs`
-  respectively, using `C = Im(Y)/(2πf)`. Forcing all three requests to
-  `cap_typ` gave 74.6195 fF each time. In `cap_typ_mismatch`, setting
-  the ngspice `.options seed` to 41 and 42 gave 74.5853 and 74.6120 fF with
-  `mm_ok=1`, and 74.6195 fF for both with `mm_ok=0`. These values
-  exercise the model controls. DUT acceptance requires records from its
-  own instantiated models and selected tuples.
+- No capacitor control result is recorded here. The committed SPICE deck
+  (`sim/ro-smoke/deck/ro_smoke.sp`) contains only MOS inverters, so a
+  capacitor control run would not be replayable from this repository. DUT
+  acceptance requires records from its own instantiated models and
+  selected tuples, with the deck, invocation and PDK pin committed.
 - A draw passes if the entropy bound on its own jitter statistics meets
   the H-RAW floor. At 1000 draws a tuple passes at ≤ 4 failures (yield ≥ 99 %
   at 95 % one-sided confidence, Clopper–Pearson). Report the failure count,
@@ -598,10 +597,11 @@ full analog grid — is therefore the first consumer of the sim harness (issue
 - **Why plausible**: adopted twice (ratified on gf180-trng, proposed on
   sky130-trng); one sampler to characterize; the raw tap is literally one
   node.
-- **Why rejected**: the combiner's bandwidth caps the raw rate at
-  `T₀/(2·N·w_90)` regardless of sample clock or ring count — measured at
-  ~78 kbit/s on sky130 — and on this PDK the rings are expected to be faster
-  still (unmeasured); the tree was 44–56 % of the entropy-source power on
+- **Why rejected**: the combiner's bandwidth limits the ring count to
+  `N ≤ floor(T₀/(2·w_90))`, while the entropy law needs a minimum `N` that
+  rises as the sample period shortens; the crossing capped the raw rate at
+  ~78 kbit/s on sky130 (DR-0003), and on this PDK the rings are expected to
+  be faster still (unmeasured); the tree was 44–56 % of the entropy-source power on
   gf180 at N = 4. The single-node raw tap is preserved in the sampled form.
 
 ### Metastability as the primary source
