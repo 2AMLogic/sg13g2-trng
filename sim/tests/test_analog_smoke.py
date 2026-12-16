@@ -8,7 +8,11 @@ exercised on a passing waveform and on planted negative-control waveforms
 The skip, drift and ``--require-pdk`` paths run against injected tool
 lookups.  One end-to-end test composes and runs the real ``ro-smoke`` deck
 with the fake PDK (``_fake_pdk.py``) under the installed ngspice, and skips
--- never silently passes -- when ngspice is absent.
+-- never silently passes -- when ngspice is absent.  The injected runner
+answers the fixture seed the way a seeded ngspice does (the same draw set for
+the same seed), and the replays that break the ``mismatch_seed_replays``
+check are planted the same way: another period, another draw set, a failed
+replay, a dropped seed.
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ import harness.sg13g2 as sg13g2  # noqa: E402
 import harness.smoke as smoke  # noqa: E402
 
 REAL_FIXTURE = SIM_DIR / smoke.EXPERIMENT / smoke.FIXTURE_FILENAME
+SEED = json.loads(REAL_FIXTURE.read_text())["seed"]
 PERIODS = {"tt": 320e-12, "ss": 390e-12, "tt_mismatch": 323e-12}
 NGSPICE_OK = lambda: "ngspice-47"  # noqa: E731
 OSDI_OK = lambda: (True, "pre_osdi command available")  # noqa: E731
@@ -69,16 +74,31 @@ def _dummy_pdk() -> sg13g2.Sg13g2Pdk:
     )
 
 
+def _same_draws(point, seed, call: int) -> tuple[str, ...]:
+    """The draw set of a seeded point: the same cards for the same seed."""
+    return (f"{point.corner.name} drawn with seed {seed}",)
+
+
 def fake_run_point(
     periods=PERIODS,
     *,
     sigma: dict | None = None,
     fail: tuple[str, ...] = (),
     jitter_override=None,
+    draws=_same_draws,
 ):
-    """A ``run_point`` that writes the synthetic waveform each corner is told to have."""
+    """A ``run_point`` that writes the synthetic waveform each corner is told to have.
+
+    It answers the ``seed`` it is given the way a seeded ngspice does: the
+    result carries the seed and a draw set from ``draws(point, seed, call)``,
+    ``call`` counting from the first point of the stage.
+    """
+
+    calls = 0
 
     def run(tb, pdk, point, workdir, **kwargs):
+        nonlocal calls
+        calls += 1
         workdir = Path(workdir)
         workdir.mkdir(parents=True, exist_ok=True)
         if point.corner.name in fail:
@@ -90,10 +110,13 @@ def fake_run_point(
         if jitter_override:
             edges = jitter_override(point.corner.name, edges)
         write_wave(workdir / "ro_out.txt", edges)
+        seed = kwargs.get("seed")
         return runner.PointResult(
             point=point,
             status="ok",
             measurements={"swing_v": 1.39, "vout_max_v": 1.31, "i_supply_a": 7e-5},
+            seed=seed,
+            draw_set=draws(point, seed, calls),
         )
 
     return run
@@ -337,6 +360,7 @@ class GradingTests(SmokeCase):
             [
                 "corner_section_effect",
                 "mismatch_include_effect",
+                "mismatch_seed_replays",
                 "noiseless_below_jitter_floor",
                 "noiseless_fails_entropy_grade",
                 "points_ok",
@@ -405,7 +429,7 @@ class GradingTests(SmokeCase):
 
         report = self.run_smoke(run_point=run, pdk_finder=lambda s: pdk)
         self.assertEqual(report["exit"], 0, report)
-        self.assertEqual(len(seen), 3)
+        self.assertEqual(len(seen), 4)
         prelude = [
             ".control",
             f"pre_osdi {fake / _fake_pdk.OSDI / 'psp103.osdi'}",
@@ -414,6 +438,95 @@ class GradingTests(SmokeCase):
         for kwargs in seen:
             self.assertEqual(kwargs["num_threads"], 1)
             self.assertEqual(kwargs["extra_subckts"](pdk), prelude)
+
+    def test_every_point_runs_with_the_fixture_seed_and_the_mismatch_point_is_replayed(
+        self,
+    ):
+        seen = []
+
+        def run(tb, pdk, point, workdir, **kwargs):
+            seen.append((point.corner.name, Path(workdir), kwargs.get("seed")))
+            return fake_run_point()(tb, pdk, point, workdir, **kwargs)
+
+        report = self.run_smoke(run_point=run)
+        self.assertEqual(
+            [corner for corner, _, _ in seen], list(PERIODS) + ["tt_mismatch"]
+        )
+        self.assertEqual({seed for _, _, seed in seen}, {SEED})
+        self.assertEqual(len({workdir for _, workdir, _ in seen}), 4)
+        stage = report["spice_stage"]
+        self.assertEqual((stage["seed"], report["seed"]), (SEED, SEED))
+        self.assertIn(".options seed=", stage["seeding"])
+        self.assertEqual({row["seed"] for row in stage["points"]}, {SEED})
+        self.assertTrue(all(row["draw_set_sha256"] for row in stage["points"]))
+        mismatch = next(row for row in stage["points"] if row["role"] == "mismatch")
+        replay = stage["replay"]
+        self.assertEqual(
+            (replay["corner_id"], replay["seed"], replay["status"]),
+            (mismatch["corner_id"], SEED, "ok"),
+        )
+        self.assertEqual(replay["draw_set_sha256"], mismatch["draw_set_sha256"])
+        self.assertNotIn("replay", [row["role"] for row in stage["points"]])
+
+    def _replay_fails(self, report: dict, needle: str) -> None:
+        self.assertEqual(report["exit"], 1)
+        checks = self.checks(report)
+        self.assertTrue(checks["points_ok"], report["spice_stage"]["checks"])
+        self.assertFalse(checks["mismatch_seed_replays"])
+        detail = next(
+            c["detail"]
+            for c in report["spice_stage"]["checks"]
+            if c["name"] == "mismatch_seed_replays"
+        )
+        self.assertIn(needle, detail)
+
+    def test_a_replay_that_measures_another_period_fails(self):
+        mismatch_runs = []
+
+        def drift(corner, edges):
+            if corner == "tt_mismatch":
+                mismatch_runs.append(1)
+                if len(mismatch_runs) == 2:
+                    return _edges(PERIODS[corner] * 1.01)
+            return edges
+
+        self._replay_fails(
+            self.run_smoke(run_point=fake_run_point(jitter_override=drift)), "period"
+        )
+
+    def test_a_replay_with_another_draw_set_fails(self):
+        changing = lambda point, seed, call: (f"draw {call} of seed {seed}",)  # noqa: E731
+        self._replay_fails(
+            self.run_smoke(run_point=fake_run_point(draws=changing)), "draw set"
+        )
+
+    def test_a_failed_replay_fails_the_check(self):
+        calls = []
+
+        def run(tb, pdk, point, workdir, **kwargs):
+            calls.append(1)
+            if len(calls) == 4:
+                return runner.PointResult(
+                    point=point,
+                    status="failed",
+                    message=f"ngspice did not acknowledge seed {SEED}",
+                    seed=kwargs.get("seed"),
+                )
+            return fake_run_point()(tb, pdk, point, workdir, **kwargs)
+
+        self._replay_fails(self.run_smoke(run_point=run), "did not acknowledge seed")
+
+    def test_a_point_that_ignored_the_seed_fails_the_check(self):
+        def run(tb, pdk, point, workdir, **kwargs):
+            kwargs.pop("seed", None)
+            return fake_run_point()(tb, pdk, point, workdir, **kwargs)
+
+        self._replay_fails(self.run_smoke(run_point=run), "seed")
+
+    def test_text_report_states_the_seed_and_the_replay(self):
+        text = smoke.format_report(self.run_smoke())
+        self.assertIn(f"seed: {SEED} (ngspice .options seed={SEED} seedinfo", text)
+        self.assertIn("PASS  mismatch_seed_replays", text)
 
     def test_text_report_names_every_check_and_the_result(self):
         text = smoke.format_report(
@@ -466,6 +579,18 @@ class FixtureTests(unittest.TestCase):
         with self.assertRaisesRegex(smoke.FixtureError, "unknown fixture field"):
             self._load()
 
+    def test_the_seed_is_required(self):
+        self._edit(lambda f: f.pop("seed"))
+        with self.assertRaisesRegex(smoke.FixtureError, "missing fixture field.*seed"):
+            self._load()
+
+    def test_the_seed_must_be_an_integer_ngspice_accepts(self):
+        for value in (0, -1, 2**31, 1.5, "7", True):
+            with self.subTest(seed=value):
+                self._edit(lambda f, v=value: f.__setitem__("seed", v))
+                with self.assertRaisesRegex(smoke.FixtureError, "'seed'"):
+                    self._load()
+
     def test_non_positive_or_out_of_range_limits_are_refused(self):
         for key, value in (
             ("jitter_floor_sigma_1_s", 0.0),
@@ -491,24 +616,28 @@ class FixtureTests(unittest.TestCase):
 
 
 class FakePdkEndToEndTests(unittest.TestCase):
-    """The real ``ro-smoke`` deck through the real core runner and ngspice."""
+    """The real ``ro-smoke`` deck through the real core runner and ngspice.
 
-    def setUp(self) -> None:
+    The smoke runs once per class: its report is what every test reads."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
         if not shutil.which("ngspice"):
-            self.skipTest(
+            raise unittest.SkipTest(
                 "ngspice not installed: the ro-smoke deck was not composed or simulated"
             )
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.variant = _fake_pdk.write_fake_pdk(self.root)
-        self.sim = _sim_tree(self.root / "tree", binds_fake_install=True)
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls._tmp.cleanup)
+        cls.root = Path(cls._tmp.name)
+        cls.variant = _fake_pdk.write_fake_pdk(cls.root)
+        cls.sim = _sim_tree(cls.root / "tree", binds_fake_install=True)
+        with _fake_pdk.env(cls.variant):
+            cls.report = smoke.run_smoke(
+                cls.sim, cls.root / "scratch", osdi_support=OSDI_OK
+            )
 
     def test_deck_composes_runs_and_passes_against_the_fake_install(self):
-        with _fake_pdk.env(self.variant):
-            report = smoke.run_smoke(
-                self.sim, self.root / "scratch", osdi_support=OSDI_OK
-            )
+        report = self.report
         self.assertEqual(report["exit"], 0, json.dumps(report, indent=1, default=str))
         self.assertEqual(report["pdk"]["version"], "0.3.0")
         self.assertTrue(
@@ -522,6 +651,21 @@ class FakePdkEndToEndTests(unittest.TestCase):
             for p in report["spice_stage"]["points"]
         }
         self.assertGreater(periods["ss"] / periods["tt"], 1.05)
+
+    def test_the_seeded_mismatch_point_replays_identically_under_ngspice(self):
+        report = self.report
+        self.assertEqual(report["exit"], 0, json.dumps(report, indent=1, default=str))
+        stage = report["spice_stage"]
+        self.assertEqual({row["seed"] for row in stage["points"]}, {SEED})
+        self.assertTrue(all(row["draw_set_sha256"] for row in stage["points"]))
+        mismatch = next(row for row in stage["points"] if row["role"] == "mismatch")
+        replay = stage["replay"]
+        self.assertEqual(replay["seed"], SEED)
+        self.assertEqual(
+            replay["jitter"]["mean_period_s"], mismatch["jitter"]["mean_period_s"]
+        )
+        self.assertEqual(replay["draw_set_sha256"], mismatch["draw_set_sha256"])
+        self.assertEqual(replay["draw_set_devices"], 11)  # 10 stand-in FETs and Vvdd
 
     def test_composed_deck_carries_the_section_and_no_osdi_for_a_fake_without_models(
         self,

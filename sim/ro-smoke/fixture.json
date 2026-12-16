@@ -20,10 +20,17 @@
     "the noiseless deck's numerical sigma_1 is at most 4.4e-18 s with the deck's tight",
     "tolerances (7e-14 s at ngspice defaults), far below jitter_floor_sigma_1_s, while a real",
     "ring's thermal period jitter is picoseconds and clears it.",
-    "The tt_mismatch point's agauss draws are NOT reproducible run to run on",
-    "ngspice-47: neither `set rndseed` nor `pre_set rndseed` pinned them, so its",
-    "period moves by a few percent between runs. The smoke only requires the",
-    "mismatch include to take effect; pinning the seed is follow-up work."
+    "  seed                     the seed every point's deck carries: ngspice `.options",
+    "                          seed=<seed> seedinfo` (sim/harness/README.md, 'Seeding",
+    "                          mismatch and Monte Carlo draws'). An unseeded ngspice seeds",
+    "                          its generator from the process id, so no two runs drew the",
+    "                          same agauss values and the tt_mismatch period moved between",
+    "                          317.4 ps and 323.2 ps; neither `set rndseed` nor",
+    "                          `pre_set rndseed` changed that. With this seed the point",
+    "                          measured 319.75 ps on every run (ngspice-47, IHP-Open-PDK",
+    "                          0.3.0, 2026-12-16). The smoke runs it twice and requires",
+    "                          the same period, measurements and draw set both times",
+    "                          (mismatch_seed_replays)."
   ],
   "points": [
     {
@@ -47,6 +54,7 @@
   ],
   "threshold_v": 0.6,
   "wave_file": "ro_out.txt",
+  "seed": 42,
   "checks": {
     "jitter_floor_sigma_1_s": 1e-13,
     "t_sample_s": 5e-07,
