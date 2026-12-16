@@ -154,8 +154,17 @@ def prerequisites(*, which=shutil.which, cocotb=cocotb_available) -> None:
         raise SmokeSkipped("; ".join(missing))
 
 
-def defines(fixture: dict) -> dict[str, str]:
-    return {name: str(fixture[key]) for name, key in DEFINE_KEYS.items()}
+def defines(fixture: dict) -> dict[str, int]:
+    """The fixture's cutoffs and window as ``TRNG_HEALTH_*`` define values.
+
+    The values are ``int`` on purpose (``load_fixture`` has already checked
+    that).  cocotb 1.9's runner interpolates a define as ``-DNAME=<value>``,
+    but cocotb 2.x's renders it as a SystemVerilog literal and quotes a
+    ``str``: ``"41"`` then reaches the RTL as the *string* ``"41"``, the
+    packed ASCII constant 13361, not the cutoff 41 -- and no fault case can
+    trip against it.
+    """
+    return {name: fixture[key] for name, key in DEFINE_KEYS.items()}
 
 
 def parse_results(xml_path: Path) -> dict:

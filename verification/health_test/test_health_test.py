@@ -19,6 +19,13 @@ rising edge; outputs are observed before each drive, so observation ``i`` is
 the DUT's state after samples ``0 .. i-1`` -- exactly what
 ``health_model.expected_trace`` predicts for the same prefix.
 
+Precondition: before any sample is driven, the DUT's ``C_RCT`` / ``C_APT`` /
+``W`` must read back as the fixture's integers.  The runner hands them to the
+simulator as ``TRNG_HEALTH_*`` defines, and a define that arrives as a string
+literal (``"41"``, which cocotb 2.x's runner produces from a ``str`` value)
+makes the RTL's cutoff the packed ASCII constant 13361: no fault case can
+then trip, and only the healthy case -- vacuously -- passes.
+
 Written for cocotb 1.9 and 2.x alike (only the API both share is used).
 Run through ``python3 verification/smoke.py`` (writes the fixture's cutoffs
 in as ``TRNG_HEALTH_*`` defines), which skips with a reason when cocotb or
@@ -72,15 +79,43 @@ def _observe(dut) -> tuple[int, int, int]:
     return _flag(dut.fault_rct), _flag(dut.fault_apt), _flag(dut.fault)
 
 
+def _built_with(dut) -> tuple[int, int, int]:
+    """``(C_RCT, C_APT, W)`` the DUT was compiled with, as integers.
+
+    A define that reached the simulator as a string literal (``"41"``) leaves
+    the parameter a *string*; the RTL only turns it into the packed ASCII
+    constant 13361 where it does arithmetic, while the handle still reads
+    ``41`` -- so the type is checked before the value.
+    """
+    values: list[int] = []
+    for name in ("C_RCT", "C_APT", "W"):
+        value = getattr(dut, name).value
+        assert not isinstance(value, (bytes, str)), (
+            f"DUT {name} is the string {value!r}, not an integer: the simulator "
+            "was given a string-literal TRNG_HEALTH_* define"
+        )
+        values.append(int(value))
+    return values[0], values[1], values[2]
+
+
 async def _drive(
     dut, bits: list[int], *, stall_before: int | None = None
 ) -> list[tuple[int, int, int]]:
     """Reset the DUT, stream ``bits`` into it and return observation ``i``
     for ``i`` in ``0..len(bits)`` (state after ``i`` samples).
 
+    Requires first that the DUT was built with the fixture's cutoffs and
+    window: against any other configuration no fault case can trip on the
+    fixture's streams, and the healthy case would pass for that reason alone.
+
     Starts a clock on every call: a task belongs to the test that started
     it and dies with that test on both cocotb 1.9 and 2.x.
     """
+    built = _built_with(dut)
+    assert built == (MONITOR.c_rct, MONITOR.c_apt, MONITOR.window), (
+        f"DUT built with (C_RCT, C_APT, W)={built}, the fixture says "
+        f"{(MONITOR.c_rct, MONITOR.c_apt, MONITOR.window)}"
+    )
     cocotb.start_soon(Clock(dut.clk, CLK_NS, "ns").start(start_high=False))
     dut.rst_n.value = 0
     dut.raw_bit.value = 0
