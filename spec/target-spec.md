@@ -172,6 +172,20 @@ MOS/temperature/supply tuples with the harness recording gate and reconcile
 them with successful per-point results. Record the passive sections used
 with each result. A missing tuple makes the sweep incomplete.
 
+**Passive process controls.** For every resistor or capacitor model the
+schematic instantiates, measure a device of that model using the campaign's
+section-selection path. At fixed geometry, bias, temperature, supply and
+MOS section, switch only its family's section through `typ`, `bcs` and
+`wcs`. Hold other passive sections at typical and turn mismatch and noise
+off. Record the requested and loaded sections and a model-sensitive value,
+such as DC resistance at fixed current or capacitance from AC admittance
+at fixed frequency. Require the three values to follow the pinned model's
+corner ordering with separations above a stated numerical tolerance.
+Replay the same requests with only this family forced to typical. The
+values must then agree within tolerance and the same sensitivity check
+must fail. Require both results for each model before accepting the grid.
+The harness's all-typical self-test checks aggregate process movement.
+
 **Digital rows** (Yosys/OpenROAD and cocotb against `sg13g2_stdcell`): the
 three 1.2 V-class corners IHP ships are *paired*, not a cross product —
 `sg13g2_stdcell_typ_1p20V_25C`, `sg13g2_stdcell_fast_1p32V_m40C`,
@@ -208,11 +222,25 @@ mismatch-capable models.
 | `cornerCAP.lib` | `cap_typ` / `cap_bcs` / `cap_wcs` | `cap_typ_mismatch` / `cap_bcs_mismatch` / `cap_wcs_mismatch` |
 
 Record the [mismatch seed](../sim/harness/README.md#seeding-mismatch-and-monte-carlo-draws),
-tuple ID and loaded sections for every draw. Repeat with the same sections
-and `mm_ok = 0` on MOS and the instantiated passive models to check that
-the mismatch spread vanishes. Measure transient-noise spread separately
-with noise on and mismatch off. Run the harness's all-typical corner control
-to verify that the process sweep is active.
+tuple ID and loaded sections for every draw. At each selected tuple, verify
+local mismatch separately for each instantiated mismatch-capable model.
+Keep the geometry, bias, process sections, temperature and supply fixed.
+Disable transient noise and all other devices' mismatch. Apply at least
+two distinct recorded seeds with `mm_ok = 1` on the device under test,
+then replay the same seeds and sections with only its `mm_ok` set to zero.
+Record a device value for each run (e.g., drain current at fixed bias,
+resistance or capacitance). Require seed-to-seed spread above the stated
+numerical tolerance when enabled and agreement within tolerance when
+disabled. A missing or failed model check leaves the tuple unverified.
+Also repeat the combined run with all mismatch disabled to verify that
+its spread vanishes. Measure transient-noise spread separately with noise
+on and mismatch off.
+
+For intentional capacitors the campaign covers the pinned MIM models
+`cap_cmim` and `cap_rfcmim`. The extracted `cparasitic` model scales
+capacitance by the global process parameter `cap_cpara` and has no local
+draw. A MOM implementation requires a separately validated local-variation
+model and a revised campaign before it can be selected.
 
 Use ≥ 1000 draws per selected tuple. Each draw's entropy bound, evaluated
 from its own jitter statistics under the model of record, must meet the
@@ -355,7 +383,7 @@ whose only evidence can be silicon says so and is not claimed earlier.
 | `AREA-EFF` | `klt economy` with `--area-eff-*` bounds from the row, on the same layout; `economy-review` verdict recorded beside the numbers | `klt economy --area-eff-...` report and the review artifact | — | — |
 | `IF` | cocotb benches: valid/ready protocol, raw tap available in every state including `fault`, `clear_fault` and `test_req` behaviour; fill and drain the two-word FIFO, check sample admission and oldest-first delivery, and check the [block fault trace](#block-fault-acceptance-trace), including separate ready-consumer restart edges for both controls. Separately trip with a partial CRC block and check flushing and fresh-only output after recovery. Check synchronization of the N + 1 partition crossings (`raw_bit` and each `ring_bit[i]`); STA on the three liberty corners with the stated loads | protocol benches; `klt sta` across the three corners | — | — |
 | `PDN` | The three reads of `flow/README.md` on the routed digital partition; every `klt place-and-route` request carries a `power` block | `klt place-and-route`, `klt lvs` (`reference.form: gate-level-verilog`), `klt erc` reports | — | `GATE` (routed connectivity and body-tie evidence — see "Power delivery") |
-| `CORNERS` | Audit each row against its test condition above. Reconcile the full analog tuple manifest, three paired STA reports and the selected and omitted mismatch tuples with the campaign definitions | Row-linked functional and layout reports, sweep envelopes, pointwise yield and [transient-noise trial records](#transient-noise-trials) | corner and operating-life characterization | `TOOL-GAP` (transient-noise replay and independence) |
+| `CORNERS` | Audit each row against its test condition above. Reconcile the full analog tuple manifest, three paired STA reports and the selected and omitted mismatch tuples with the campaign definitions | Per-model process and local-mismatch controls, row-linked functional and layout reports, sweep envelopes, pointwise yield and [transient-noise trial records](#transient-noise-trials) | corner and operating-life characterization | `TOOL-GAP` (transient-noise replay and independence) |
 
 ## Entropy model and sizing law
 

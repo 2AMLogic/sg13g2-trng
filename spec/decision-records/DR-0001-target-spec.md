@@ -66,6 +66,9 @@ related: "issue #1 (origin), #2 (T1 item 10 manifest and CI), #3 (simulation and
 - 2026-12-16: **Revision after Judge review of `0755222`.** §6 defines
   the transfer count on a host-requested restart. §10 aligns the recording
   gate with the specified 45-point analog grid.
+- 2026-12-16: **Revision after Judge and EE reviews of `0728a2d`.** §9
+  limits intentional capacitors to the modeled MIM devices. §10 requires
+  independent checks of passive process selection and local mismatch.
 - What is ratified is the **architecture and verification scope** — the rows
   listed as `RATIFIED (scope)` in
   [`spec/target-spec.md`](../target-spec.md) "Row status". The ten
@@ -388,9 +391,13 @@ further evidence (see spec open item 13).
   `sg13g2_moslv_parm.lib`). No `sg13_hv` device (a 3.3 V thick-oxide device
   at 1.2 V buys nothing and its larger switched energy costs rate inverse
   squarely), no HBT (the issue names CMOS jitter; an HBT noise source would
-  be a different block). `rppd` or `rsil` resistors and MIM or MOM
-  capacitance only where the starve bias or decoupling needs them; if so
-  their corners join the matrix.
+  be a different block). Where the starve bias or decoupling needs a
+  passive, select `rppd` or `rsil` resistors and `cap_cmim` or `cap_rfcmim`
+  MIM capacitors. Each instantiated family's corners join the matrix.
+  Both MIM models draw a local area-capacitance factor. The extracted
+  `cparasitic` subcircuit has only a global process multiplier. Using an
+  intentional MOM capacitor would require a validated local-mismatch model
+  and a revision to this decision. [Pinned capacitor models](https://github.com/IHP-GmbH/IHP-Open-PDK/blob/5cccb161f7492697cfa52eb14dc03beb00bdca9e/ihp-sg13g2/libs.tech/ngspice/models/capacitors_mod_mismatch.lib#L26-L120)
 - **Mismatch**: `mos_*_mismatch` sections with `mm_ok = 1` (P —
   `sg13g2_moslv_mod_mismatch.lib`; LV nMOS `delvto` 3.9 mV·µm, `factuo`
   0.5 %·µm, `dw` 4 nm, `dl` 2 nm; LV pMOS 2.2 mV·µm, 0.33 %·µm, 4 nm, 2 nm —
@@ -417,7 +424,11 @@ further evidence (see spec open item 13).
   missing. The 25 °C nominal matches the typical Liberty corner (§7).
 - Each instantiated resistor or capacitor family adds an independent axis
   with three settings, giving 45, 135 or 405 complete analog tuples. The
-  nominal tuple uses typical passive sections.
+  nominal tuple uses typical passive sections. A moving MOS reading can
+  pass the harness's aggregate self-test while a passive stays at typical.
+  For each instantiated passive model, require the isolated three-section
+  measurement and forced-typical failure in the
+  [corner procedure](../target-spec.md#operating-box-and-verification-corners).
 - Digital STA uses the three paired Liberty corners IHP ships at 1.2 V
   class. Use the [row test conditions](../target-spec.md#test-conditions)
   for acceptance. For example, PWR binds at nominal with corner envelopes
@@ -433,10 +444,21 @@ further evidence (see spec open item 13).
   `cornerRES.lib` and `cornerCAP.lib` use separate model files for local
   mismatch. Each `*_mismatch` section retains its `typ`, `bcs` or `wcs`
   global process parameters and loads device models that draw local
-  variation with `mm_ok = 1`. Record the seed, tuple ID and loaded sections
-  per draw. Repeat with those sections and `mm_ok = 0` on the
-  mismatch-capable models to check that the spread vanishes. The harness's
-  all-typical corner control checks that the process axes are active.
+  variation in the supported devices with `mm_ok = 1`. Record the seed,
+  tuple ID and loaded sections per draw. MOS alone could account for all
+  the spread in the combined run. At each selected tuple, isolate each
+  instantiated mismatch-capable model and compare its device value across
+  identical seed lists with its local mismatch enabled and disabled.
+  Require spread only in the enabled case.
+- In ngspice-47 with PDK `5cccb161`, a 7 µm × 7 µm `cap_cmim` at
+  25 °C under a 1 V AC excitation at 1 MHz gave 67.2695,
+  74.6195 and 81.9694 fF in `cap_bcs`, `cap_typ` and `cap_wcs`
+  respectively, using `C = Im(Y)/(2πf)`. Forcing all three requests to
+  `cap_typ` gave 74.6195 fF each time. In `cap_typ_mismatch`, setting
+  the ngspice `.options seed` to 41 and 42 gave 74.5853 and 74.6120 fF with
+  `mm_ok=1`, and 74.6195 fF for both with `mm_ok=0`. These values
+  exercise the model controls. DUT acceptance requires records from its
+  own instantiated models and selected tuples.
 - A draw passes if the entropy bound on its own jitter statistics meets
   the H-RAW floor. At 1000 draws a tuple passes at ≤ 4 failures (yield ≥ 99 %
   at 95 % one-sided confidence, Clopper–Pearson). Report the failure count,
