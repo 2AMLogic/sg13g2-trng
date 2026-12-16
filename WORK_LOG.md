@@ -12,6 +12,11 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-16
 
+- **PR #16**: ci: run the digital smoke bench with pinned cocotb and Icarus
+- **PR #7**: docs: add target spec and DR-0001 for the SG13G2 TRNG
+- **Issue #1** (closed): Draft and ratify the target spec
+- **PR #14**: fix: pass health-test defines as ints for cocotb 2.x runners
+- **Issue #13** (closed): Digital smoke misses three fault cases with cocotb 2.0.1 and Icarus 13.0
 - **PR #11**: feat: submit multi-point grids to the fleet as one klt sim request
 - **PR #10**: feat: seed ngspice statistical draws and replay the mismatch point
 - **PR #6**: feat: add SG13G2 harness binding, estimators and health-test smokes
