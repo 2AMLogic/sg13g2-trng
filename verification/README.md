@@ -6,8 +6,8 @@ cocotb testbenches. Recorded results are append-only evidence.
 
 | Path | What it is |
 |---|---|
-| `health_model.py` | Independent reference models for the NIST SP 800-90B §4.4 health tests (`RepetitionCountTest`, `AdaptiveProportionTest`, `HealthMonitor` with the sticky flags the RTL exposes), the cutoff formulas `c_rct` / `c_apt`, and the reproducible fixture streams (`uniform_bits`, `periodic_bits`, `stuck_bits`). Written from the standard's rule, not from the RTL. |
-| `health_test_fixture.json` | **FIXTURE VALUES, not ratified.** The window, assumed min-entropy, `alpha` and cutoffs the models and the cocotb bench share, plus the three streams the bench drives. Issue #1 owns the real numbers; move them here when it lands. |
+| `health_model.py` | Independent reference models for the NIST SP 800-90B §4.4 health tests (`RepetitionCountTest`, `AdaptiveProportionTest`, `HealthMonitor` with the smoke fixture's sticky flags), the cutoff formulas `c_rct` / `c_apt`, and the reproducible fixture streams (`uniform_bits`, `periodic_bits`, `stuck_bits`). Written from the standard's rule. |
+| `health_test_fixture.json` | The smoke-only window, assumed min-entropy, `alpha` and cutoffs shared by the reference model and cocotb bench, plus the three streams the bench drives. |
 | `health_test/test_health_test.py` | The cocotb bench for `rtl/trng_health_test.v`. Runs only inside a simulator (`verification/smoke.py`); `conftest.py` keeps pytest out of this directory. |
 | `smoke.py` | The digital smoke runner: compiles the RTL with Icarus, runs the bench, reports JUnit counts. |
 | `tests/` | Hermetic unit tests of the models, the fixture and the runner (no simulator needed). |
@@ -22,6 +22,17 @@ in-file defaults equal the fixture JSON (checked by test, the gf180-trng
 `RtlDefaultParameterTests` pattern). The smoke passes the fixture's values
 in as defines, so one edit of the JSON re-points both the bench and the
 models.
+
+The fixture's `fault` latches on the first trip. The
+[block fault acceptance trace](../spec/target-spec.md#block-fault-acceptance-trace)
+requires output suppression and a FIFO flush on the first trip, with the
+block's `fault` latching on a retrip during requalification.
+
+Fixture loading checks the [target specification's APT formula](../spec/target-spec.md#health-test-parameters).
+The reference counts as the first match, so the cutoff comes from the tail
+of `1 + Binomial(W − 1, 2^(−H))`. For fair IID bits and `W = 1024`, the
+cutoff is 575 at α = 2⁻¹⁴ and 626 at α = 2⁻⁴⁰. The committed smoke uses
+`H = 0.5` and α = 2⁻²⁰, which give cutoff 793.
 
 The three streams, all reproducible:
 

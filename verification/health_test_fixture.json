@@ -1,14 +1,12 @@
 {
   "_fixture": [
-    "FIXTURE VALUES for the digital smoke (issue #3). None of them is ratified: issue #1 owns",
-    "the min-entropy assumption, the false-positive probability, the APT window and the",
-    "cutoffs the shipped health tests use. They exist so the cocotb bench and the reference",
-    "models share one configuration and the smoke can be re-pointed when #1 lands.",
+    "FIXTURE VALUES shared by the digital smoke's cocotb bench and reference model.",
+    "The target specification in spec/target-spec.md defines the design assumptions and cutoffs.",
     "  window      APT window, in raw samples (SP 800-90B section 4.4.2 uses 1024)",
     "  assumed_h   min-entropy the cutoffs assume, bits per raw sample",
     "  alpha       false-positive probability per test; 9.5367431640625e-07 is exactly 2**-20",
     "  c_rct       1 + ceil(-log2(alpha) / assumed_h)            = 41   (verification/health_model.py: c_rct)",
-    "  c_apt       smallest C with Pr(X >= C) <= alpha, X ~ Binomial(window, 2**-assumed_h) = 793 (c_apt)",
+    "  c_apt       smallest C with Pr(X >= C) <= alpha, X = 1 + Binomial(window - 1, 2**-assumed_h); C = 793",
     "  streams     the reproducible raw-tap streams the cocotb bench drives, in this order:",
     "              healthy  unbiased IID bits from a SHA-256 counter stream (seeded): no test may trip",
     "              stuck_at a tap stuck at 1: RCT must trip exactly on sample c_rct",

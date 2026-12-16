@@ -41,15 +41,34 @@ class CutoffTests(unittest.TestCase):
             with self.subTest(h=h):
                 self.assertEqual(hm.c_rct(h, 2.0**-20), c_rct)
 
-    def test_gf180_trng_ratified_draft_values_reproduce_at_alpha_2e_40(self):
+    def test_cutoffs_at_h_half_and_alpha_2e_40(self):
         self.assertEqual(hm.c_rct(0.5, 2.0**-40), 81)
         self.assertEqual(hm.c_apt(0.5, 2.0**-40, 1024), 824)
 
     def test_apt_cutoff_brackets_alpha_exactly(self):
-        c = hm.c_apt(H, ALPHA, WINDOW)
-        self.assertEqual(c, FIXTURE["c_apt"])
-        self.assertLessEqual(hm.apt_tail_probability(c, H, WINDOW), Decimal(ALPHA))
-        self.assertGreater(hm.apt_tail_probability(c - 1, H, WINDOW), Decimal(ALPHA))
+        for h, alpha, cutoff in (
+            (H, ALPHA, FIXTURE["c_apt"]),
+            (1.0, 2.0**-14, 575),
+            (1.0, 2.0**-40, 626),
+        ):
+            with self.subTest(h=h, alpha=alpha):
+                self.assertEqual(hm.c_apt(h, alpha, WINDOW), cutoff)
+                self.assertLessEqual(
+                    hm.apt_tail_probability(cutoff, h, WINDOW), Decimal(alpha)
+                )
+                self.assertGreater(
+                    hm.apt_tail_probability(cutoff - 1, h, WINDOW), Decimal(alpha)
+                )
+
+    def test_apt_requires_an_attainable_cutoff(self):
+        self.assertEqual(hm.apt_tail_probability(1, 1.0, 1), Decimal(1))
+        self.assertEqual(hm.apt_tail_probability(2, 1.0, 2), Decimal("0.5"))
+        self.assertEqual(hm.c_apt(1.0, 0.5, 2), 2)
+        for alpha, window in ((0.5, 1), (0.25, 2)):
+            with self.subTest(window=window), self.assertRaisesRegex(
+                ValueError, "APT degeneracy"
+            ):
+                hm.c_apt(1.0, alpha, window)
 
     def test_fixture_cutoffs_match_their_formulas(self):
         self.assertEqual(hm.c_rct(H, ALPHA), FIXTURE["c_rct"])

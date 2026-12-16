@@ -58,6 +58,18 @@ class FixtureTests(unittest.TestCase):
         fixture = smoke.load_fixture()
         self.assertEqual((fixture["c_rct"], fixture["c_apt"]), (41, 793))
 
+    def test_fair_bit_fixtures_require_the_reference_inclusive_apt_cutoff(self):
+        for alpha, c_rct, c_apt in ((2.0**-14, 15, 575), (2.0**-40, 41, 626)):
+            with self.subTest(alpha=alpha):
+                fixture = self._write(assumed_h=1, alpha=alpha, c_rct=c_rct, c_apt=c_apt)
+                self.assertEqual(smoke.load_fixture(fixture)["c_apt"], c_apt)
+                with self.assertRaisesRegex(
+                    smoke.FixtureError, "disagree with the reference formulas"
+                ):
+                    smoke.load_fixture(
+                        self._write(assumed_h=1, alpha=alpha, c_rct=c_rct, c_apt=c_apt - 1)
+                    )
+
     def test_cutoffs_that_drift_from_their_derivation_are_refused(self):
         with self.assertRaisesRegex(
             smoke.FixtureError, "disagree with the reference formulas"

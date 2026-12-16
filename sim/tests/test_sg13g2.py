@@ -24,8 +24,10 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import _fake_pdk  # noqa: E402
 import harness.corners as corners  # noqa: E402
 import harness.pdk as pdk_mod  # noqa: E402
+import harness.report as report  # noqa: E402
 import harness.runner as runner  # noqa: E402
 import harness.sg13g2 as sg13g2  # noqa: E402
+import harness.testbench as testbench  # noqa: E402
 import harness.toolchain as toolchain_mod  # noqa: E402
 
 PINS = {"pdk_version": "0.3.0", "ngspice_min_major": 46, "python_min": "3.9"}
@@ -80,6 +82,52 @@ class CornerBindingTests(unittest.TestCase):
     def test_sabotage_still_forces_the_typical_section(self):
         sabotaged = corners.sabotage(corners.resolve_corners(["ss"]))
         self.assertEqual(sabotaged[0].sections, ("mos_tt",))
+
+
+class CornerMatrixTests(unittest.TestCase):
+    def setUp(self):
+        sg13g2.register_corners()
+        self.tb = testbench.Testbench(SIM_DIR, "matrix", SIM_DIR / "matrix.sp")
+        self.mos = corners.resolve_corners(["mos"])
+        self.rails = [1.08, 1.20, 1.32]
+        self.points = corners.build_grid(self.mos, [-40, 25, 125], self.rails)
+
+    def test_default_grid_covers_all_45_specified_tuples(self):
+        defaults = corners.build_grid(
+            corners.resolve_corners(self.tb.corners), self.tb.temperatures_c,
+            corners.supply_points(self.tb.nominal_supply_v, self.tb.supply_tolerance),
+        )
+        self.assertEqual(defaults, self.points)
+        result = report.matrix_conformance(self.tb, self.points)
+        self.assertTrue(result["full"], result["missing"])
+        self.assertEqual(result["coverage"]["observed"], 45)
+
+    def test_each_required_tuple_must_be_present(self):
+        for i, point in enumerate(self.points):
+            with self.subTest(point=point.corner_id):
+                partial = self.points[:i] + self.points[i + 1:]
+                result = report.matrix_conformance(self.tb, partial)
+                self.assertFalse(result["full"])
+                self.assertEqual(result["coverage"]["absent_samples"], [
+                    {"corner": point.corner.name, "temp_c": point.temp_c, "vdd": point.vdd},
+                ])
+
+    def test_manifest_overrides_cannot_redefine_full_coverage(self):
+        for names, temperatures, nominal, missing in (
+            (["mos"], [-40, 27, 125], 1.2, 15),
+            (["tt", "ff", "ss", "fs"], [-40, 25, 125], 1.2, 9),
+            (["mos"], [-40, 25, 125], 1.8, 45),
+        ):
+            with self.subTest(corners=names, temps=temperatures, nominal=nominal):
+                self.tb.corners = tuple(names)
+                self.tb.temperatures_c = tuple(temperatures)
+                self.tb.nominal_supply_v = nominal
+                grid = corners.build_grid(
+                    corners.resolve_corners(names), temperatures, corners.supply_points(nominal),
+                )
+                result = report.matrix_conformance(self.tb, grid)
+                self.assertFalse(result["full"])
+                self.assertEqual(result["coverage"]["absent"], missing)
 
 
 class PdkBindingTests(unittest.TestCase):
