@@ -80,16 +80,16 @@ it is not pinned. The install step prints the version into every run's
 log, so a later run on a newer image is read from its own log, not from
 this table.
 
-That a missing tool or a failing bench makes the CI check fail, rather
-than skip, was shown by a negative control: with the DUT temporarily built
-with `TRNG_HEALTH_C_RCT=42` against the fixture's 41, the smoke step
-failed all four cases on the DUT-parameter precondition and the check went
-red ([run 49754786669](https://github.com/2AMLogic/sg13g2-trng/actions/runs/49754786669)).
-The mismatch was reverted; the final head builds the DUT with the fixture's
-cutoffs.
+That a failing bench makes the CI check fail, rather than skip, was
+shown by a negative control: with the DUT temporarily built with
+`TRNG_HEALTH_C_RCT=42` against the fixture's 41, the smoke step failed
+all four cases on the DUT-parameter precondition and the check went red
+([run 49754786669](https://github.com/2AMLogic/sg13g2-trng/actions/runs/49754786669)).
+The mismatch was reverted; the final head builds the DUT with the
+fixture's cutoffs.
 
-The bench and the runner use only the API cocotb 1.9 and 2.x share (`Clock(signal,
-period, "ns")`, the `cocotb.runner` / `cocotb_tools.runner`
+The bench and the runner use only the API cocotb 1.9 and 2.x share
+(`Clock(signal, period, "ns")`, the `cocotb.runner` / `cocotb_tools.runner`
 `get_runner("icarus")` pair).
 
 The one difference that matters is in how the runners render a define:
