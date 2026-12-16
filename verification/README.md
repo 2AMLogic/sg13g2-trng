@@ -66,12 +66,41 @@ test fails the smoke, as does a fixture whose cutoffs disagree with their
 derivation formulas. Build artifacts go to `verification/_build/`
 (git-ignored).
 
+CI runs the bench on every pull request and merge group: the `checks` job
+of `.github/workflows/ci.yml` (the check named `Syntax, unit tests, repo
+hygiene and signoff manifest`) installs Icarus Verilog and cocotb pinned to
+1.9.2 and runs `python3 verification/smoke.py --require-tools`, so there a
+missing tool or a failing case fails that check instead of skipping. With
+the tools present, the tool-gated unit test runs there too. Each run's log
+prints the versions it used; see "Versions verified".
+
 ## Versions verified
 
-cocotb 1.9.2 with Icarus Verilog 13.0, 2026-12-15. cocotb 2.0.1 with Icarus
-Verilog 13.0, 2026-12-16 (`TESTS=4 PASS=4 FAIL=0` on each). The bench and
-the runner use only the API cocotb 1.9 and 2.x share (`Clock(signal,
-period, "ns")`, the `cocotb.runner` / `cocotb_tools.runner`
+Each configuration below ran all four bench cases. The CI row is evidence
+from the `CI` workflow itself; the local rows are from a developer host with
+Icarus Verilog 13.0 on PATH.
+
+| Where | cocotb | Icarus Verilog | Python | Date | Result |
+|---|---|---|---|---|---|
+| CI `checks` job, runner image `ubuntu-26.04` | 1.9.2 (pip, pinned) | 12.0 (stable) (apt `iverilog 12.0-3`) | 3.12 | 2026-12-16 | `TESTS=4 PASS=4 FAIL=0 SKIP=0`, [run 49754104151](https://github.com/2AMLogic/sg13g2-trng/actions/runs/49754104151) |
+| local | 1.9.2 | 13.0 (stable) | 3.12 | 2026-12-15 | `TESTS=4 PASS=4 FAIL=0` |
+| local | 2.0.1 | 13.0 (stable) | 3.12 | 2026-12-16 | `TESTS=4 PASS=4 FAIL=0` |
+
+CI's Icarus Verilog is whatever the runner image's apt repository ships;
+it is not pinned. The install step prints the version into every run's
+log, so a later run on a newer image is read from its own log, not from
+this table.
+
+That a failing bench makes the CI check fail, rather than skip, was
+shown by a negative control: with the DUT temporarily built with
+`TRNG_HEALTH_C_RCT=42` against the fixture's 41, the smoke step failed
+all four cases on the DUT-parameter precondition and the check went red
+([run 49754786669](https://github.com/2AMLogic/sg13g2-trng/actions/runs/49754786669)).
+The mismatch was reverted; the final head builds the DUT with the
+fixture's cutoffs.
+
+The bench and the runner use only the API cocotb 1.9 and 2.x share
+(`Clock(signal, period, "ns")`, the `cocotb.runner` / `cocotb_tools.runner`
 `get_runner("icarus")` pair).
 
 The one difference that matters is in how the runners render a define:
@@ -84,6 +113,6 @@ packed ASCII constant 13361 -- and only the healthy case passed, vacuously.
 DUT's `C_RCT` / `C_APT` / `W` to read back as the fixture's integers, so a
 DUT built against any other values fails every case naming them.
 
-On this host cocotb 2.1's Icarus VPI module could not load (re-observed
+On that local host cocotb 2.1's Icarus VPI module could not load (re-observed
 2026-12-16): it links against `libvpi_shim.so`, which this Icarus build
 does not ship.

@@ -622,9 +622,11 @@ missing prerequisite is never reported as a pass of the stage it gates.
 
 Skip reasons to expect on a PDK-free unit-test CI: `ngspice not found on
 PATH`, `the IHP-Open-PDK sg13g2 install was not located`, `the installed
-ngspice has no pre_osdi command`, `PDK ... lacks OSDI model(s)`,
-`iverilog` / `vvp` `not found on PATH`, and `the cocotb Python package is
-not importable`.
+ngspice has no pre_osdi command` and `PDK ... lacks OSDI model(s)`. CI
+installs Icarus Verilog and cocotb 1.9.2 and runs the digital smoke with
+`--require-tools`, so the `iverilog` / `vvp` `not found on PATH` and `the
+cocotb Python package is not importable` skips are seen only on a host
+without them (`verification/README.md`).
 
 ## Patterns reused from the sibling canaries
 
