@@ -1,0 +1,28 @@
+{
+  "name": "ro-smoke",
+  "description": "SMOKE FIXTURE (issue #3), not a spec claim and not a design/ netlist: an sg13_lv five-stage inverter ring that proves the pinned PDK's corner and mismatch includes load and switch under the harness, and exports a deliberately noiseless waveform for the jitter estimator's zero-noise negative control. Its limits are fixture values; the smoke-level checks live in sim/ro-smoke/fixture.json.",
+  "netlist": "ro_smoke.sp",
+  "claim": "SMOKE FIXTURE: the pinned IHP-Open-PDK sg13_lv models load and the ring oscillates at every smoke corner; not an entropy claim",
+  "netlist_provenance": "schematic (hand-written smoke fixture, not a design/ netlist)",
+  "nominal_supply_v": 1.2,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [27],
+  "corners": ["smoke"],
+  "analyses": ["tran 10p 250n 50n 10p", "wrdata ro_out.txt v(out)"],
+  "options": ["reltol=1e-5", "abstol=1e-14", "vntol=1e-9", "trtol=1"],
+  "measure": {
+    "swing_v": "vecmax(v(out)) - vecmin(v(out))",
+    "vout_max_v": "vecmax(v(out))",
+    "i_supply_a": "-mean(i(vvdd))"
+  },
+  "checks": {
+    "swing_v": {"min": 1.0, "description": "FIXTURE: ring output must swing nearly rail to rail"},
+    "i_supply_a": {"max": 0.002, "description": "FIXTURE: a five-stage ring must not draw more than 2 mA"}
+  },
+  "evidence": {
+    "record_kind": "corner-matrix",
+    "notes": [
+      "SMOKE FIXTURE (issue #3): fixture limits only, not ratified spec rows; the corner set 'smoke' (tt, ss, tt_mismatch) is registered by sim/harness/sg13g2.py"
+    ]
+  }
+}

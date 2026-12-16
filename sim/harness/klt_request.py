@@ -1,0 +1,437 @@
+"""``klt sim`` request composition and the local/batch routing of the runner.
+
+BLOCK-SPECIFIC in placement, generic in content: nothing here knows a PDK, a
+corner or a measurement.  The runner (:mod:`harness.runner`) composes every
+PVT point's deck itself, so what the fleet can do for it is *transport*, not
+the corner engine: a multi-point grid is handed to ``klt sim`` as **one
+deck-list request** (klt's ``sim.md`` -> "Pre-composed decks"), each deck
+runs verbatim under ``ngspice -b`` on a fleet worker, and the raw
+stdout/stderr come back for the harness's own grading.  A batch-run result
+is therefore minted from the same artifact as a local one -- the captured
+streams of the deck the harness composed -- and the bundle keeps that deck,
+the request and the fleet's report beside the per-point logs.
+
+The shared-host rule is the one ``klt sim`` applies to its own host default
+(``sim.md`` -> "Host default -- ``$KLT_SIM_BACKEND``""): a single unit does
+not repay a Spot boot and stays on the local ``ngspice -b`` path; several
+units go to the batch fleet; an explicit backend is never overridden.
+:func:`route` is that rule and :func:`harness.runner.run_grid` consults it.
+A Monte Carlo campaign is a deck list too -- one unit per (point, sample)
+-- so it is routed by unit count like any other grid: a one-point,
+n-sample campaign is a batch request.
+
+Every batch submission carries ``--wait-for-capacity`` (and the request its
+``batch.capacity_wait_s``), so a vCPU-budgeted burst waits with backoff
+instead of failing the step (2am#6872).  A submission that fails is raised
+as :class:`KltSimError`; the harness never falls back to running a grid
+locally.  This module names the contract; the fleet, the S3 job and the
+Spot instances stay ``klt sim``'s.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import shlex
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+#: The ``klt sim`` entry point, as a command on ``PATH`` (or a pinned
+#: invocation such as ``uvx --from klayout-tools==X.Y.Z klt``).
+KLT = "klt"
+LOCAL = "local"
+BATCH = "batch"
+BACKENDS: tuple[str, ...] = (LOCAL, BATCH)
+
+#: Seconds a batch launch waits out a capacity refusal before it fails
+#: (2am#6872).  On the command line as well as in the request: the flag
+#: wins over any request value, and the request still says what was asked.
+DEFAULT_CAPACITY_WAIT_S = 600
+
+#: Per-run files: the submitted request (written beside the decks it names)
+#: and the fleet's report; an evidence bundle keeps both.
+REQUEST_FILENAME = "klt-request.json"
+REPORT_FILENAME = "klt-report.json"
+
+#: ``klt sim``'s own output directory (its ``-o``) inside a run's scratch
+#: workspace: every invocation owns one, and the unit trees land under it.
+ARTIFACTS_DIRNAME = "klt"
+
+#: Exit statuses of ``klt sim --format json`` that carry a report on stdout
+#: (``0`` every unit passed, ``3`` a declared limit failed, ``4`` a unit
+#: errored or timed out).  ``1`` is the error envelope on stderr and ``2``
+#: argparse's usage diagnostic; neither is a report.
+REPORT_EXITS = frozenset({0, 3, 4})
+
+_ERROR_START = re.compile(r"(?m)^\{")
+
+
+class KltSimError(RuntimeError):
+    """``klt sim`` produced no report.  ``code`` is its exit status (127
+    when the executable could not start), ``stderr`` its transcript and
+    ``envelope`` the parsed exit-1 JSON error, or ``None``."""
+
+    def __init__(
+        self, message: str, *, code: int, stderr: str = "", envelope: dict | None = None
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.stderr = stderr
+        self.envelope = envelope
+
+
+class KltMissing(KltSimError):
+    """The ``klt sim`` entry point could not be started."""
+
+    def __init__(self, executable: str, reason: str) -> None:
+        super().__init__(
+            f"klt not found on PATH: cannot start {executable} ({reason}); "
+            "a batch run needs the klt sim entry point",
+            code=127,
+            stderr=reason,
+        )
+
+
+@dataclass(frozen=True)
+class DeckUnit:
+    """One pre-composed deck of a deck-list request.
+
+    ``id`` doubles as the unit's directory name under the output directory,
+    so it must be a single path segment; ``deck`` is the deck's path,
+    relative to the request file when not absolute; ``outputs`` are the
+    unit-relative files the deck writes that must come back.
+    """
+
+    id: str
+    deck: Path
+    outputs: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Routing:
+    """Where a grid runs: ``backend`` is what runs it, ``source`` is
+    ``"flag"`` for an explicit backend and ``"default"`` for the unit-count
+    rule, and ``requested`` the explicit backend when there is one."""
+
+    backend: str
+    source: str
+    requested: str | None = None
+
+
+def route(n_units: int, backend: str | None = None) -> Routing:
+    """Decide where a grid of ``n_units`` decks runs.
+
+    An explicit ``backend`` (``"local"`` / ``"batch"``) is honoured whatever
+    the size.  Otherwise one unit stays local -- a debug probe, one
+    operating point -- and two or more go to the batch fleet as one
+    submission.  An unknown name is a ``ValueError`` before anything is
+    staged.
+    """
+    if backend is not None and backend not in BACKENDS:
+        raise ValueError(
+            f"unknown backend {backend!r}; choose one of {', '.join(BACKENDS)} "
+            "or None to route by unit count"
+        )
+    if backend is not None:
+        return Routing(backend=backend, source="flag", requested=backend)
+    if n_units > 1:
+        return Routing(backend=BATCH, source="default")
+    return Routing(backend=LOCAL, source="default")
+
+
+def _is_number(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
+def _check_unit_id(unit_id: str, seen: set[str]) -> None:
+    if (
+        not isinstance(unit_id, str)
+        or not unit_id.strip()
+        or "/" in unit_id
+        or "\\" in unit_id
+        or "\x00" in unit_id
+        or unit_id in (".", "..")
+    ):
+        raise ValueError(
+            f"deck unit id {unit_id!r} must be a single path segment "
+            "(klt sim names the unit's directory after it)"
+        )
+    if unit_id in seen:
+        raise ValueError(f"deck unit id {unit_id!r} duplicates an earlier deck")
+    seen.add(unit_id)
+
+
+def _check_output(name: str) -> None:
+    parts = str(name).replace("\\", "/").split("/")
+    if (
+        not isinstance(name, str)
+        or not name
+        or os.path.isabs(name)
+        or name.startswith("~")
+        or any(part in ("", ".", "..") for part in parts)
+    ):
+        raise ValueError(
+            f"deck output {name!r} must be a relative, traversal-free path "
+            "inside the unit's directory"
+        )
+
+
+def build_request(
+    units,
+    *,
+    pdk,
+    timeout_s: float,
+    capacity_wait_s: float = DEFAULT_CAPACITY_WAIT_S,
+) -> dict:
+    """Compose one deck-list request for ``units`` (in order).
+
+    ``pdk.variant`` selects the fleet image (``models.pdk``: the variant
+    directory the image ships under its ``$PDK_ROOT``), ``timeout_s`` is the
+    per-unit budget -- the same number the local path gives one
+    ``ngspice -b`` -- and ``capacity_wait_s`` the request's own capacity
+    wait.  Every refusable condition is refused here, before a request file
+    exists.  A pure function: nothing is read or written.
+    """
+    decks: list[dict] = []
+    seen: set[str] = set()
+    for unit in units:
+        _check_unit_id(unit.id, seen)
+        if not str(unit.deck).strip():
+            raise ValueError(f"deck unit {unit.id!r} names no deck file")
+        for name in unit.outputs:
+            _check_output(name)
+        entry: dict = {"id": unit.id, "deck": Path(unit.deck).as_posix()}
+        if unit.outputs:
+            entry["outputs"] = list(unit.outputs)
+        decks.append(entry)
+    if not decks:
+        raise ValueError("a klt sim deck-list request needs at least one deck")
+    if not _is_number(timeout_s) or timeout_s <= 0:
+        raise ValueError(
+            f"timeout_s must be a positive number of seconds, got {timeout_s!r}"
+        )
+    if not _is_number(capacity_wait_s) or capacity_wait_s < 0:
+        raise ValueError(
+            f"capacity_wait_s must be a non-negative number of seconds, "
+            f"got {capacity_wait_s!r}"
+        )
+    return {
+        "backend": BATCH,
+        "models": {"pdk": pdk.variant},
+        "batch": {"capacity_wait_s": capacity_wait_s},
+        "options": {"timeout_s": timeout_s},
+        "decks": decks,
+    }
+
+
+def request_text(request: dict) -> str:
+    """The request as the file ``klt sim`` reads: indented JSON, one final
+    newline, the same bytes for the same request."""
+    return json.dumps(request, indent=2) + "\n"
+
+
+def submit(
+    request_path,
+    *,
+    backend: str,
+    outdir,
+    capacity_wait_s: float = DEFAULT_CAPACITY_WAIT_S,
+    klt: str = KLT,
+) -> dict:
+    """Run one request through ``klt sim`` and return its report.
+
+    ``klt sim`` writes the report to stdout as JSON for every exit status
+    that has one (:data:`REPORT_EXITS`), so the report's ``status`` -- never
+    the exit status alone -- is the verdict, and a report whose units all
+    errored is still returned for the caller to grade point by point.  Any
+    other exit raises :class:`KltSimError` with the error envelope parsed
+    off the transcript (``batch_no_capacity`` after the wait, a refused
+    request, ...); a ``klt`` that cannot start raises :class:`KltMissing`.
+
+    A batch run always passes ``--wait-for-capacity``: the flag overrides
+    the request's ``batch.capacity_wait_s``, so the two are kept equal by
+    the caller.  ``outdir`` is this invocation's own ``-o`` directory (two
+    concurrent submissions of one request need two) and also receives the
+    report file ``klt-report.json``.  stderr stays klt's transcript and is
+    never parsed for the verdict.
+    """
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    argv = [*shlex.split(klt), "sim", str(request_path), "--backend", backend]
+    if backend == BATCH:
+        argv += ["--wait-for-capacity", str(capacity_wait_s)]
+    argv += [
+        "--format",
+        "json",
+        "-o",
+        str(outdir),
+        "--report-out",
+        str(outdir / REPORT_FILENAME),
+    ]
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, check=False)
+    except FileNotFoundError as exc:
+        raise KltMissing(argv[0], str(exc)) from exc
+    if done.returncode in REPORT_EXITS:
+        try:
+            return json.loads(done.stdout)
+        except ValueError as exc:
+            raise KltSimError(
+                f"klt sim exited {done.returncode} without a JSON report on "
+                f"stdout: {exc}",
+                code=done.returncode,
+                stderr=done.stderr,
+            ) from exc
+    envelope = _error_envelope(done.stderr)
+    if envelope:
+        detail = f"{envelope.get('code')}: {envelope.get('message')}"
+    else:
+        detail = done.stderr.strip()
+    raise KltSimError(
+        f"klt sim exited {done.returncode}: {detail}",
+        code=done.returncode,
+        stderr=done.stderr,
+        envelope=envelope,
+    )
+
+
+def _error_envelope(stderr: str) -> dict | None:
+    """The JSON error ``klt sim`` exits ``1`` with: the last document on
+    stderr, after the batch backend's own progress lines."""
+    start = _ERROR_START.search(stderr)
+    if start is None:
+        return None
+    try:
+        document, _ = json.JSONDecoder().raw_decode(stderr[start.start() :])
+    except ValueError:
+        return None
+    if not isinstance(document, dict):
+        return None
+    error = document.get("error")
+    return error if isinstance(error, dict) else document
+
+
+def dispatch_record(
+    routing: Routing,
+    report: dict | None = None,
+    *,
+    capacity_wait_s: float | None = None,
+) -> dict:
+    """The evidence envelope's ``backend`` block for one grid.
+
+    Shaped like ``klt sim``'s own ``environment.backend`` (``resolved`` /
+    ``source`` / ``requested``) so a harness record and a klt report read
+    the same way.  A batch run adds the fleet's identity as the report
+    states it -- the job id under ``environment.remote``, the runner's klt
+    and engine versions and the worker's observed PDK -- and records
+    ``None`` for whatever the report did not carry, never a guess.  The
+    one exception is ``capacity_wait_s``: what the harness asked for (the
+    ``--wait-for-capacity`` it passed) is evidence of its own, and a deck
+    report need not echo it; the report's echo is used only when no request
+    value is given.  The harness submits one unsharded deck list, so one
+    job id.
+    """
+    record: dict = {
+        "resolved": routing.backend,
+        "source": routing.source,
+        "requested": routing.requested,
+    }
+    if routing.backend != BATCH:
+        return record
+    environment = (report or {}).get("environment") or {}
+    remote = environment.get("remote") or {}
+    worker_environment = remote.get("worker_environment") or {}
+    worker_pdk = worker_environment.get("pdk")
+    capacity_wait = remote.get("capacity_wait") or {}
+    if capacity_wait_s is None:
+        capacity_wait_s = capacity_wait.get("requested_s")
+    record.update(
+        job_id=remote.get("job_id"),
+        capacity_wait_s=capacity_wait_s,
+        klt_version=environment.get("klt_version"),
+        engine_version=environment.get("engine_version"),
+        worker_pdk=worker_pdk if isinstance(worker_pdk, dict) else None,
+    )
+    return record
+
+
+def worker_pdk_release(dispatch: dict) -> str:
+    """Reported worker release, with the install version preferred to its stamp."""
+    pdk = dispatch.get("worker_pdk") or {}
+    install = pdk.get("install")
+    version = install.get("version") if isinstance(install, dict) else None
+    for candidate in (version, pdk.get("stamp_text")):
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
+    return "unknown"
+
+
+@dataclass(frozen=True)
+class UnitOutcome:
+    """What the fleet reported and captured for one deck unit."""
+
+    #: klt's own verdict on the process: ``pass`` (exit 0), ``error`` or
+    #: ``timeout``.  The harness grades the output itself.
+    status: str
+    #: The engine's exit status, or ``None`` when the engine never launched.
+    exit_code: int | None
+    timed_out: bool
+    #: Wall-clock seconds the unit took on the worker.
+    seconds: float
+    #: stdout then stderr, the way the local run captures one ``ngspice -b``.
+    output: str
+    #: The unit's first diagnostic (``code: message``), or ``""``.
+    message: str
+    #: SHA-256 of the deck the worker ran, as the report states it.
+    deck_sha256: str
+    #: Declared outputs that came back: unit-relative name -> collected path.
+    outputs: dict[str, Path]
+    #: Declared outputs the worker reported missing.
+    missing_outputs: tuple[str, ...]
+
+
+def _stream(outdir: Path, ref: object) -> str:
+    if not isinstance(ref, str) or not ref:
+        return ""
+    try:
+        data = (outdir / ref).read_bytes()
+    except OSError:
+        return ""
+    return data.decode("utf-8", errors="replace")
+
+
+def read_unit(report: dict, outdir, unit_id: str) -> UnitOutcome | None:
+    """One unit's report entry joined with its collected streams, or
+    ``None`` when the report has no such unit (which the caller must treat
+    as a point that did not run, never as a point to skip)."""
+    entry = next((u for u in report.get("units") or [] if u.get("id") == unit_id), None)
+    if entry is None:
+        return None
+    outdir = Path(outdir)
+    unit_dir = outdir / unit_id
+    diagnostics = entry.get("diagnostics") or []
+    first = diagnostics[0] if diagnostics and isinstance(diagnostics[0], dict) else {}
+    exit_code = entry.get("exit_code")
+    seconds = entry.get("duration_s")
+    stdout = _stream(outdir, entry.get("stdout"))
+    stderr = _stream(outdir, entry.get("stderr"))
+    return UnitOutcome(
+        status=str(entry.get("status", "error")),
+        exit_code=exit_code if isinstance(exit_code, int) else None,
+        timed_out=bool(entry.get("timed_out")) or entry.get("status") == "timeout",
+        seconds=float(seconds) if _is_number(seconds) else 0.0,
+        output=f"{stdout}\n{stderr}",
+        message=": ".join(
+            str(part) for part in (first.get("code"), first.get("message")) if part
+        ),
+        deck_sha256=str(entry.get("deck_sha256") or ""),
+        outputs={name: unit_dir / name for name in entry.get("outputs") or []},
+        missing_outputs=tuple(entry.get("missing_outputs") or []),
+    )

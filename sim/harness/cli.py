@@ -11,7 +11,11 @@ this file:
               record. Selection is validated before anything is written, and
               a recorded run that is a subset of the mandated PVT matrix is
               refused unless --subset-reason gives a nonblank reason. A
-              recorded run first reserves its record id by creating
+              recorded run of a corner marked statistical (its sections draw random
+              variates) is refused unless --seed N is given, and the seed goes into
+              every deck and into the record as its statistical convention: without
+              it no later run could redraw the point. A recorded run first reserves its
+              record id by creating
               corners/<record-id>/, so each point's raw log and composed deck
               land in a bundle no other run shares; a bundle whose record was
               never written keeps an INCOMPLETE marker instead of being
@@ -37,6 +41,16 @@ run (its location is printed) so failed runs stay diagnosable; nothing a
 record links to lives there, so a workspace no run is using can be deleted
 at any time.
 
+Where the grid runs: ``--backend auto`` (the default) keeps a one-point
+grid on this host and submits a multi-point grid to the batch fleet as one
+``klt sim`` deck-list request with ``--wait-for-capacity 600``
+(:mod:`harness.klt_request`); ``--backend local`` / ``batch`` say so
+explicitly. Either way the record's ``environment.backend`` says where the
+points ran and, for a batch run, names the fleet job. A failed submission
+exits 1 before any record is written and is never replaced by a local run.
+``selftest`` is a diagnostic of this host and always runs both of its grids
+locally.
+
 EXTENSION POINT: a block wanting additional CLI flags (e.g.
 ``--allow-toolchain-drift``'s sibling for a block-specific override, or a
 flag surfacing an extension corner set by name) should add a subparser here
@@ -50,11 +64,12 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import difflib
+import shutil
 import sys
 import tempfile
 from pathlib import Path
 
-from . import HARNESS_VERSION
+from . import HARNESS_VERSION, klt_request, sg13g2
 from . import toolchain as toolchain_mod
 from .corners import (
     Corner,
@@ -68,7 +83,7 @@ from .corners import (
     select_corner_names,
     supply_points,
 )
-from .pdk import Pdk, PdkConfigError, PdkNotFound, find_pdk
+from .pdk import PdkConfigError, PdkNotFound
 from .report import (
     RECORDS_DIR,
     RecordExists,
@@ -86,8 +101,16 @@ from .report import (
     write_netlist_snapshot,
     write_record,
 )
-from .runner import NgspiceMissing, absolute_path, ngspice_version, run_grid
-from .testbench import discover, freeze, load
+from .runner import (
+    NgspiceMissing,
+    absolute_path,
+    check_seed_options,
+    ngspice_version,
+    run_grid,
+    seed_convention,
+    validate_seed,
+)
+from .testbench import FROZEN_DIRNAME, discover, freeze, load
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 
@@ -102,9 +125,9 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
-def _resolve_pdk() -> Pdk | None:
+def _resolve_pdk() -> sg13g2.Sg13g2Pdk | None:
     try:
-        return find_pdk(SIM_DIR)
+        return sg13g2.find_sg13g2_pdk(SIM_DIR)
     except (PdkNotFound, PdkConfigError) as exc:
         print(str(exc), file=sys.stderr)
         return None
@@ -121,6 +144,7 @@ def _select_corners(args: argparse.Namespace, tb) -> list[Corner] | None:
     """
     try:
         cli_names = parse_corner_list(args.corners) if args.corners is not None else None
+        sg13g2.register_corners()
         return resolve_corners(select_corner_names(cli_names, tb.corners))
     except CornerSelectionError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -150,11 +174,6 @@ def _allocate_workspace(parent: Path | str, kind: str) -> Path | None:
         return None
     print(f"scratch workspace: {workspace}")
     return workspace
-
-
-#: Subdirectory (of the evidence bundle or scratch workspace) holding the
-#: run's frozen copy of the manifest and netlist fragment.
-FROZEN_DIRNAME = "frozen"
 
 
 def _freeze_inputs(tb, destination: Path) -> bool:
@@ -188,6 +207,42 @@ def _subset_reason_ok(tb, points, reason: str) -> bool:
           + "; ".join(matrix["missing"]) + "); a recorded subset needs "
           "--subset-reason \"<why>\" (or explore it with --no-write)", file=sys.stderr)
     return False
+
+
+def _seed_ok(corners: list[Corner], seed: int | None) -> bool:
+    """May a *recorded* run of these corners proceed with this seed?
+
+    A corner marked statistical draws its device values from the
+    simulator's random generator, so without a seed no later run can redraw
+    them and a record of the run could not be re-derived. With no
+    statistical corner, or with a seed, the answer is yes; otherwise print
+    the offending corners and return False. Called after corner selection
+    and before any workspace is allocated, bundle reserved or simulator
+    worker launched. Disposable runs (--no-write / --sabotage) never reach
+    this check.
+    """
+    if seed is not None:
+        return True
+    statistical = [corner.name for corner in corners if corner.statistical]
+    if not statistical:
+        return True
+    print("error: this run selects corner(s) whose model sections draw random "
+          "variates (" + ", ".join(statistical) + "); a recorded run needs "
+          "--seed N so its points can be re-derived (or explore it with "
+          "--no-write); nothing was simulated", file=sys.stderr)
+    return False
+
+
+def _seed_options_ok(tb, seed: int | None) -> bool:
+    """Does the manifest leave the seed to the harness (``check_seed_options``)?
+    Called before any workspace, bundle or simulator; prints and returns
+    False when a manifest ``options`` entry would compete with ``--seed``."""
+    try:
+        check_seed_options(tb, seed)
+    except ValueError as exc:
+        print(f"error: {exc}; nothing was simulated", file=sys.stderr)
+        return False
+    return True
 
 
 def _supersedes_ok(tb, supersedes: str) -> bool:
@@ -290,6 +345,17 @@ def cmd_run(args: argparse.Namespace) -> int:
     except DuplicateArtifactError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    if not _seed_options_ok(tb, getattr(args, "seed", None)):
+        return 2
+    if not args.no_write and not _seed_ok(corners, getattr(args, "seed", None)):
+        return 2
+    backend = _requested_backend(args)
+    if (klt_request.route(len(points), backend).backend == klt_request.BATCH
+            and not shutil.which(klt_request.KLT)):
+        print("error: klt not found on PATH: a multi-point run goes to the batch fleet "
+              "through `klt sim` (pass --backend local to run it on this host instead)",
+              file=sys.stderr)
+        return 1
     if not args.no_write and not _subset_reason_ok(tb, points, getattr(args, "subset_reason", "")):
         return 2
     args.supersedes = (args.supersedes or "").strip()
@@ -313,10 +379,13 @@ def cmd_run(args: argparse.Namespace) -> int:
         # workspace, nothing is reserved or recorded.
         if not _freeze_inputs(tb, workdir / FROZEN_DIRNAME):
             return 1
-        return _simulate_and_record(
-            args, tb, pdk, points, workdir, None,
-            started, git, ngspice, tc_summary, record_id=None,
-        )
+        try:
+            return _simulate_and_record(
+                args, tb, pdk, points, workdir, None,
+                started, git, ngspice, tc_summary, record_id=None,
+            )
+        except klt_request.KltSimError as exc:
+            return _fleet_failure(exc)
 
     # Recorded run: reserve the record id -- and with it the evidence bundle
     # corners/<record-id>/ -- *before* simulating, so every raw log and deck
@@ -336,6 +405,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             args, tb, pdk, points, workdir, bundle, started, git, ngspice, tc_summary,
             record_id=record_id,
         )
+    except klt_request.KltSimError as exc:
+        # Nothing simulated and no record: the bundle must not pass for one.
+        mark_incomplete(bundle, f"batch submission failed: {exc}")
+        return _fleet_failure(exc)
     except BaseException as exc:
         # Interrupted or crashed: keep the diagnostics, say plainly that this
         # bundle has no finished record, and let the exception propagate.
@@ -344,8 +417,28 @@ def cmd_run(args: argparse.Namespace) -> int:
     if rc is None:
         mark_incomplete(bundle, "record could not be written (see stderr of that run)")
         return 1
+    if rc == 3:
+        mark_incomplete(bundle, "fleet worker toolchain drift (see klt-report.json)")
+        return rc
     finalize_bundle(bundle)
     return rc
+
+
+def _requested_backend(args: argparse.Namespace) -> str | None:
+    """``--backend auto`` (the default) is ``None``: the grid is routed by
+    its unit count; ``local`` / ``batch`` name a backend explicitly."""
+    choice = getattr(args, "backend", "auto")
+    return None if choice == "auto" else choice
+
+
+def _fleet_failure(exc: klt_request.KltSimError) -> int:
+    """Report a batch submission that produced no report.  Nothing ran
+    locally in its place: a refused grid is resubmitted, not re-run here."""
+    print(f"error: {exc}", file=sys.stderr)
+    if (exc.envelope or {}).get("code") == "batch_no_capacity":
+        print("the fleet had no capacity within the wait; resubmit the run later",
+              file=sys.stderr)
+    return 1
 
 
 def _simulate_and_record(
@@ -354,9 +447,38 @@ def _simulate_and_record(
     """Run the grid and, for a recorded run (``record_id`` set), write its
     snapshot and record. Returns the exit code, or ``None`` if a reserved
     record could not be written."""
+    seed = getattr(args, "seed", None)
     results = run_grid(
-        tb, pdk, points, workdir, jobs=args.jobs, log_dir=log_dir, num_threads=args.num_threads
+        tb, pdk, points, workdir, jobs=args.jobs, log_dir=log_dir,
+        num_threads=args.num_threads, seed=seed, backend=_requested_backend(args),
+        extra_subckts=sg13g2.osdi_prelude,
     )
+    dispatch = next((result.dispatch for result in results if result.dispatch), {})
+    if dispatch.get("resolved") == klt_request.BATCH:
+        worker_pins = {
+            key: value for key, value in tc_summary["pins"].items() if key != "python_min"
+        }
+        engine = str(dispatch.get("engine_version") or "")
+        if engine.split(".", 1)[0].isdigit():
+            engine = f"ngspice-{engine}"
+        drifts = toolchain_mod.check(
+            klt_request.worker_pdk_release(dispatch), engine, "", worker_pins,
+        )
+        if drifts:
+            print("fleet worker toolchain drift:", file=sys.stderr)
+            for drift in drifts:
+                print(f"  - {drift}", file=sys.stderr)
+            if not args.allow_toolchain_drift:
+                print("Results refused. Use --allow-toolchain-drift to record "
+                      "the mismatch deliberately.", file=sys.stderr)
+                return 3
+        tc_summary = {
+            **tc_summary,
+            "conforms": tc_summary["conforms"] and not drifts,
+            "worker": toolchain_mod.summary(
+                drifts, worker_pins, allowed=args.allow_toolchain_drift,
+            ),
+        }
 
     if record_id is None:
         # Disposable run: the same shared analysis the record builder runs
@@ -376,6 +498,7 @@ def _simulate_and_record(
         tb, pdk, points, results, ngspice, SIM_DIR.parent, record_id,
         started.isoformat(), wall_seconds, claim=args.claim or tb.claim,
         supersedes=args.supersedes or "", subset_reason=getattr(args, "subset_reason", ""),
+        statistical_convention=seed_convention(seed) if seed is not None else "",
         git=git, toolchain=tc_summary, evidence_dir=log_dir,
     )
     # The record already carries the run's one analysis (build_record ran
@@ -496,8 +619,20 @@ def cmd_selftest(args: argparse.Namespace) -> int:
         return 1
     if not _freeze_inputs(tb, workdir / FROZEN_DIRNAME):
         return 1
-    normal_results = run_grid(tb, pdk, normal_points, workdir / "normal", jobs=args.jobs)
-    sabotaged_results = run_grid(tb, pdk, sabotaged_points, workdir / "sabotaged", jobs=args.jobs)
+    if not _seed_options_ok(tb, getattr(args, "seed", None)):
+        return 2
+
+    # A diagnostic of this host's own corner switching: both grids run here
+    # on the local engine, whatever a multi-point grid's default route.
+    seed = getattr(args, "seed", None)
+    normal_results = run_grid(
+        tb, pdk, normal_points, workdir / "normal", jobs=args.jobs,
+        seed=seed, backend=klt_request.LOCAL, extra_subckts=sg13g2.osdi_prelude,
+    )
+    sabotaged_results = run_grid(
+        tb, pdk, sabotaged_points, workdir / "sabotaged", jobs=args.jobs,
+        seed=seed, backend=klt_request.LOCAL, extra_subckts=sg13g2.osdi_prelude,
+    )
 
     measure_names = list(tb.measure)
     # Simulator failure is not a collapsed sensitivity: both grids must be
@@ -560,6 +695,22 @@ def _int_at_least(minimum: int):
     return parse
 
 
+def _seed(text: str) -> int:
+    """argparse type: a seed ngspice accepts (runner.SEED_MIN .. SEED_MAX)."""
+    try:
+        return validate_seed(int(text))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+#: Help of ``--seed`` on ``run`` and ``selftest``.
+_SEED_HELP = (
+    "seed ngspice's random generator with N for every point (.options seed=N "
+    "seedinfo in each deck), so agauss/gauss/aunif/unif draws are "
+    "reproducible; a recorded run of a statistical corner requires it"
+)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sim-harness", description=__doc__)
     parser.add_argument("--version", action="version", version=f"sim-harness-core {HARNESS_VERSION}")
@@ -578,6 +729,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--workdir", default="",
                        help="parent directory for this run's own scratch workspace "
                             "(default: sim/<slug>/_build/)")
+    p_run.add_argument("--seed", type=_seed, default=None, metavar="N", help=_SEED_HELP)
     p_run.add_argument("--claim", default="")
     p_run.add_argument("--supersedes", default="")
     p_run.add_argument("--subset-reason", default="",
@@ -589,6 +741,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--sabotage", action="store_true",
                         help="force every corner to typical (implies --no-write)")
     p_run.add_argument("--allow-toolchain-drift", action="store_true")
+    p_run.add_argument("--backend", choices=("auto", "local", "batch"), default="auto",
+                       help="where the grid runs: auto (default) keeps a one-point "
+                            "grid on this host and submits a multi-point grid to the "
+                            "batch fleet as one klt sim request; local / batch say so "
+                            "explicitly")
     p_run.set_defaults(func=cmd_run)
 
     p_selftest = sub.add_parser("selftest", help="negative-control corner-switching self-test")
@@ -600,6 +757,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_selftest.add_argument("--workdir", default="",
                             help="parent directory for this selftest's own scratch "
                                  "workspace (default: sim/<slug>/_selftest/)")
+    p_selftest.add_argument("--seed", type=_seed, default=None, metavar="N", help=_SEED_HELP)
     p_selftest.add_argument("--allow-toolchain-drift", action="store_true",
                             help="proceed despite toolchain drift (printed as a warning; "
                                  "malformed pins still fail)")
