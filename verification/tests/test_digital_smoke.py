@@ -271,10 +271,30 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(
             smoke.defines(smoke.load_fixture()),
             {
-                "TRNG_HEALTH_C_RCT": "41",
-                "TRNG_HEALTH_C_APT": "793",
-                "TRNG_HEALTH_W": "1024",
+                "TRNG_HEALTH_C_RCT": 41,
+                "TRNG_HEALTH_C_APT": 793,
+                "TRNG_HEALTH_W": 1024,
             },
+        )
+
+    @staticmethod
+    def as_the_runners_render(value: object) -> tuple[str, str]:
+        """``-DNAME=`` as cocotb 1.9's Icarus runner interpolates ``value``
+        and as cocotb 2.x's serialises it (an SV literal: a ``str`` is
+        quoted) before the simulator sees it."""
+        as_2x = str(value) if isinstance(value, (int, float)) else f'"{value}"'
+        return f"-DNAME={value}", f"-DNAME={as_2x}"
+
+    def test_defines_render_identically_under_cocotb_1_9_and_2_x(self):
+        """A ``str`` define reaches the RTL from cocotb 2.x as ``"41"``: the
+        packed ASCII constant 13361, a cutoff no fixture stream can reach."""
+        for name, value in smoke.defines(smoke.load_fixture()).items():
+            with self.subTest(define=name):
+                self.assertIs(type(value), int)
+                bare = f"-DNAME={value}"
+                self.assertEqual(self.as_the_runners_render(value), (bare, bare))
+        self.assertEqual(
+            self.as_the_runners_render("41"), ("-DNAME=41", '-DNAME="41"')
         )
 
     def test_text_report(self):

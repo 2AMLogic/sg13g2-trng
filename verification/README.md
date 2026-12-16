@@ -68,8 +68,22 @@ derivation formulas. Build artifacts go to `verification/_build/`
 
 ## Versions verified
 
-cocotb 1.9.2 with Icarus Verilog 13.0, 2026-12-15. The bench and the runner
-use only the API cocotb 1.9 and 2.x share (`Clock(signal, period, "ns")`,
-the `cocotb.runner` / `cocotb_tools.runner` `get_runner("icarus")` pair).
-On this host cocotb 2.1's Icarus VPI module could not load: it links
-against `libvpi_shim.so`, which this Icarus build does not ship.
+cocotb 1.9.2 with Icarus Verilog 13.0, 2026-12-15. cocotb 2.0.1 with Icarus
+Verilog 13.0, 2026-12-16 (`TESTS=4 PASS=4 FAIL=0` on each). The bench and
+the runner use only the API cocotb 1.9 and 2.x share (`Clock(signal,
+period, "ns")`, the `cocotb.runner` / `cocotb_tools.runner`
+`get_runner("icarus")` pair).
+
+The one difference that matters is in how the runners render a define:
+cocotb 1.9's Icarus runner interpolates it as `-DNAME=<value>`, while
+cocotb 2.x's serialises it as a SystemVerilog literal and quotes a `str`.
+Before issue #13 was fixed `smoke.py` passed the cutoffs as `str`s, so on
+2.0.1 the RTL was built with `C_RCT` equal to the *string* `"41"` -- the
+packed ASCII constant 13361 -- and only the healthy case passed, vacuously.
+`smoke.py` now passes them as `int`s, and the bench first requires the
+DUT's `C_RCT` / `C_APT` / `W` to read back as the fixture's integers, so a
+DUT built against any other values fails every case naming them.
+
+On this host cocotb 2.1's Icarus VPI module could not load (re-observed
+2026-12-16): it links against `libvpi_shim.so`, which this Icarus build
+does not ship.
