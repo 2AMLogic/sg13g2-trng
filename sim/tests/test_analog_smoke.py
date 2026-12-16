@@ -307,6 +307,31 @@ class SkipTests(SmokeCase):
         self.assertEqual(code, 0)
         self.assertIn("RESULT: PASS", out.getvalue())
 
+    def test_the_spice_stage_declares_its_explicit_local_backend(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = smoke.main(
+                [
+                    "--sim-dir",
+                    str(self.sim),
+                    "--workdir",
+                    str(self.root / "scratch"),
+                    "--backend",
+                    "local",
+                ]
+            )
+        self.assertEqual(code, 0)
+        self.assertIn(
+            "backend: local (one ngspice -b per fixture point)", out.getvalue()
+        )
+
+    def test_a_batch_backend_is_a_usage_error_for_the_smoke(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as caught:
+            smoke.main(["--sim-dir", str(self.sim), "--backend", "batch"])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("invalid choice: 'batch'", err.getvalue())
+
 
 class ToolchainDriftTests(SmokeCase):
     def test_drift_refuses_to_simulate_with_exit_3(self):
@@ -367,6 +392,11 @@ class GradingTests(SmokeCase):
             ],
         )
         self.assertTrue(all(checks.values()), checks)
+
+    def test_the_report_names_the_local_backend_and_refuses_another(self):
+        self.assertEqual(self.run_smoke()["backend"], "local")
+        with self.assertRaisesRegex(ValueError, "local"):
+            self.run_smoke(backend="batch")
 
     def test_each_jittery_deck_fails_the_noiseless_controls(self):
         for corner in PERIODS:

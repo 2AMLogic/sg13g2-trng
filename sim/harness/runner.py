@@ -34,6 +34,17 @@ circuit with every parameter evaluated -- the draw set -- into the log.
 :func:`run_point` refuses to call a seeded point ``ok`` unless the
 acknowledgement and that listing are both in the output, and records the
 seed and a digest of the draw set on the :class:`PointResult`.
+
+DISPATCH: :func:`run_grid` runs a one-point grid on this host, as before,
+and hands a multi-point grid to the batch fleet as one ``klt sim`` deck-list
+request (:mod:`harness.klt_request` holds the routing rule, the request and
+the report contract).  Both backends mint their results through the same
+:func:`result_from_output` -- so a seeded point is held to the same
+acknowledgement and listing wherever it ran -- from the same deck
+:func:`stage_point` composed; the fleet's report's job id rides every result
+as ``dispatch`` into the record's ``environment.backend``.  A deck bound for
+the fleet is composed ``portable`` (see :func:`compose_deck``); a failed
+submission raises and is never replaced by a local run.
 """
 
 from __future__ import annotations
@@ -46,13 +57,15 @@ import shutil
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from collections.abc import Callable
 
+from . import klt_request
 from .corners import PvtPoint, check_unique_artifact_ids
 from .pdk import Pdk
 from .testbench import (
+    FROZEN_DIRNAME,
     _reserved_param_message,
     Testbench,
     reserved_param_collisions,
@@ -61,6 +74,9 @@ from .testbench import (
 
 NGSPICE = "ngspice"
 DEFAULT_TIMEOUT_S = 300
+
+#: The environment variable a portable deck names the PDK root through.
+PDK_ROOT_VAR = "PDK_ROOT"
 
 #: Seeds ngspice accepts. ``.option seed=N`` is read with ``atoi`` into a C
 #: ``int`` and ``setseed N`` refuses anything outside 1 .. INT_MAX
@@ -114,6 +130,32 @@ def absolute_path(path: Path | str) -> Path:
     so a relative deck path in argv would be re-resolved against that cwd.
     """
     return Path(os.path.abspath(os.fspath(path)))
+
+
+def runner_ref(pdk: Pdk, rel: Path | str) -> str:
+    """``$PDK_ROOT/<variant>/<rel>``: how a portable deck names a PDK file.
+
+    ``klt sim`` ships a deck byte-for-byte and refuses an absolute PDK path
+    it cannot stage (measured on klt 0.10.6: ``absolute `.lib` target ...
+    cannot be staged without modifying the deck``), but leaves a ``$VAR``
+    target to the executing host, which expands ``$PDK_ROOT`` in the
+    sidecar copy it runs.  The variant directory is what the fleet image
+    ships under its own ``$PDK_ROOT`` -- the same name ``models.pdk``
+    selects -- so the deck stays valid wherever that layout holds.
+    """
+    return f"${PDK_ROOT_VAR}/{pdk.variant}/{Path(rel).as_posix()}"
+
+
+def _hook_lines(lines: list[str], pdk: Pdk, portable: bool) -> list[str]:
+    """``extra_subckts`` output, with the install's own directory respelled
+    ``$PDK_ROOT/<variant>`` for a portable deck.  The hook keeps its one
+    argument; a ``pre_osdi`` line it spelled against ``pdk.path`` therefore
+    follows the ``.lib`` cards onto the fleet unchanged otherwise."""
+    if not portable:
+        return lines
+    local = f"{absolute_path(pdk.path)}/"
+    rooted = f"${PDK_ROOT_VAR}/{pdk.variant}/"
+    return [line.replace(local, rooted) for line in lines]
 
 
 class NgspiceMissing(RuntimeError):
@@ -232,6 +274,7 @@ def compose_deck(
     num_threads: int = 0,
     extra_subckts: ExtraSubckts | None = None,
     seed: int | None = None,
+    portable: bool = False,
 ) -> str:
     """Build the complete, self-contained ngspice deck for one PVT point.
 
@@ -252,6 +295,15 @@ def compose_deck(
     ``listing e`` as the control block's first command. A manifest
     ``options`` entry that sets ``seed=`` competes with it and is refused.
 
+    ``portable`` changes only how the deck spells its file paths, so
+    ``klt sim`` can ship it to the fleet byte-for-byte: the PDK's model
+    library, its design include and every PDK path in the hook's lines
+    become ``$PDK_ROOT/<variant>/...`` (:func:`runner_ref`), which the
+    worker expands, and the testbench fragment is included under the relative
+    ``frozen/`` directory (:func:`stage_point` puts the captured fragment
+    there; ``klt sim`` stages it with the deck's closure). Every
+    other line is identical to the absolute form this host runs.
+
     Composition refuses competing definitions of the harness-owned PVT
     parameters from either side: a ``params`` collision or a fragment
     top-level ``.param`` assignment to a reserved name (product#287)
@@ -267,6 +319,10 @@ def compose_deck(
     validate_fragment_param_ownership(tb)
     seed = validate_seed(seed)
     check_seed_options(tb, seed)
+
+    def _pdk_file(path: Path, rel: str) -> str:
+        return runner_ref(pdk, rel) if portable else str(absolute_path(path))
+
     lines: list[str] = [
         f"* {tb.name} @ {point.corner_id} -- GENERATED by sim/harness, do not edit",
         f"* corner={point.corner.name} ({point.corner.description})",
@@ -282,12 +338,14 @@ def compose_deck(
 
     lines += ["", f"* ---- {pdk.name} models -----------------------------------------------"]
     if pdk.design_include is not None:
-        lines.append(f'.include "{absolute_path(pdk.design_include)}"')
+        design = _pdk_file(pdk.design_include, pdk.design_include_rel)
+        lines.append(f'.include "{design}"')
     for section in point.corner.sections:
-        lines.append(f'.lib "{absolute_path(pdk.model_lib)}" {section}')
+        model_lib = _pdk_file(pdk.model_lib, pdk.model_lib_rel)
+        lines.append(f'.lib "{model_lib}" {section}')
 
     if extra_subckts is not None:
-        lines += ["", *extra_subckts(pdk)]
+        lines += ["", *_hook_lines(extra_subckts(pdk), pdk, portable)]
 
     lines += [
         "",
@@ -306,10 +364,13 @@ def compose_deck(
     for option in tb.options:
         lines.append(f".options {option}")
 
+    fragment = (
+        f"{FROZEN_DIRNAME}/{tb.netlist.name}" if portable else absolute_path(tb.include_path)
+    )
     lines += [
         "",
         "* ---- testbench ------------------------------------------------------",
-        f'.include "{absolute_path(tb.include_path)}"',
+        f'.include "{fragment}"',
         "",
         "* ---- measurement ----------------------------------------------------",
         ".control",
@@ -349,6 +410,11 @@ class PointResult:
     #: values its statistical functions drew (:func:`expanded_devices`).
     seed: int | None = None
     draw_set: tuple[str, ...] = field(default=(), repr=False, compare=False)
+    #: Where this point ran, as :func:`klt_request.dispatch_record` states
+    #: it: empty until a grid dispatch filled it in.  A record reads the
+    #: grid's one dispatch from its results (``report.build_record``); it is
+    #: not repeated per point in ``as_dict``.
+    dispatch: dict = field(default_factory=dict, repr=False, compare=False)
 
     @property
     def draw_set_sha256(self) -> str:
@@ -418,95 +484,118 @@ def _timeout_stream(data) -> str:
     return str(data)
 
 
-def run_point(
+@dataclass
+class StagedDeck:
+    """A composed deck on disk, waiting for an engine -- this host's
+    ``ngspice -b`` or a fleet worker -- to run it."""
+
+    point: PvtPoint
+    workdir: Path
+    deck_path: Path
+    #: The copy an evidence bundle keeps (``deck_path`` itself when the run
+    #: is disposable).
+    kept_deck: Path
+    log_path: Path
+    #: SHA-256 of the deck as written; a fleet report's ``deck_sha256`` is
+    #: compared against it.
+    deck_sha256: str
+    measure_names: tuple[str, ...] = ()
+    #: The seed the deck carries (``None``: unseeded); see STATISTICAL DRAWS.
+    seed: int | None = None
+
+    @property
+    def refs(self) -> dict:
+        return {
+            "deck": self.kept_deck.name, "log": self.log_path.name,
+            "deck_path": self.kept_deck, "log_path": self.log_path,
+        }
+
+
+def stage_point(
     tb: Testbench,
     pdk: Pdk,
     point: PvtPoint,
     workdir: Path,
-    timeout_s: int = DEFAULT_TIMEOUT_S,
+    *,
     log_dir: Path | None = None,
     num_threads: int = 0,
     extra_subckts: ExtraSubckts | None = None,
     seed: int | None = None,
-) -> PointResult:
-    """Simulate one PVT point. Never raises for simulation failure.
+    portable: bool = False,
+) -> StagedDeck:
+    """Compose one PVT point's deck and write it; run nothing.
 
-    ``workdir`` holds the generated deck (scratch, disposable) and is
-    ngspice's cwd. ``log_dir`` -- when given -- is where the raw ngspice
-    output lands as ``<corner-id>.log``; that is the
-    ``sim/<slug>/corners/<record-id>/`` directory a block's evidence
-    convention should use. When it differs from ``workdir`` the composed
-    deck is also retained there as ``<corner-id>.spice`` (a netlist snapshot
-    alone does not freeze the generated model sections, ``.temp``,
-    parameters and control block), and the result's ``deck`` names that
-    retained copy. ``log_dir`` defaults to ``workdir`` so a throwaway run
-    does not touch the evidence tree.
+    ``workdir`` holds the generated deck (scratch, disposable).
+    ``log_dir`` -- when given -- is where the raw output lands as
+    ``<corner-id>.log``; that is the ``sim/<slug>/corners/<record-id>/``
+    directory a block's evidence convention should use. When it differs
+    from ``workdir`` the composed deck is also retained there as
+    ``<corner-id>.spice`` (a netlist snapshot alone does not freeze the
+    generated model sections, ``.temp``, parameters and control block), and
+    the result's ``deck`` names that retained copy. ``log_dir`` defaults to
+    ``workdir`` so a throwaway run does not touch the evidence tree.
 
-    ``seed`` -- see STATISTICAL DRAWS in the module docstring. A seeded
-    point is ``ok`` only when ngspice acknowledged the seed and printed the
-    expanded deck; otherwise it is ``failed`` with a message saying which is
-    missing, because its draws could not be re-derived. An invalid seed
-    raises ValueError before any directory is created.
+    ``seed`` -- see STATISTICAL DRAWS in the module docstring; an invalid
+    seed raises ValueError before any directory is created.
+
+    A ``portable`` deck (see :func:`compose_deck`) includes the testbench
+    fragment under ``frozen/``. Keep that relative path and the same
+    captured bytes in scratch and in the retained bundle.
     """
     seed = validate_seed(seed)
     workdir = absolute_path(workdir)
     log_dir = workdir if log_dir is None else absolute_path(log_dir)
+    deck_path = workdir / f"{point.corner_id}.spice"
     workdir.mkdir(parents=True, exist_ok=True)
     log_dir.mkdir(parents=True, exist_ok=True)
-    deck_path = workdir / f"{point.corner_id}.spice"
     log_path = log_dir / f"{point.corner_id}.log"
     deck_text = compose_deck(
-        tb, pdk, point, num_threads=num_threads, extra_subckts=extra_subckts, seed=seed
+        tb, pdk, point, num_threads=num_threads, extra_subckts=extra_subckts,
+        seed=seed, portable=portable,
     )
+    if portable:
+        contents = tb.captured_netlist()
+        for directory in {workdir, log_dir}:
+            fragment = directory / FROZEN_DIRNAME / tb.netlist.name
+            fragment.parent.mkdir(exist_ok=True)
+            if not fragment.exists():
+                fragment.write_bytes(contents)
+            elif fragment.read_bytes() != contents:
+                raise ValueError(f"{tb.name}: retained fragment differs at {fragment}")
     deck_path.write_text(deck_text)
     kept_deck = deck_path
     if log_dir != workdir:
         kept_deck = log_dir / deck_path.name
         kept_deck.write_text(deck_text)
-    refs = {
-        "deck": kept_deck.name, "log": log_path.name,
-        "deck_path": kept_deck, "log_path": log_path,
-    }
+    return StagedDeck(
+        point=point,
+        workdir=workdir,
+        deck_path=deck_path,
+        kept_deck=kept_deck,
+        log_path=log_path,
+        deck_sha256=hashlib.sha256(deck_path.read_bytes()).hexdigest(),
+        measure_names=tuple(tb.measure),
+        seed=seed,
+    )
 
-    started = time.monotonic()
-    try:
-        proc = subprocess.run(
-            [NGSPICE, "-b", str(deck_path)],
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
-            cwd=workdir,
-            check=False,
-        )
-        output = proc.stdout + "\n" + proc.stderr
-        returncode = proc.returncode
-    except FileNotFoundError as exc:
-        raise NgspiceMissing(str(exc)) from exc
-    except subprocess.TimeoutExpired as exc:
-        elapsed = time.monotonic() - started
-        # Keep whatever the simulator emitted before it was killed; the
-        # exception's streams may be bytes (even with text=True), str or None.
-        partial = "".join(
-            chunk if chunk.endswith("\n") else chunk + "\n"
-            for chunk in (
-                _timeout_stream(exc.stdout), _timeout_stream(exc.stderr)
-            )
-            if chunk
-        )
-        log_path.write_text(partial + f"TIMEOUT after {timeout_s}s\n")
-        return PointResult(
-            point=point,
-            status="error",
-            seconds=elapsed,
-            seed=seed,
-            **refs,
-            message=f"ngspice timed out after {timeout_s}s",
-        )
-    elapsed = time.monotonic() - started
-    log_path.write_text(output)
 
+def result_from_output(
+    staged: StagedDeck, output: str, returncode: int, seconds: float
+) -> PointResult:
+    """Grade one run of ``staged``'s deck from what the engine printed.
+
+    The one grading every backend shares: the local ``ngspice -b`` and a
+    fleet worker's captured streams go through it alike, so a measurement
+    means the same thing wherever it was taken and a seeded point is held
+    to the same acknowledgement and listing.  ``output`` is the engine's
+    stdout then stderr, which is also kept as the point's log. Never raises
+    for simulation failure.
+    """
+    staged.log_path.write_text(output)
+    point = staged.point
+    seed = staged.seed
     measurements = parse_measurements(output)
-    missing = [name for name in tb.measure if name not in measurements]
+    missing = [name for name in staged.measure_names if name not in measurements]
     first_error = next(
         (line.strip() for line in output.splitlines() if _ERROR_RE.match(line)), ""
     )
@@ -557,10 +646,10 @@ def run_point(
             status="failed",
             measurements=measurements,
             missing=missing,
-            seconds=elapsed,
+            seconds=seconds,
             seed=seed,
             draw_set=devices,
-            **refs,
+            **staged.refs,
             message=message,
         )
 
@@ -568,11 +657,84 @@ def run_point(
         point=point,
         status="ok",
         measurements=measurements,
-        seconds=elapsed,
+        seconds=seconds,
         seed=seed,
         draw_set=devices,
-        **refs,
+        **staged.refs,
     )
+
+
+def run_point(
+    tb: Testbench,
+    pdk: Pdk,
+    point: PvtPoint,
+    workdir: Path,
+    timeout_s: int = DEFAULT_TIMEOUT_S,
+    log_dir: Path | None = None,
+    num_threads: int = 0,
+    extra_subckts: ExtraSubckts | None = None,
+    seed: int | None = None,
+) -> PointResult:
+    """Simulate one PVT point. Never raises for simulation failure.
+
+    ``workdir`` holds the generated deck (scratch, disposable) and is
+    ngspice's cwd. ``log_dir`` -- when given -- is where the raw ngspice
+    output lands as ``<corner-id>.log``; that is the
+    ``sim/<slug>/corners/<record-id>/`` directory a block's evidence
+    convention should use. When it differs from ``workdir`` the composed
+    deck is also retained there as ``<corner-id>.spice`` (a netlist snapshot
+    alone does not freeze the generated model sections, ``.temp``,
+    parameters and control block), and the result's ``deck`` names that
+    retained copy. ``log_dir`` defaults to ``workdir`` so a throwaway run
+    does not touch the evidence tree.
+
+    ``seed`` -- see STATISTICAL DRAWS in the module docstring. A seeded
+    point is ``ok`` only when ngspice acknowledged the seed and printed the
+    expanded deck; otherwise it is ``failed`` with a message saying which is
+    missing, because its draws could not be re-derived. An invalid seed
+    raises ValueError before any directory is created.
+    """
+    staged = stage_point(
+        tb, pdk, point, workdir, log_dir=log_dir, num_threads=num_threads,
+        extra_subckts=extra_subckts, seed=seed,
+    )
+
+    started = time.monotonic()
+    try:
+        proc = subprocess.run(
+            [NGSPICE, "-b", str(staged.deck_path)],
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            cwd=staged.workdir,
+            check=False,
+        )
+        output = proc.stdout + "\n" + proc.stderr
+        returncode = proc.returncode
+    except FileNotFoundError as exc:
+        raise NgspiceMissing(str(exc)) from exc
+    except subprocess.TimeoutExpired as exc:
+        elapsed = time.monotonic() - started
+        # Keep whatever the simulator emitted before it was killed; the
+        # exception's streams may be bytes (even with text=True), str or None.
+        partial = "".join(
+            chunk if chunk.endswith("\n") else chunk + "\n"
+            for chunk in (
+                _timeout_stream(exc.stdout), _timeout_stream(exc.stderr)
+            )
+            if chunk
+        )
+        staged.log_path.write_text(partial + f"TIMEOUT after {timeout_s}s\n")
+        return PointResult(
+            point=staged.point,
+            status="error",
+            seconds=elapsed,
+            seed=staged.seed,
+            **staged.refs,
+            message=f"ngspice timed out after {timeout_s}s",
+        )
+    elapsed = time.monotonic() - started
+    return result_from_output(staged, output, returncode, elapsed)
 
 
 def run_grid(
@@ -587,29 +749,74 @@ def run_grid(
     num_threads: int = 0,
     extra_subckts: ExtraSubckts | None = None,
     seed: int | None = None,
+    backend: str | None = None,
+    outputs: tuple[str, ...] = (),
+    submitter=None,
+    *,
+    monte_carlo_seeds: tuple[int, ...] | None = None,
 ) -> list[PointResult]:
     """Run every PVT point; results come back in grid order regardless of jobs.
 
-    ``seed`` is passed to every point: each point is its own ngspice process,
-    so one seed makes the whole grid reproducible. A Monte Carlo campaign
-    over one point is one :func:`run_point` call per sample with its own
-    seed, not a ``seed`` per grid.
+    ``seed`` is passed to every PVT point. For a Monte Carlo campaign, pass
+    ``monte_carlo_seeds`` instead: each point gets one deck per distinct seed
+    in the given order, with a seed suffix on the artifact and unit ID.
+    Routing counts the expanded decks. Batch sends the entire campaign in
+    one request.
+
+    ``backend`` selects where the grid runs (:func:`klt_request.route`):
+    ``None`` keeps a one-point grid on this host's ``ngspice -b`` and sends
+    a multi-point grid to the batch fleet as one ``klt sim`` deck-list
+    request; ``"local"`` / ``"batch"`` say so explicitly.  ``jobs`` applies
+    to the local path only -- the fleet's worker pool is the fleet's.
+    ``outputs`` names the unit-relative files the decks write that must come
+    back from the fleet; each is collected into ``<workdir>/<corner-id>/``.
+    ``submitter`` replaces ``klt_request.submit`` (tests inject one); a
+    failed submission raises :class:`klt_request.KltSimError` and nothing
+    runs locally instead.  Every result carries the grid's dispatch record
+    as ``dispatch``.  Local runs are unchanged: one ``ngspice -b`` per
+    point, ``timeout_s`` each.
     """
     # Refuse before any worker starts: points sharing an id would overwrite
     # each other's deck/log in the shared workdir and evidence directory.
     check_unique_artifact_ids(points)
     seed = validate_seed(seed)
+    if monte_carlo_seeds is not None:
+        if seed is not None:
+            raise ValueError("choose either seed or monte_carlo_seeds")
+        if not monte_carlo_seeds or None in monte_carlo_seeds:
+            raise ValueError("monte_carlo_seeds must contain at least one integer seed")
+        for sample_seed in monte_carlo_seeds:
+            validate_seed(sample_seed)
+        if len(set(monte_carlo_seeds)) != len(monte_carlo_seeds):
+            raise ValueError("monte_carlo_seeds must be distinct")
+        points = [
+            replace(point, sample_seed=sample_seed)
+            for point in points
+            for sample_seed in monte_carlo_seeds
+        ]
+    routing = klt_request.route(len(points), backend)
     # Resolve once, up front, so every worker agrees on the same directories.
     workdir = absolute_path(workdir)
     log_dir = None if log_dir is None else absolute_path(log_dir)
+    if routing.backend == klt_request.BATCH:
+        return _run_on_fleet(
+            tb, pdk, points, workdir, timeout_s=timeout_s, on_result=on_result,
+            log_dir=log_dir, num_threads=num_threads, extra_subckts=extra_subckts,
+            seed=seed, outputs=outputs, submitter=submitter, routing=routing,
+        )
     results: list[PointResult | None] = [None] * len(points)
 
     def _one(index_point):
         index, point = index_point
-        result = run_point(
-            tb, pdk, point, workdir, timeout_s=timeout_s, log_dir=log_dir,
-            num_threads=num_threads, extra_subckts=extra_subckts, seed=seed,
+        point_workdir = (
+            workdir / point.corner_id if point.sample_seed is not None else workdir
         )
+        result = run_point(
+            tb, pdk, point, point_workdir, timeout_s=timeout_s,
+            log_dir=log_dir or workdir, num_threads=num_threads, extra_subckts=extra_subckts,
+            seed=point.sample_seed if point.sample_seed is not None else seed,
+        )
+        result.dispatch = klt_request.dispatch_record(routing)
         results[index] = result
         if on_result is not None:
             on_result(result)
@@ -623,3 +830,124 @@ def run_grid(
             list(pool.map(_one, enumerate(points)))
 
     return [r for r in results if r is not None]
+
+
+def _run_on_fleet(
+    tb: Testbench,
+    pdk: Pdk,
+    points: list[PvtPoint],
+    workdir: Path,
+    *,
+    timeout_s: int,
+    on_result,
+    log_dir: Path | None,
+    num_threads: int,
+    extra_subckts: ExtraSubckts | None,
+    seed: int | None,
+    outputs: tuple[str, ...],
+    submitter,
+    routing: "klt_request.Routing",
+) -> list[PointResult]:
+    """Stage every point's portable deck, submit the grid as one request,
+    then grade each unit from the streams the fleet captured."""
+    staged = [
+        stage_point(
+            tb, pdk, point, workdir, log_dir=log_dir, num_threads=num_threads,
+            extra_subckts=extra_subckts, portable=True,
+            seed=point.sample_seed if point.sample_seed is not None else seed,
+        )
+        for point in points
+    ]
+    units = [
+        klt_request.DeckUnit(deck.point.corner_id, Path(deck.deck_path.name), outputs)
+        for deck in staged
+    ]
+    request = klt_request.build_request(units, pdk=pdk, timeout_s=timeout_s)
+    request_path = workdir / klt_request.REQUEST_FILENAME
+    request_path.write_text(klt_request.request_text(request))
+    outdir = workdir / klt_request.ARTIFACTS_DIRNAME
+    submit = klt_request.submit if submitter is None else submitter
+    report = submit(
+        request_path,
+        backend=klt_request.BATCH,
+        outdir=outdir,
+        capacity_wait_s=klt_request.DEFAULT_CAPACITY_WAIT_S,
+    )
+    dispatch = klt_request.dispatch_record(
+        routing, report, capacity_wait_s=klt_request.DEFAULT_CAPACITY_WAIT_S
+    )
+    if log_dir is not None and log_dir != workdir:
+        report_path = outdir / klt_request.REPORT_FILENAME
+        shutil.copyfile(request_path, log_dir / klt_request.REQUEST_FILENAME)
+        if report_path.is_file():
+            shutil.copyfile(report_path, log_dir / klt_request.REPORT_FILENAME)
+
+    results: list[PointResult] = []
+    for deck, unit in zip(staged, units):
+        outcome = klt_request.read_unit(report, outdir, unit.id)
+        result = _fleet_point_result(deck, outcome, timeout_s, workdir, unit.outputs)
+        result.dispatch = dict(dispatch)
+        if on_result is not None:
+            on_result(result)
+        results.append(result)
+    return results
+
+
+def _fleet_point_result(
+    staged: StagedDeck,
+    outcome: "klt_request.UnitOutcome | None",
+    timeout_s: int,
+    workdir: Path,
+    outputs: tuple[str, ...],
+) -> PointResult:
+    """One point's result from its fleet unit; a point that did not run is
+    an ``error`` result, never a missing one."""
+    corner_id = staged.point.corner_id
+
+    def _error(message: str, seconds: float = 0.0) -> PointResult:
+        return PointResult(
+            point=staged.point, status="error", seconds=seconds, seed=staged.seed,
+            **staged.refs, message=message,
+        )
+
+    if outcome is None:
+        return _error(f"klt sim report has no unit for {corner_id}")
+    if outcome.deck_sha256 and outcome.deck_sha256 != staged.deck_sha256:
+        staged.log_path.write_text(outcome.output)
+        return _error(
+            f"the fleet ran a different deck for {corner_id}: report deck_sha256 "
+            f"{outcome.deck_sha256}, retained deck {staged.deck_sha256}"
+        )
+    if outcome.timed_out:
+        staged.log_path.write_text(outcome.output + f"TIMEOUT after {timeout_s}s\n")
+        result = _error(f"ngspice timed out after {timeout_s}s", outcome.seconds)
+    elif outcome.exit_code is None:
+        staged.log_path.write_text(outcome.output)
+        why = outcome.message or "engine never launched"
+        result = _error(f"klt sim did not run {corner_id}: {why}", outcome.seconds)
+    else:
+        result = result_from_output(
+            staged, outcome.output, outcome.exit_code, outcome.seconds
+        )
+
+    missing = []
+    errors = []
+    for name in outputs:
+        path = outcome.outputs.get(name)
+        if path is None or name in outcome.missing_outputs:
+            missing.append(name)
+            continue
+        collected = workdir / corner_id / name
+        try:
+            collected.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, collected)
+        except FileNotFoundError:
+            missing.append(name)
+        except OSError as exc:
+            errors.append(f"could not collect output {name}: {exc}")
+    if missing:
+        errors.append("missing requested output(s): " + ", ".join(missing))
+    if errors:
+        result.status = "error"
+        result.message = "; ".join(filter(None, [result.message, *errors]))
+    return result

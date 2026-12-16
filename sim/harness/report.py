@@ -41,7 +41,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from . import HARNESS_VERSION, UPSTREAM_PATTERN
+from . import HARNESS_VERSION, UPSTREAM_PATTERN, klt_request
 from .corners import DEFAULT_SUPPLY_TOLERANCE, DEFAULT_TEMPERATURES_C
 from .evidence import BaseExtensions
 from .pdk import Pdk
@@ -398,12 +398,18 @@ def environment(
     repo_root: Path,
     git: dict | None = None,
     toolchain: dict | None = None,
+    backend: dict | None = None,
 ) -> dict:
     """Reproducibility provenance for the record.
 
     ``git`` should be sampled *before* the run starts -- the harness writes
     its own per-corner logs into the tracked evidence tree, so sampling
     afterwards would report every record as taken against a dirty tree.
+
+    ``backend`` is the grid's dispatch record (``klt_request.dispatch_record``):
+    where the points ran and, for a batch run, the fleet job's identity.
+    Omitted, the record says ``local``, which is where a run without a
+    dispatch record took its points.
     """
     try:
         user = getpass.getuser()
@@ -420,6 +426,8 @@ def environment(
         "pdk": pdk.provenance(),
         "git": git if git is not None else git_provenance(repo_root),
         "toolchain": toolchain or {},
+        "backend": backend
+        or {"resolved": "local", "source": "default", "requested": None},
     }
 
 
@@ -444,7 +452,8 @@ def _tuple_coverage(tuples: set, expected: set) -> dict:
 
 
 def _fmt_tuple(sample: dict) -> str:
-    return f"{sample['corner']}/{sample['temp_c']:g} C/{sample['vdd']:.2f} V"
+    pvt = f"{sample['corner']}/{sample['temp_c']:g} C/{sample['vdd']:.2f} V"
+    return f"{pvt} (seed {sample['sample_seed']})" if "sample_seed" in sample else pvt
 
 
 def _coverage_from_record(record: dict) -> dict | None:
@@ -476,15 +485,17 @@ def _coverage_from_record(record: dict) -> dict | None:
 
 
 def _point_key(point) -> tuple:
-    """Actual PVT identity (process, temperature, supply), never the
-    rounded ``corner_id`` artifact name."""
-    return (point.corner.name, round(point.temp_c, 6), round(point.vdd, 6))
+    """The PVT tuple and, for a Monte Carlo sample, its seed."""
+    return (
+        point.corner.name, round(point.temp_c, 6), round(point.vdd, 6),
+        point.sample_seed or 0,
+    )
 
 
 def _key_samples(keys) -> list[dict]:
     return [
-        {"corner": c, "temp_c": t, "vdd": v}
-        for c, t, v in sorted(keys)[:COVERAGE_SAMPLE_LIMIT]
+        {"corner": c, "temp_c": t, "vdd": v, **({"sample_seed": seed} if seed else {})}
+        for c, t, v, seed in sorted(keys)[:COVERAGE_SAMPLE_LIMIT]
     ]
 
 
@@ -649,6 +660,7 @@ def build_record(
     failures = analysis["failures"]
     n_ok = analysis["n_ok"]
     extensions = extensions if extensions is not None else tb.evidence
+    dispatch = next((r.dispatch for r in results if getattr(r, "dispatch", None)), None)
 
     if not analysis["reconciliation"]["complete"] or n_ok != len(results):
         status = "error"
@@ -683,7 +695,7 @@ def build_record(
         "subset_reason": subset_reason,
         "matrix": matrix_conformance(tb, points),
         "testbench": tb.provenance(),
-        "environment": environment(pdk, ngspice, repo_root, git, toolchain),
+        "environment": environment(pdk, ngspice, repo_root, git, toolchain, dispatch),
         "evidence": extensions.as_dict(),
         "grid": {
             "corners": corners,
@@ -918,6 +930,14 @@ def render_markdown(record: dict) -> str:
             f"`sim/{record['experiment']}/`: `{record['evidence_dir']}/`",
             "",
         ]
+        if (record["environment"].get("backend") or {}).get("resolved") == "batch":
+            lines.append(
+                "A batch run also keeps `klt-request.json` (the submitted deck-list "
+                "request) and `klt-report.json` (the fleet's report, with each unit's "
+                "`deck_sha256`) beside them; the retained decks are the portable decks "
+                "the fleet ran."
+            )
+            lines.append("")
         for point in record.get("points", []):
             line = (
                 f"- `{point['corner_id']}` {point['status']}{_seed_detail(point)}: "
@@ -939,19 +959,55 @@ def render_markdown(record: dict) -> str:
         )
 
     env = record["environment"]
+    backend = env.get("backend") or {}
+    resolved = backend.get("resolved", "local")
+    host = " (submitting host)" if resolved == "batch" else ""
     lines += [
         "",
         "## Environment",
         f"- Harness: v{env['harness_version']} (upstream pattern: {env['harness_upstream']})",
-        f"- ngspice: {env['ngspice']}",
-        (f"- PDK: {env['pdk'].get('name')} {env['pdk'].get('variant')} "
+        f"- ngspice{host}: {env['ngspice']}",
+        (f"- PDK{host}: {env['pdk'].get('name')} {env['pdk'].get('variant')} "
          f"({env['pdk'].get('version')}, via {env['pdk'].get('discovered_via')})"),
         f"- Python: {env['python']} on {env['platform']}",
         f"- git: {env['git'].get('short')} on {env['git'].get('branch')}"
         + (" (dirty)" if env["git"].get("dirty") else ""),
     ]
+    line = f"- Backend: {resolved}"
+    if resolved == "batch":
+        details = [f"klt sim job {backend.get('job_id') or '(no job id reported)'}"]
+        if backend.get("capacity_wait_s") is not None:
+            details.append(f"capacity wait {backend['capacity_wait_s']:g} s")
+        if backend.get("klt_version"):
+            details.append(f"klt {backend['klt_version']}")
+        if backend.get("engine_version"):
+            details.append(f"fleet worker ngspice {backend['engine_version']}")
+        line += " (" + ", ".join(details) + ")"
+    if backend.get("source") == "flag":
+        line += f" -- explicit backend {backend['requested']}"
+    lines.append(line)
     toolchain = env.get("toolchain") or {}
-    if toolchain.get("pinned"):
+    if resolved == "batch":
+        worker_pdk = backend.get("worker_pdk") or {}
+        release = klt_request.worker_pdk_release(backend)
+        stamp = worker_pdk.get("stamp_text") or "not reported"
+        lines.append(
+            f"- Fleet worker PDK: {worker_pdk.get('variant') or 'not reported'} "
+            f"(release {release}; stamp {stamp})"
+        )
+        worker = toolchain.get("worker")
+        if worker is not None and toolchain.get("pinned"):
+            state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
+            lines.append(f"- Toolchain pins: **{state}** (submitting host and fleet worker)")
+            for drift in worker["drift"]:
+                lines.append(
+                    f"  - Fleet worker {drift['tool']}: "
+                    f"pinned {drift['pinned']}, found {drift['found']}"
+                )
+        elif toolchain.get("pinned"):
+            state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
+            lines.append(f"- Toolchain pins on submitting host: **{state}**")
+    elif toolchain.get("pinned"):
         state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
         lines.append(f"- Toolchain pins: **{state}**")
     lines.append("")

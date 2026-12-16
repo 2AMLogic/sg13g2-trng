@@ -7,7 +7,7 @@ Testbenches and PVT corner results (ngspice). `harness/` carries the generic sim
 | `pdk.json` | The harness's PDK config: IHP-Open-PDK `ihp-sg13g2`, the `sg13_lv` corner library and the OSDI models its Verilog-A devices load from. `pdk.local.json` (git-ignored) overrides it per machine. |
 | `toolchain.json` | The checked pins: PDK release `0.3.0`, ngspice ≥ 46 (the first release that loads the PDK's OSDI models), Python ≥ 3.9. |
 | `ro-smoke/` | The smoke fixture: a five-stage `sg13_lv` inverter ring (`deck/`), run at `tt`, `ss` and `tt_mismatch`, with its fixture limits and its seed in `fixture.json`; the `tt_mismatch` point is replayed under that seed and must measure the same period twice. **Fixture values, not ratified spec rows.** |
-| `tests/` | Unit tests for the estimators, SG13G2 binding, smoke runner, the seeding path, repository hygiene and signoff checks. |
+| `tests/` | Unit tests for the estimators, SG13G2 binding, smoke runner, the seeding path, the `klt sim` batch dispatch, repository hygiene and signoff checks. |
 
 Run `python3 -m harness.smoke` from this directory to exercise the ring with the pinned PDK and an OSDI-capable ngspice.
 

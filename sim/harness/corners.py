@@ -286,6 +286,8 @@ class PvtPoint:
     temp_c: float
     vdd: float
     index: int = field(default=0, compare=False)
+    #: Seed that identifies a sample within this operating point.
+    sample_seed: int | None = None
 
     @property
     def corner_id(self) -> str:
@@ -297,7 +299,8 @@ class PvtPoint:
         supplies are exact to two decimals (the defaults) keep their
         historical ids.
         """
-        return f"{self.corner.name}_{self.temp_c:g}c_{_format_supply(self.vdd)}v"
+        pvt_id = f"{self.corner.name}_{self.temp_c:g}c_{_format_supply(self.vdd)}v"
+        return pvt_id if self.sample_seed is None else f"{pvt_id}_seed{self.sample_seed}"
 
     def as_dict(self) -> dict:
         return {

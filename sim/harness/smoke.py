@@ -31,6 +31,15 @@ exactly what is absent (exit 0); a simulator failure or a failed check with
 every prerequisite present FAILS (exit 1).  ``--require-pdk`` turns any skip
 into a failure for an environment that is supposed to exercise the deck.
 
+The SPICE stage runs on the ``local`` backend -- one ``ngspice -b`` per
+fixture point on this host -- and says so (``--backend local``, the only
+backend the smoke takes, recorded in its report).  Its three fixture points
+are small enough to stay local, and the stage needs the pinned PDK, an
+OSDI-capable ngspice and each point's exported waveform right here.  A
+multi-point grid meant for the fleet goes through ``runner.run_grid``
+(``harness.cli run --backend auto|batch``; :mod:`harness.klt_request`),
+not through this smoke.
+
 Reuses, rather than re-derives: the core's manifest loading, deck
 composition and seeded ``run_point``; the core's pin preflight
    (:mod:`harness.toolchain`); and the result analysis of a disposable
@@ -51,7 +60,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import corners, runner, sg13g2
+from . import corners, klt_request, runner, sg13g2
 from . import entropy as entropy_mod
 from . import pdk as pdk_mod
 from . import synthetic as synthetic_mod
@@ -74,6 +83,9 @@ CHECK_KEYS = (
 )
 
 EXIT_PASS, EXIT_FAIL, EXIT_USAGE, EXIT_DRIFT = 0, 1, 2, 3
+
+#: The one backend the SPICE stage takes: its fixture points run here.
+LOCAL_BACKEND = klt_request.LOCAL
 
 #: The three fixture roles, exactly one point each.
 ROLES: tuple[str, ...] = ("nominal", "alternate", "mismatch")
@@ -521,10 +533,22 @@ def run_smoke(
     osdi_support=None,
     run_point=runner.run_point,
     ngspice_version=runner.ngspice_version,
+    backend: str = LOCAL_BACKEND,
 ) -> dict:
     """Run both stages and return the smoke report (see :func:`main` for exit codes)."""
+    if backend != LOCAL_BACKEND:
+        raise ValueError(
+            f"the analog smoke runs its fixture points on the {LOCAL_BACKEND!r} "
+            f"backend; --backend {backend!r} is not one it takes (a multi-point "
+            "grid goes to the fleet through runner.run_grid)"
+        )
     sim_dir = Path(sim_dir or SIM_DIR)
-    report: dict = {"experiment": EXPERIMENT, "status": "fail", "exit": EXIT_FAIL}
+    report: dict = {
+        "experiment": EXPERIMENT,
+        "status": "fail",
+        "exit": EXIT_FAIL,
+        "backend": backend,
+    }
     fixture = load_fixture(sim_dir / EXPERIMENT / FIXTURE_FILENAME)
     report["fixture"] = str(fixture.source)
     report["seed"] = fixture.seed
@@ -611,6 +635,7 @@ def _draws_text(row: dict) -> str:
 
 def format_report(report: dict) -> str:
     lines = [f"== sg13g2-trng analog smoke ({report['experiment']}) =="]
+    lines.append(f"backend: {report['backend']} (one ngspice -b per fixture point)")
     selfcheck = report["estimator_selfcheck"]
     verdict = "PASS" if all(i["pass"] for i in selfcheck) else "FAIL"
     lines.append(f"estimator self-check (PDK-free): {verdict}")
@@ -686,10 +711,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--json", action="store_true", help="print the full report as JSON"
     )
+    parser.add_argument(
+        "--backend",
+        choices=(LOCAL_BACKEND,),
+        default=LOCAL_BACKEND,
+        help="where the fixture points run: local (the only backend the smoke "
+        "takes; one ngspice -b per point on this host)",
+    )
     args = parser.parse_args(argv)
     try:
         report = run_smoke(
-            args.sim_dir, args.workdir, allow_toolchain_drift=args.allow_toolchain_drift
+            args.sim_dir,
+            args.workdir,
+            allow_toolchain_drift=args.allow_toolchain_drift,
+            backend=args.backend,
         )
     except (FixtureError, FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
