@@ -1,0 +1,25 @@
+# Work Log
+
+Chronological record of completed work in this repository, maintained by the Guide role.
+
+Entries are grouped by date, newest first. Each entry references the merged PR or closed issue.
+
+<!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
+
+## Archives
+
+## Entries
+
+### 2026-12-16
+
+- **PR #11**: feat: submit multi-point grids to the fleet as one klt sim request
+- **PR #10**: feat: seed ngspice statistical draws and replay the mismatch point
+- **PR #6**: feat: add SG13G2 harness binding, estimators and health-test smokes
+- **Issue #8** (closed): Add a klt sim batch backend to the sim/ harness runner
+- **Issue #9** (closed): Make agauss mismatch / Monte Carlo draws reproducible before recording them as evidence
+- **Issue #3** (closed): Bootstrap block-specific simulation and verification harness extensions
+
+### 2026-12-15
+
+- **PR #5**: feat: add signoff manifest, CI workflow and repo-hygiene checks
+- **Issue #2** (closed): Bootstrap T1 item 10 signoff manifest and CI workflow
