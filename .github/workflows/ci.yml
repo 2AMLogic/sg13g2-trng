@@ -24,11 +24,22 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Digital bench tools (Icarus Verilog from apt, cocotb pinned to 1.9.2)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends iverilog
+          python3 -m pip install --disable-pip-version-check cocotb==1.9.2
+          iverilog -V 2>&1 | sed -n '1p'
+          python3 -c 'import cocotb; print("cocotb", cocotb.__version__)'
+
       - name: Python syntax (every tracked, repo-owned .py file)
         run: |
           git ls-files -z -- '*.py' \
             ':(exclude).loom/**' ':(exclude).claude/**' ':(exclude).codex/**' ':(exclude).agents/**' \
             | xargs -0 -r python3 -m compileall -q
+
+      - name: Digital smoke (cocotb bench of the RCT/APT health tests; --require-tools fails on a missing tool or a failing case)
+        run: python3 verification/smoke.py --require-tools
 
       - name: Unit tests (sim/tests, verification/tests and views/tests, at any depth)
         run: |
