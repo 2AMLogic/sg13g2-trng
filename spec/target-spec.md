@@ -30,8 +30,8 @@ row a verdict (`met`, `missed`, `unmeasured`) against the bound written here.
 
 **Kind** (T1 item 6):
 
-- **Det** — deterministic: the bound is a worst case over the declared corner
-  set, checked by a corner sweep.
+- **Det** — deterministic. Apply the row's stated operating-point, timing,
+  functional or layout check in [Test conditions](#test-conditions).
 - **Stat** — statistical: the bound is a distribution quantity (noise,
   mismatch). A corner sweep is evidence of its deterministic part only; it
   needs Monte Carlo evidence with recorded mismatch seeds, a sample count
@@ -102,15 +102,25 @@ ring is seen on its own `ring_bit[i]` while `raw_bit` still toggles, and
 |---|---|---|
 | `VDD`, `VSS` | in | 1.2 V supply and ground |
 | `clk` | in | sample clock; one raw sample per rising edge while enabled |
-| `enable` | in | 1 = operating; 0 = rings stopped, outputs quiescent |
-| `clear_fault` | in | pulse: clears the sticky fault and restarts the start-up test |
+| `enable` | in | 1 = operating; when 0, the rings stop and both valid signals are low |
+| `clear_fault` | in | sampled on a rising `clk` edge; clears `fault` and `fault_src` and requests fresh qualification |
 | `test_req` | in | pulse: re-runs the start-up test on demand |
 | `raw_bit`, `raw_valid` | out | the unconditioned raw tap; **never gated** |
 | `data[31:0]`, `data_valid` | out | conditioned 32-bit words |
 | `data_ready` | in | consumer ready for the oldest queued word (see conditioned-stream handshake below) |
 | `fault` | out | sticky: a health test latched a failure |
 | `fault_src[2:0]` | out | sticky source bits: RCT, APT, ring liveness |
-| `trip_count[15:0]` | out | saturating count of non-latching health-test trips |
+| `trip_count[15:0]` | out | saturating count of first trips since initialization (see below) |
+
+**Diagnostic initialization.** After power-up, drive `enable = 0` and
+`clear_fault = 1` across a rising `clk` edge. This sets `trip_count`,
+`fault` and `fault_src` to zero and flushes the conditioned path. Release
+`clear_fault` before enabling. Disable alone preserves the count and sticky
+flags. An accepted `clear_fault` pulse while enabled clears the flags, flushes the
+conditioned path and starts qualification on the next valid sample. It
+preserves the count. Qualification, including `test_req` and trip-triggered
+re-runs, also preserves it. Each first trip increments the count once up to
+`0xffff`, where it holds until the disabled clear edge.
 
 **Conditioned-stream handshake.** While qualified and enabled, a rising
 `clk` edge with `data_valid && data_ready` transfers the oldest word in
@@ -144,12 +154,16 @@ PDK revision — source (P)):
 | Supply | 1.08, 1.20, 1.32 V (±10 %) | VDD row |
 | Passives | `res_typ`/`res_bcs`/`res_wcs`, `cap_typ`/`cap_bcs`/`cap_wcs` | `cornerRES.lib`, `cornerCAP.lib`; swept only for a family the schematic instantiates, as a full factorial with the axes above |
 
-Full factorial: **5 × 3 × 3 = 45 PVT points**. The nominal point is
-`mos_tt` / 25 °C / 1.20 V. 25 °C is chosen, not the PDK card's extraction
-temperature (TNOM = 27 °C, `sg13g2_moslv_parm.lib` line 54), so that both
-partitions are quoted at one temperature: IHP ships the digital library's
-typical corner at 25 °C. A 25 °C run is a 2 °C extrapolation from TNOM inside
-the characterized range.
+The five MOS sections, three temperatures and three supplies give **45 PVT
+points**. Cross each with the three settings of each instantiated passive
+family. For `k` instantiated families (resistor, capacitor), the full analog
+grid has `n_grid = 45 × 3^k` tuples: 45 with neither, 135 with one and
+405 with both. A tuple identifies the MOS section, temperature, supply and
+each applicable passive section. Nominal means `mos_tt` / 25 °C / 1.20 V
+with typical sections for all instantiated passives. The nominal temperature
+matches the digital library's typical corner at 25 °C, two degrees below
+the PDK card's extraction temperature (TNOM = 27 °C,
+`sg13g2_moslv_parm.lib` line 54) and inside its characterized range.
 
 **Digital rows** (Yosys/OpenROAD and cocotb against `sg13g2_stdcell`): the
 three 1.2 V-class corners IHP ships are *paired*, not a cross product —
@@ -158,17 +172,52 @@ three 1.2 V-class corners IHP ships are *paired*, not a cross product —
 overdrive liberty files in the same directory are outside the operating box
 and are not used.
 
-**Statistical rows** (T1 item 6):
+**Mismatch corner selection (H-RAW).** With mismatch off, screen all
+`n_grid` analog tuples. Rank them by increasing entropy margin
+`Q_array / Q_H₀` from their jitter statistics, retaining the passive
+sections in the tuple ID. Break exact ties in the axis and setting order
+listed above. Select the three lowest margins. Record the screening
+uncertainty interval for each margin. Include the fourth tuple if its
+interval overlaps or touches the third's. Add the following three fixed
+tuples, each with typical settings for every instantiated passive family.
 
-| Campaign | Set | Requirements |
+| MOS | Temperature | Supply |
 |---|---|---|
-| Mismatch Monte Carlo | **Corner selection**: first screen all 45 PVT points with mismatch off and rank them by the entropy margin `Q_array / Q_H₀` (jitter statistics from the screening runs). The campaign covers the **three lowest-margin points** of that ranking plus the three fixed points `mos_tt_mismatch` at 25 °C/1.20 V, `mos_ss_mismatch` at 125 °C/1.08 V and `mos_ff_mismatch` at −40 °C/1.32 V (a fixed point that is also in the ranking counts once). If the ranking's margins at its third and fourth points differ by less than the screening uncertainty, the fourth point is covered too. | ≥ 1000 samples per point, `mm_ok = 1`, seed recorded per run ([ngspice mismatch seeding](../sim/harness/README.md#seeding-mismatch-and-monte-carlo-draws)); negative controls: `mm_ok = 0` (every mismatch term off — the *mismatch* spread must vanish; the transient-noise spread is measured separately, on the same decks with noise on and mismatch off, so that the two spreads are never read from one number) and the harness's corner sabotage (all sections forced typical — proves the process axes are live). **Pass criterion**: a sample passes when the entropy bound evaluated on that sample's own jitter statistics is ≥ the H-RAW floor under the entropy model of record. A point passes when at most 4 of 1000 samples fail (with n > 1000 samples, when the one-sided 95 % Clopper–Pearson upper limit on the failure fraction is < 1 %) — i.e. yield ≥ 99 % at 95 % confidence; H-RAW is met under mismatch only if every covered point passes. **The yield is a statement about the tested population only** — the covered points of the 45-point matrix; deduplicate the selected points first, report their identities and count `n_covered` (3–7), and report `45 − n_covered` omitted points (38–42). Report yield point by point. A claim over an omitted point requires direct mismatch evidence there or a validated bound covering its mismatch variation. A point's pass is reported with the failure count, the sample count and the confidence limit, never as a bare "pass". |
-| Transient noise | every PVT point a statistical row binds at | ≥ 8 fresh-process runs per point for characterization. See [Transient-noise trials](#transient-noise-trials) for provenance and the evidence required to establish independence. |
+| `mos_tt` | 25 °C | 1.20 V |
+| `mos_ss` | 125 °C | 1.08 V |
+| `mos_ff` | −40 °C | 1.32 V |
 
-**Binding corner** — the corner at which a row is compared against its bound
-is the worst over the full matrix. It is a *measured finding*: a campaign that
-finds a different binding corner supersedes the expectation written in the
-row, and the expectation being wrong is not a spec failure.
+Take the union by complete tuple ID. For example, a ranked `mos_ss` /
+125 °C / 1.08 V / `res_wcs` and the fixed tuple with `res_typ` each get
+their own campaign. For every draw use the tuple's `mos_*_mismatch` twin
+with `mm_ok = 1`, holding its supply, temperature and passive sections at
+their screened settings. Record the [mismatch seed](../sim/harness/README.md#seeding-mismatch-and-monte-carlo-draws)
+and tuple ID for every draw. Repeat with mismatch off to check that the
+mismatch spread vanishes. Measure transient-noise spread separately with
+noise on and mismatch off. Run the harness's all-typical corner control
+to verify that the process sweep is active.
+
+Use ≥ 1000 draws per selected tuple. Each draw's entropy bound, evaluated
+from its own jitter statistics under the model of record, must meet the
+H-RAW floor to count as a success. At 1000 draws, accept ≤ 4 failures.
+For larger samples require a one-sided 95 % Clopper–Pearson upper limit
+on the failure fraction below 1 %. Report failures, draw count and limit
+for each complete tuple. All selected tuples must pass. Report their IDs,
+the distinct count `n_covered` (3–7) and the `n_grid − n_covered` omitted
+tuples. The pointwise yield applies only to that tuple's tested population.
+Extending it to an omitted tuple requires mismatch evidence there or a
+validated bound on its mismatch variation.
+
+**Transient noise.** At each binding analog tuple for a statistical row,
+run ≥ 8 fresh processes for characterization. Record the run provenance
+and establish independence before using it in a statistical bound, as
+specified in [Transient-noise trials](#transient-noise-trials).
+
+**Binding corner.** For a swept bound, report the worst result over the
+tuples **assigned to that row** and identify the tuple that produced it.
+The expected corner in the row table guides the bench. A nominal bound is
+evaluated at nominal. A functional or structural check records its vectors
+or routed revision.
 
 ## Row table
 
@@ -185,15 +234,15 @@ Target and Stretch columns are reproduced verbatim in the repository
 | `COND` | Conditioner | 32-bit CRC-32 LFSR compressor, state cleared per block, K = 4 (128 raw bits in, one 32-bit word out) | K = 8; a vetted conditioner | Det | digital | — |
 | `HT` | Online health tests (NIST SP 800-90B §4.4) | Hardware RCT and APT on the raw stream, window W = 1024, false-positive rate α ≤ 2⁻³⁰ per evaluation per test (per-test design point 2⁻⁴³, so that all N + 1 per-sample tests and the APT stay inside a 2⁻⁴⁰ block budget for N ≤ 6: C_RCT = 87, C_APT = 828 at H₀ = 0.5), plus a per-ring liveness RCT on each ring's own sampled bit, start-up holdoff and sticky fault flag | — | Det (cutoffs) | digital | — |
 | `HT-FA` | Health-test false-alarm policy | A single trip gates output and re-runs the start-up test without latching; `fault` latches on a second trip during that re-run. Proposed mean intervals at `f_s` = 8.0 MHz under the healthy-source and conditional restart assumptions in the spec: first trip ≥ 1 day, spurious latch ≥ 10 years | — | Det | digital | — |
-| `TTFV` | Time-to-first-valid (start-up holdoff) | ≤ 150 µs after `enable` or `clear_fault` at `f_s` = 8.0 MHz (`data_valid` low until the start-up test passes and one conditioner block is ready) | — | Det | digital | slowest allowed `f_s` |
-| `RATE` | Conditioned throughput | ≥ 2.0 Mbit/s sustained at the conditioned port (`tt`, 1.2 V, 25 °C, `f_s` = 8.0 MHz, `data_ready` high) | ≥ 10 Mbit/s (`f_s` = 40 MHz, inside `f_s,max`) | Det | both | rate-binding corner for `f_s,max` |
+| `TTFV` | Time-to-first-valid (start-up holdoff) | ≤ 150 µs after enabling or an accepted `clear_fault` while enabled at `f_s` = 8.0 MHz (`data_valid` low until the start-up test passes and one conditioner block is ready) | — | Det | both | worst ring start-up at 8.0 MHz |
+| `RATE` | Conditioned throughput | ≥ 2.0 Mbit/s sustained at the conditioned port (`tt`, 1.2 V, 25 °C, `f_s` = 8.0 MHz, `data_ready` high) | ≥ 10 Mbit/s (`f_s` = 40 MHz, inside `f_s,max`) | Det | both | nominal for throughput; entropy-binding tuple for the clock ceiling |
 | `INJ` | Injection-locking / supply-ripple resilience | With ±30 mV sinusoidal `VDD` ripple at the specified sweep points from 10 kHz to 200 MHz (including dense sets around harmonics and sub-harmonics of order ≤ 16), the H-RAW floor holds or the first health-test trip gates conditioned output within 2048 samples | — | Stat | analog | entropy-binding corner |
 | `PWR` | Active power (`tt`, 25 °C, 1.2 V) | ≤ 1.0 mW with `enable` high, rings running, 50 fF loads, conditioned stream flowing | ≤ 0.4 mW | Det | both | nominal point (as stated); PVT envelope reported, not bounded |
 | `AREA` | Area (block bounding box) | ≤ 0.04 mm² | ≤ 0.02 mm² | Det | both | — |
 | `AREA-EFF` | Area efficiency (layout economy) | `klt economy`: `bbox_tightness` = 1.0; `dead_margins_um` ≤ 5 µm on every edge; largest single empty region ≤ 10 % of the bounding box; utilization ≥ 0.40; `economy-review` verdict `pass` | utilization ≥ 0.60 | Det | both | — |
 | `IF` | Interface | 32-bit valid/ready conditioned stream; raw tap never gated; sticky `fault` with source bits; on-demand test; loads per "External boundary" | — | Det | digital | — |
 | `PDN` | Digital partition power delivery (T1 item 11) | All three reads of `flow/README.md` pass on the routed digital partition: `power.pdn: true` in the P&R response, `power_connectivity.status: "match"` in a gate-level `klt lvs`, and a `klt erc` supply read with one island per supply and zero `missing_tie` | — | Det | digital | — |
-| `CORNERS` | PVT and statistical corner matrix | 45-point analog PVT factorial, three paired digital liberty corners, mismatch Monte Carlo ≥ 1000 samples at each covered point (the 3 fixed points plus the 3 lowest-margin PVT points of a 45-point screen), transient noise ≥ 8 runs per bound corner, as defined in "Operating box" | — | Det | both | — |
+| `CORNERS` | PVT and statistical corner matrix | 45 analog PVT points crossed with all instantiated passive settings, three paired digital Liberty corners, mismatch Monte Carlo ≥ 1000 draws per selected tuple (fixed and lowest-margin tuples from the full screen), transient noise ≥ 8 runs per binding analog tuple | — | Det | both | — |
 
 ## Row status
 
@@ -273,23 +322,23 @@ whose only evidence can be silicon says so and is not claimed earlier.
 
 | ID | Test condition and external model | Pre-silicon evidence | Silicon evidence | Flag |
 |---|---|---|---|---|
-| `VDD` | Ideal source at each of 1.08, 1.20, 1.32 V; every other row re-evaluated at all three and at both temperature ends | 45-point factorial for the analog partition; three liberty corners for the digital partition | operating-life and corner characterization | — |
-| `ENT-SRC` | Ring array sized by the law under "Entropy model and sizing law"; rings at non-integer nominal frequency ratios; each ring on its own supply branch from the block rail (no shared segment between rings) | jitter-energy characterization of the delay cell (the `a` constant) across the factorial; aperture measurement of the sampler cell | — | `GATE` |
-| `H-RAW` | Transient-noise SPICE with calibrated physical noise at the entropy-binding corner and rated sample clock. Use the [transient-noise trial protocol](#transient-noise-trials) | Validated conditional min-entropy bound from characterized jitter, with the trial records and independence evidence needed by the bound (open items 5, 8 and 12). Record the deterministic runs under INJ as negative controls | SP 800-90B §6 IID/non-IID estimators on the raw tap | `GATE`, `TOOL-GAP` |
+| `VDD` | Verify the analog operating box across the full analog grid with the specified ideal supply; check digital timing at the three paired Liberty corners | Analog run manifest covering every tuple and STA reports for the three libraries | operating-life and corner characterization | — |
+| `ENT-SRC` | Ring array sized by the law under "Entropy model and sizing law"; rings at non-integer nominal frequency ratios; each ring on its own supply branch from the block rail (no shared segment between rings) | jitter-energy characterization of the delay cell (the `a` constant) and sampler aperture across the full analog grid | — | `GATE` |
+| `H-RAW` | Screen the full analog grid at the rated sample clock, characterize the entropy-binding tuple with calibrated transient noise and assess mismatch yield at each selected tuple. Use the [transient-noise trial protocol](#transient-noise-trials) | Validated conditional min-entropy bound from characterized jitter, with the trial records and independence evidence needed by the bound (open items 5, 8 and 12). Record the deterministic runs under INJ as negative controls | SP 800-90B §6 IID/non-IID estimators on the raw tap | `GATE`, `TOOL-GAP` |
 | `RAW-TAP` | `f_s,max` computed from the measured `a`, `E_cycle` and sampler resolution at the entropy-binding corner with margin M = 1.5, and published in the characterization report | sizing tool with a `--check` that re-evaluates the inequality over the measured grid | re-derived from measured jitter | `GATE` |
-| `H-COND` | Output of COND fed by the behavioural raw model and by transient-noise raw streams; ≥ 10⁶ conditioned bits; credited per §3.1.5.2 with `n_in` = 128, `n_out` = `n_w` = 32, and a demonstrated joint min-entropy bound `h_in` over the 128 samples. If that bound supports `h_in = 128 × H`, the `Output_Entropy` term alone limits the credit below the 0.99 target for H < 0.2657 bit/sample (31.00 bit per word, 0.96875 bit/bit, at H = 0.25); the 0.999 cap first binds near H = 0.2928 | SP 800-90B §6.1/§6.2 estimators on the simulated stream (design-stage estimate, labelled as such) | SP 800-90B validation on the conditioned output | — |
+| `H-COND` | Evaluate at the H-RAW binding condition using the behavioural raw model and transient-noise raw streams; ≥ 10⁶ conditioned bits; credited per §3.1.5.2 with `n_in` = 128, `n_out` = `n_w` = 32, and a demonstrated joint min-entropy bound `h_in` over the 128 samples. If that bound supports `h_in = 128 × H`, the `Output_Entropy` term alone limits the credit below the 0.99 target for H < 0.2657 bit/sample (31.00 bit per word, 0.96875 bit/bit, at H = 0.25); the 0.999 cap first binds near H = 0.2928 | SP 800-90B §6.1/§6.2 estimators on the simulated stream (design-stage estimate, labelled as such) | SP 800-90B validation on the conditioned output | — |
 | `COND` | RTL checked bit-exact against a normative behavioural model; state cleared at every block boundary; each word is a function of exactly 128 accepted raw samples (DR-0001 §5) | cocotb bench, randomized vectors and the normative known-answer vector | — | — |
 | `HT` | Raw RCT and APT run undecimated at full `f_s`; the APT uses non-overlapping 1024-sample windows and trips on the cutoff match. Each ring's RCT uses its synchronized `ring_bit[i]` and its own `H_ring`. Stuck-source first-trip bounds: APT ≤ 2048 samples, RCT ≤ 2 × C_RCT, liveness ≤ 2 × C_LIVE (for that ring, in valid samples at the test input) | Directed cutoff tests for C−1 versus C for all three test types. For the implementation rate check, use fair IID bits and elevated test settings: α = 2⁻²⁰ over ≥ 10⁹ RCT samples, and α = 2⁻¹⁴ over ≥ 10⁶ complete APT windows (about 52 expected trips with the reference-inclusive cutoff 575). Check the RTL trace against the model and compare trip counts with the corresponding model probabilities and confidence intervals. Use the configured analytic cutoffs for the false-alarm budget | health-test counters read over operating life | — |
 | `HT-FA` | Arithmetic bound for the **whole block** under the stated healthy-source assumptions (see "Health-test parameters", false-alarm bound): every trip source — the raw RCT, the APT and the N per-ring liveness RCTs — is combined by a union bound, the first-trip interval is `1/(α_block·f_s)` and the retrip probability within the restart window is bounded separately. The two-trip policy is exercised in cocotb with injected single and repeated trips, including a trip on a ring's liveness test while the others run | [DR-0001 reproduction script](decision-records/DR-0001-target-spec.md#reproduction) for the arithmetic; cocotb fault-policy bench | `trip_count` read over operating life | — |
-| `TTFV` | Cycle count from `enable` rising or `clear_fault` to first `data_valid`, `data_ready` high | cocotb bench; arithmetic: qualification length `L` + 128 + 4 sample periods gives 144.5 µs at 8.0 MHz for `L = 1024`, before additional settling | — | — |
-| `RATE` | Sustained: counted over ≥ 10⁶ sample periods with `data_ready` high; the floor is `f_s` ÷ K | gate-level simulation of the digital partition; `f_s,max` from RAW-TAP must exceed 8.0 MHz for the row to be met | — | `HIGH-RISK`, `GATE` |
+| `TTFV` | Measure from enable or enabled clear through ring settling, synchronization, qualification and first `data_valid` at 8 MHz with `data_ready` high. Use the worst start-up across the analog grid and check the digital path at the three STA corners | Ring start-up transients and cocotb cycle count; arithmetic: qualification length `L` + 128 + 4 sample periods gives 144.5 µs at 8.0 MHz for `L = 1024`, before additional settling | — | — |
+| `RATE` | Count accepted words over ≥ 10⁶ sample periods with `data_ready` high at nominal and 8 MHz (40 MHz for stretch); report words/s and bit/s | gate-level simulation of the digital partition; `f_s,max` from RAW-TAP must exceed 8.0 MHz for the floor and cover 40 MHz for stretch for the row to be met | — | `HIGH-RISK`, `GATE` |
 | `INJ` | Statistical (the entropy half) with a deterministic fault-latency bound. Ripple source `30 mV × sin(2πf·t)` in series with `VDD`; f on a geometric sweep 10 kHz–200 MHz at ≥ 20 points per decade plus a dense set (±5 %, 21 points) around every `f_osc,i`/m and m·`f_osc,i` for m ≤ 16 and every `f_s`/m, m ≤ 16. At each point: ≥ 8 transient-noise runs at the binding corner | Model H-RAW at every swept point (bound ≥ 0.50), or first trip gating conditioned output within 2048 samples of applied ripple. Zero-noise controls: (a) common-frequency lock, with a stuck raw stream required to trip and a balanced periodic stream's response recorded; (b) one stopped ring while `raw_bit` keeps toggling, required to trip and retrip within the re-run with `fault_src[2]` set, including a directed `C_LIVE = 1076` case; (c) non-integer ring ratios, where the statistical battery must show entropy collapse and the health-test response is recorded | conducted ripple injection on the supply pin | — |
-| `PWR` | Average `VDD` current over ≥ 1024 sample periods, all outputs loaded with 50 fF and toggling, `data_ready` high; analog at `mos_tt`/25 °C/1.20 V, digital at `sg13g2_stdcell_typ_1p20V_25C` | SPICE for the analog partition; gate-level activity-based power for the digital partition; roll-up with both terms labelled | current measurement | — |
+| `PWR` | Average `VDD` current over ≥ 1024 sample periods, all outputs loaded with 50 fF and toggling, `data_ready` high; analog at `mos_tt`/25 °C/1.20 V, typical passive sections, digital at `sg13g2_stdcell_typ_1p20V_25C`. Apply the power bound to the nominal roll-up. Report the analog-grid and three paired digital-corner power envelopes separately | SPICE for the analog partition; gate-level activity-based power for the digital partition; roll-up with both terms labelled | current measurement | — |
 | `AREA` | Bounding-box area of the top-level block in the committed GDS, guard ring included, pad ring excluded, read from `klt economy` | `klt economy` on the composed layout | — | — |
 | `AREA-EFF` | `klt economy` with `--area-eff-*` bounds from the row, on the same layout; `economy-review` verdict recorded beside the numbers | `klt economy --area-eff-...` report and the review artifact | — | — |
 | `IF` | cocotb benches: valid/ready protocol, raw tap available in every state including `fault`, `clear_fault` and `test_req` behaviour; fill and drain the two-word FIFO, check sample admission and oldest-first delivery, and check the [block fault trace](#block-fault-acceptance-trace). Separately trip with a partial CRC block and check flushing and fresh-only output after recovery. Check synchronization of the N + 1 partition crossings (`raw_bit` and each `ring_bit[i]`); STA on the three liberty corners with the stated loads | protocol benches; `klt sta` across the three corners | — | — |
 | `PDN` | The three reads of `flow/README.md` on the routed digital partition; every `klt place-and-route` request carries a `power` block | `klt place-and-route`, `klt lvs` (`reference.form: gate-level-verilog`), `klt erc` reports | — | `GATE` (routed connectivity and body-tie evidence — see "Power delivery") |
-| `CORNERS` | Every Det row: full factorial pass/fail with the binding corner recorded. Every Stat row: Monte Carlo with recorded mismatch seeds and counts, and [transient-noise trials](#transient-noise-trials) with run provenance and independence evidence before claiming statistical closure | `klt sim` envelopes per row; `klt yield` for the statistical rows | corner and operating-life characterization | `TOOL-GAP` (transient-noise replay and independence) |
+| `CORNERS` | Audit each row against its test condition above. Reconcile the full analog tuple manifest, three paired STA reports and the selected and omitted mismatch tuples with the campaign definitions | Row-linked functional and layout reports, sweep envelopes, pointwise yield and [transient-noise trial records](#transient-noise-trials) | corner and operating-life characterization | `TOOL-GAP` (transient-noise replay and independence) |
 
 ## Entropy model and sizing law
 
@@ -336,10 +385,10 @@ process ID. Distinct waveforms help detect accidental replay, and cross-run
 statistical independence remains unverified.
 
 For each run, record the run ID, design revision, deck hash, PDK revision,
-PVT point, sample clock, simulator build, runner version, noise-source
-settings, and the resulting waveform and jitter statistics. Preserve the
-process ID and runner's source-specific reproducibility note when available,
-alongside the simulator log.
+complete analog tuple (including passive sections), sample clock, simulator
+build, runner version, noise-source settings, and the resulting waveform
+and jitter statistics. Preserve the process ID and runner's source-specific
+reproducibility note when available, alongside the simulator log.
 Report the run count and the unresolved replay and independence limitations
 with any aggregate. Treat this campaign as characterization until open
 item 5 closes.
@@ -522,7 +571,7 @@ first-trip rate per sample across complete windows is
 ```
 
 At α_test = 2⁻⁴³ and N = 6 this is 7.96 × 10⁻¹³. At 8.0 MHz it models
-a mean first-trip interval of at least 1.82 days. With counters cleared at
+a mean first-trip interval of at least 1.82 days. With the RCT and APT states cleared at
 the start of a re-run of length `L`, there are at most
 `(N + 1)·L + ceil(L/W)` candidate tests, counting a partial APT window
 that can trip early. The conditional retrip probability is bounded by that
@@ -548,8 +597,8 @@ of the table.
 1. Start-up requires `L = max(W, C_RCT, max_i C_LIVE[i])` consecutive
    trip-free valid samples with all tests active. Use
    `C_LIVE[i] = 1 + ceil(−log₂(α_test)/H_ring[i])` for each ring. Clear
-   all health-test counters at the start of qualification and keep them
-   running when qualification passes. The start-up test runs after
+   the raw RCT, APT and per-ring RCT histories at the start of qualification.
+   Keep them running when qualification passes. The start-up test runs after
    `enable`, after `clear_fault` and on an accepted `test_req`.
 2. A first trip of the raw RCT, APT or any liveness RCT gates conditioned
    output, flushes the conditioned path, increments `trip_count` once
@@ -561,18 +610,22 @@ of the table.
    the last re-run sample as well as recovery after a single transient.
 3. The latched conditioned path reopens only after `clear_fault` and
    a passing start-up test. `test_req` starts a new qualification while
-   enabled and neither latched nor in a trip-triggered re-run. A trip
-   takes priority over `test_req`. The raw tap continues in all enabled
-   states, including start-up, re-run and `fault`.
+   enabled and neither latched nor in a trip-triggered re-run. A trip during qualification or
+   normal operation takes priority over a coincident `clear_fault` or `test_req`. The raw
+   tap continues in all enabled states, including start-up, re-run and `fault`.
 
 ### Block fault acceptance trace
 
-Start qualified with both FIFO slots occupied, `data_ready = 0`,
-`data_valid = 1`, `trip_count = 0` and the fault flags clear. Drive the first
-trip with the raw RCT while stalling the FIFO. During the re-run, resume a
+Start with `data_ready = 0`. Drive `enable = 0` and `clear_fault = 1`
+through a rising edge. Observe `trip_count = 0`, clear fault flags and
+`data_valid = 0`. Release `clear_fault`, assert `enable` and supply `L`
+healthy valid samples for qualification. Keep supplying healthy samples until
+two 128-sample blocks have been accepted and both words enqueued. Check
+`data_valid = 1` with the FIFO full. Drive the first trip
+with the raw RCT while stalling the FIFO. During the re-run, resume a
 healthy raw stream and drive the retrip on a per-ring liveness RCT. Repeat
-with `data_ready` rising for the first-trip edge to check same-edge transfer
-suppression.
+from initialization with `data_ready` rising for the first-trip edge to
+check same-edge transfer suppression.
 
 | Rising edge | Conditioned path | `fault` | `fault_src[2:0]` | `trip_count` |
 |---|---|---|---|---|
@@ -580,7 +633,11 @@ suppression.
 | Valid samples in the re-run before a retrip | `data_valid = 0`, no transfer even with `data_ready = 1` | 0 | `000` | 1 |
 | Retrip (per-ring liveness RCT) within the `L` valid re-run samples, including the last-sample case | `data_valid = 0`, no transfer or requalification | 1 | `100` | 1 |
 
-Check that the raw tap stays active throughout. In a separate run without a
+Check the raw tap on every enabled valid sample. After the retrip, disable
+for a rising edge and check that the latched flags and count of one persist.
+Re-enable and pulse `clear_fault` for a rising edge: the flags clear, the
+count stays at one and qualification restarts. Repeat the disabled clear
+edge and observe `trip_count = 0`. In a separate run without a
 retrip, let qualification finish and check that the first available word
 comes from 128 fresh accepted samples. The single-trip
 [`HealthMonitor` smoke fixture](../verification/README.md#the-fixture)
@@ -638,7 +695,10 @@ the row.
 
 - **Append-only.** A re-run is a new record; a result is superseded by a later
   record that says why, never by deletion.
-- **Every claim carries its corner.** No nominal-only results.
+- **Identify the evidence for each claim.** Record the applicable analog
+  tuple, digital timing corner, functional test or layout revision from
+  the row's test condition. Label the nominal power result and its
+  characterization envelopes separately.
 - **Physical noise, and its absence.** An entropy claim rests on transient-noise
   runs with calibrated physical noise. The same benches carry deterministic
   zero-noise and locked-oscillator negative controls, and the health tests'
@@ -675,7 +735,7 @@ Each names its gate. None blocks design work on the rows it does not touch.
 1. **SG13G2 jitter-energy constant `a` and delay-cell switched energy**
    (`E_cycle`) — unmeasured. Gate for ENT-SRC, RAW-TAP, RATE and the
    H-RAW verdict. First bench: the jitter-energy characterization on the
-   chosen delay cell across the 45-point factorial.
+   chosen delay cell across the full analog grid.
 2. **Sampler aperture `A_s`** for the custom sampler cell — unmeasured. Gate
    for the ring period and therefore N.
 3. **Entropy-binding corner** — expected `mos_ss` / +125 °C / 1.08 V, by

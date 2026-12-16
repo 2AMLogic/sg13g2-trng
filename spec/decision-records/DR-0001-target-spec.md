@@ -58,6 +58,9 @@ related: "issue #1 (origin), #2 (T1 item 10 manifest and CI), #3 (simulation and
   §2 states the switched-cell calibration gate, §3 records the custom
   sampler choice and paired timing measurement, §6 links the block-level
   fault trace, and §10 defines what the fresh-process noise trials support.
+- 2026-12-16: **Revision after EE review of `84c3dbd5`.** §6 defines
+  diagnostic initialization with the existing pins. §10 defines passive
+  settings for mismatch selection and the evidence required for each row.
 - What is ratified is the **architecture and verification scope** — the rows
   listed as `RATIFIED (scope)` in
   [`spec/target-spec.md`](../target-spec.md) "Row status". The ten
@@ -266,6 +269,11 @@ min-entropy per bit measured on the conditioned output. The Proposed
 0.99 bit/bit target corresponds to 31.68 credited bits per word. It
 requires a demonstrated joint bound over the 128 samples and a measured
 `h′ ≥ 0.99`. A per-bit raw estimate alone cannot establish the joint bound.
+For seed collection, count accepted words using the assessed min-entropy per word
+conditioned on preceding outputs. If the assessment guarantees at least
+`h_word > 0` bits per word for every such history, a seed requiring `b` bits of
+entropy needs at least `ceil(b / h_word)` words. The Proposed 31.68-bit
+figure still needs that assessment.
 Full-entropy credit is reserved for the vetted stretch, subject to evidence.
 
 ### 6. Health tests: parameters and failure policy
@@ -293,7 +301,7 @@ on the healthy-source assumptions in the spec. The APT rate check uses
 complete windows, at a separate elevated α from the RCT.
 
 **Failure policy.** Gate output and flush the FIFO and CRC on the first
-trip, including under backpressure. Re-run start-up with cleared counters
+trip, including under backpressure. Re-run start-up with fresh RCT/APT histories
 for `L = max(W, C_RCT, max_i C_LIVE[i])` valid samples. A second trip on
 or before sample `L` latches `fault`. Each liveness cutoff comes from
 its own ring's `H_ring`. At `H_ring = 0.04` and α_test = 2⁻⁴³, the ring
@@ -301,9 +309,14 @@ cutoff is 1076 and a permanently stopped ring retrips on sample 1076 of
 the re-run. The same length rule applies to initial and on-demand
 qualification. The raw tap remains active while enabled.
 
-The [block fault acceptance trace](../target-spec.md#block-fault-acceptance-trace)
-checks first-trip suppression and flushing with a full, stalled FIFO and
-checks latching of `fault` and the triggering source bit on a retrip.
+The saturating 16-bit `trip_count` spans enable cycles and fault recovery
+so the host can read the accumulated first trips. A rising clock edge with
+`enable = 0` and `clear_fault = 1` initializes the count and sticky flags.
+Disable alone and an enabled fault clear both retain the count. The
+[block fault acceptance trace](../target-spec.md#block-fault-acceptance-trace)
+starts with this initialization. It verifies flushing of a full, stalled
+FIFO on the first trip, the latched fault and source bit on a retrip, and
+counter retention through recovery.
 `HealthMonitor.fault` checks single-trip timing in the smoke fixture.
 
 Under the spec's healthy-source and conditional restart assumptions, the
@@ -395,13 +408,22 @@ further evidence (see spec open item 13).
   temperatures), restated here because that module asks the block's spec to
   state it. The harness's default nominal temperature is 27 °C; the block's
   testbench manifests declare 25 °C instead, for the reason in §7.
-- Digital: the three paired liberty corners IHP ships at 1.2 V class.
-- Statistical: mismatch Monte Carlo ≥ 1000 samples at each covered point —
-  the three fixed points plus the three lowest-entropy-margin points of a
-  45-point mismatch-off screen, plus the fourth-ranked point when its margin
-  is within screening uncertainty of the third. Deduplicate against the fixed
-  points and report `45 − n_covered` after selection. Yield is pointwise;
-  omitted points need measurements or a bound on their mismatch variation.
+- Each instantiated resistor or capacitor family adds an independent axis
+  with three settings, giving 45, 135 or 405 complete analog tuples. The
+  nominal tuple uses typical passive sections.
+- Digital STA uses the three paired Liberty corners IHP ships at 1.2 V
+  class. Use the [row test conditions](../target-spec.md#test-conditions)
+  for acceptance. For example, PWR binds at nominal with corner envelopes
+  reported separately, COND uses bit-exact vectors, and PDN requires the
+  P&R, LVS and ERC reads on the same routed digital revision.
+- For H-RAW, rank all complete analog tuples with mismatch off. Select the
+  three lowest entropy margins and the fourth if within screening uncertainty
+  of the third. Add the three fixed PVT points from the spec with typical
+  passive sections. Deduplicate by the full tuple. For each selected tuple,
+  run ≥ 1000 draws using its mismatch MOS section and its screened passive
+  sections, temperature and supply. Report the selected IDs and the omitted
+  count `n_grid − n_covered`. Yield applies to each tested tuple separately.
+  An omitted passive setting needs its own evidence or a validated bound.
   Record the mismatch seed per run. A sample passes if the entropy bound on its
   own jitter statistics meets the H-RAW floor; a point passes at ≤ 4 failures
   in 1000 (yield ≥ 99 % at 95 % one-sided confidence, Clopper–Pearson),
@@ -528,7 +550,7 @@ Read it as a window, not an answer:
   not used to infer `a`.
 
 The jitter-energy bench — `a` and `E_cycle` on the chosen cell across the
-45-point grid — is therefore the first consumer of the sim harness (issue
+full analog grid — is therefore the first consumer of the sim harness (issue
 #3), and its result decides whether the RATE row stands.
 
 ## Alternatives considered
