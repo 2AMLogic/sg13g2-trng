@@ -22,7 +22,8 @@ re-derive it.
 | `corners.py` | The classic five MOS process corners (`tt`/`ff`/`ss`/`fs`/`sf`) as the default corner set, plus the PVT-grid arithmetic (`Corner`, `PvtPoint`, `build_grid`, `supply_points`, `resolve_corners`) and the `sabotage()` negative control. |
 | `toolchain.py` | Toolchain pin/drift checking against `sim/toolchain.json` (PDK version, ngspice floor, Python floor). Fully generic already — no block-specific content. |
 | `testbench.py` | The `tb.json` manifest schema: netlist-fragment discipline (forbidden directives and reserved PVT parameter names the harness owns), `checks` validation, `netlist_provenance` semantics. Fully generic already. |
-| `runner.py` | `compose_deck()` — assembles one complete ngspice deck from a testbench fragment, the resolved PDK's models, and one PVT point's corner sections. `run_point()` / `run_grid()` execute it and parse measurements. |
+| `runner.py` | `compose_deck()` — assembles one complete ngspice deck from a testbench fragment, the resolved PDK's models, and one PVT point's corner sections. `stage_point()` / `result_from_output()` — write that deck, and grade one run of it from what the engine printed; the one grading every backend shares. `run_point()` / `run_grid()` execute it and parse measurements; `run_grid` routes a one-point grid to the local `ngspice -b` and a multi-point grid to the batch fleet as one `klt sim` request ("Batch backend" below). |
+| `klt_request.py` | The `klt sim` batch backend's contract: the local/batch routing rule, deck-list request composition, the submit command line (with `--wait-for-capacity`), and the fleet report's dispatch record and per-unit reader. Generic in content — nothing in it knows a PDK, a corner or a measurement — though the scaffold does not ship it. |
 | `evidence.py` | `BaseExtensions` — an open, unstructured evidence-record extension slot (`extra` dict + `notes`), so a fresh block has a working evidence path before it has ratified its own schema. |
 | `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, per-axis sensitivity, spec-check evaluation, and an append-only Markdown writer. |
 | `strict_json.py` | The `object_pairs_hook` both file loaders (`tb.json`, `toolchain.json`) decode through, refusing an object that declares the same key twice — the stdlib decoder would otherwise silently keep only the last value. Fully generic already — no block-specific content. |
@@ -176,6 +177,10 @@ python3 -m harness.cli run <experiment-slug> --corners mos
 python3 -m harness.cli selftest <experiment-slug>
 ```
 
+`run` takes `--backend auto|local|batch` for where the grid runs; see
+["Batch backend"](#batch-backend-a-multi-point-grid-as-one-klt-sim-request)
+below. `selftest` always runs its two grids on this host.
+
 ### Which corners a run uses
 
 `run` and `selftest` pick their process corners in this order:
@@ -302,7 +307,129 @@ those leftovers can be deleted.)
 `harness/` needs no third-party dependencies — everything above is Python
 standard library, so it runs the same way in a fresh agent container as on a
 developer box, once `sim/pdk.json` points it at an installed PDK and
-`ngspice` is on `PATH`.
+`ngspice` is on `PATH`. A batch run additionally needs the `klt sim` entry
+point (`klt` on `PATH`) and the fleet behind it; nothing else.
+
+## Batch backend: a multi-point grid as one `klt sim` request
+
+A grid belongs in a `klt sim` request so it reaches the Spot batch fleet; a
+single point stays on this host. `runner.run_grid` applies that rule through
+`klt_request.route`:
+
+| Grid | `--backend auto` (the default) | Explicit |
+|---|---|---|
+| one point | this host: one `ngspice -b`, as before | `--backend batch` sends even one deck to the fleet |
+| two or more points | the batch fleet: **one** `klt sim` deck-list request | `--backend local` keeps the whole grid on this host |
+
+The rule is the one `klt sim` applies to its own host default
+(`$KLT_SIM_BACKEND`): a single unit does not repay a Spot boot, and an
+explicit backend is never overridden. It counts *units*, not PVT points, so
+a Monte Carlo campaign — one deck per (point, sample) — is a batch request
+from a single point upward. The harness does not read `$KLT_SIM_BACKEND`: a
+fleet submission passes `--backend batch` on the command line, which
+outranks that default, and a local run never goes through `klt`.
+
+**What is submitted.** The harness composes every point's deck itself, so
+the fleet gets the *transport*, not `klt sim`'s corner engine: one deck-list
+request, written as `klt-request.json` beside the decks in the run's
+scratch workspace and run as
+
+```
+klt sim klt-request.json --backend batch --wait-for-capacity 600 \
+    --format json -o <workspace>/klt --report-out <workspace>/klt/klt-report.json
+```
+
+with this shape (`<corner-id>` is the unit id and the deck's file name):
+
+```json
+{
+  "backend": "batch",
+  "models": {"pdk": "ihp-sg13g2"},
+  "batch": {"capacity_wait_s": 600},
+  "options": {"timeout_s": 300},
+  "decks": [{"id": "tt_27c_1.20v", "deck": "tt_27c_1.20v.spice", "outputs": ["ro_out.txt"]}]
+}
+```
+
+`--wait-for-capacity 600` (and the request's own `batch.capacity_wait_s`,
+kept equal) makes a vCPU-budgeted launch wait with backoff instead of
+failing the step. `options.timeout_s` is the same per-point budget the local
+path gives one `ngspice -b`. Every unit runs `ngspice -b` verbatim in its
+own directory on a worker; its captured stdout/stderr come back and are
+graded by the same `runner.result_from_output` as a local run, so a
+measurement means the same thing wherever it was taken. The report's
+`deck_sha256` is checked against the retained deck, and a point whose unit
+errored, timed out or never ran is an `error` / `failed` point carrying klt's
+diagnostic — never a silently missing one. Decks that write files name them
+in `outputs` (`run_grid(..., outputs=(...))`); each comes back under
+`<workspace>/<corner-id>/`.
+
+**The portable deck.** A deck bound for the fleet cannot carry this host's
+absolute PDK paths: `klt sim` ships a deck byte-for-byte and refuses one it
+cannot stage (measured on klt 0.10.6: *absolute `.lib` target ... cannot be
+staged without modifying the deck*). `compose_deck(..., portable=True)`
+therefore spells the model library, the design include and every PDK path in
+the `extra_subckts` lines (here the OSDI prelude's `pre_osdi`) as
+`$PDK_ROOT/ihp-sg13g2/...`, which the worker expands, and includes the
+testbench fragment by its bare name; `stage_point` writes the captured
+fragment beside the deck and `klt sim` stages it with the deck's closure.
+Every other line is identical to the local deck. `models.pdk` is the PDK's
+variant directory name — the one the fleet image ships — and selects the
+image.
+
+**What a record says.** The grid's dispatch rides every result as
+`dispatch` into the record's `environment.backend`: `resolved` (`local` or
+`batch`), `source` (`flag` for `--backend`, `default` for the routing rule)
+and `requested`, and for a batch run the fleet's `job_id`, the
+`capacity_wait_s` asked for, the runner's `klt_version` and `engine_version`
+and the worker's observed PDK — `None` for whatever the report did not
+carry. A recorded batch run also keeps `klt-request.json` and
+`klt-report.json` in its evidence bundle, beside the per-point logs and the
+portable decks the fleet ran.
+
+**Two things a batch record does not claim.** The toolchain pin preflight
+(`toolchain.json`) checks the *submitting* host; a batch record says so and
+prints the fleet worker's own PDK release in place of a pin verdict —
+compare it with the pin. And the record's `ngspice` line names the
+submitting host's binary; the engine that ran is the `fleet worker ngspice`
+of the backend line (the worker's full version banner is in
+`klt-report.json`).
+
+**When a submission fails.** No report — `batch_no_capacity` after the
+wait, a refused request, a missing `klt` — raises
+`klt_request.KltSimError`. `harness.cli run` prints the error envelope and
+exits 1 before any record is written (a reserved bundle is marked
+`INCOMPLETE` with the reason), and nothing runs locally instead: a refused
+grid is resubmitted, not re-run here. A missing `klt` is refused before a
+workspace or a bundle exists.
+
+**Entry points.**
+
+| Entry point | Where the grid runs |
+|---|---|
+| `python3 -m harness.cli run <experiment-slug> --backend auto\|local\|batch` | `auto` by default: the routing rule above |
+| `runner.run_grid(tb, pdk, points, workdir, backend=None, outputs=(), submitter=None)` | the same rule in Python; `outputs` names files to collect back, `submitter` replaces `klt_request.submit` |
+| `cd sim && python3 -m harness.smoke --backend local` | the smoke's only backend: its three fixture points run here, one `ngspice -b` each, because the stage needs the pinned PDK, an OSDI-capable ngspice and each point's waveform on this host |
+| `python3 -m harness.cli selftest <experiment-slug>` | always this host: a diagnostic of the local corner switching |
+| `runner.run_point(...)` | always this host: one point, as before |
+
+**Monte Carlo.** The transport is ready for it — a campaign is a deck list
+like any other grid — but the harness has no seeded sample-deck composer
+yet: the fixture's `agauss` draws are not pinnable on ngspice-47 (PR #6),
+and a klt-native `monte_carlo` *corner* request is not derived from a
+`tb.json` testbench, since that would re-express the campaign as a different
+artifact from the one this harness's evidence is minted by. A composer, when
+it exists, hands its per-sample decks to the same `run_grid` and they go to
+the fleet as one request.
+
+**Measured on the fleet (2026-12-16; `klt` client 0.10.6, fleet runner
+0.10.0).** The `ro-smoke` fixture's three points through
+`run_grid(backend="batch", outputs=("ro_out.txt",))`: one submission, job
+`klt-sim-fdd271749402`, 90 s round trip, all three `ok` with the local run's
+measurements (`tt` 320.13 ps, `ss` 390.15 ps, each noiseless waveform below
+the jitter floor), worker PDK `ihp-sg13g2` release `0.3.0`, worker ngspice
+47. The same request passes `klt sim --dry-run --backend batch` with
+`status: valid` and no warning.
 
 ## Why extend in place rather than fork this package per block
 
@@ -338,7 +465,7 @@ and changes nothing in the core:
 |---|---|---|
 | `sg13g2.py` | Binds the generic `tt`/`ff`/`ss`/`fs`/`sf` corners to `cornerMOSlv.lib`'s `mos_*` sections, registers the `*_mismatch` twins and the `smoke` set (`tt`, `ss`, `tt_mismatch`); reads the install's `.fetched-version` as the PDK release; probes ngspice for the `pre_osdi` command. | `corners.register_corner()` / `register_corner_set()`; a `pdk.Pdk` subclass (`Sg13g2Pdk`, so `version` is what `sim/toolchain.json` pins). |
 | `entropy.py` | The measurement helpers this block's spec rows are stated in: `crossing_times` / `edge_times_from_wrdata` (edge times from a deck's exported waveform), `jitter_variance` (per-period and accumulated `sigma_k` jitter, with a white-jitter linearity residual), `q_ring` / `h_from_q` (conditional min-entropy under the Gaussian phase model), `mcv_min_entropy` (SP 800-90B §6.3.1 over a bitstream), and the graders `grade_jitter` / `grade_bits`. | None needed: pure post-processing of a run's output. |
-| `smoke.py` | The analog smoke: a PDK-free estimator self-check, then the `ro-smoke` deck at the fixture points through the core's `load` / `run_point` / `analyze_results`. | `runner.compose_deck`'s `extra_subckts` hook carries the OSDI prelude (`sg13g2.osdi_prelude`); `toolchain.load_pins` / `check` is the pin preflight. |
+| `smoke.py` | The analog smoke: a PDK-free estimator self-check, then the `ro-smoke` deck at the fixture points through the core's `load` / `run_point` / `analyze_results`, on the `local` backend only (`--backend local`, stated in its report). | `runner.compose_deck`'s `extra_subckts` hook carries the OSDI prelude (`sg13g2.osdi_prelude`); `toolchain.load_pins` / `check` is the pin preflight. |
 | `synthetic.py` | Deterministic synthetic traces (white-jitter ring, zero-noise ring, injection-locked ring, biased / stuck bitstreams) for the estimator tests and the self-check. | None. |
 
 **SG13G2 specifics the core could not know.** The PDK's `sg13_lv` devices are
@@ -363,10 +490,13 @@ growth across accumulation spans exceeds the configured fit residual.
 Passing the fit checks consistency with white jitter. It cannot establish
 the physical origin or independence of the noise.
 
-Run the SG13G2 fixture with `python3 -m harness.smoke` from `sim/`. Its
+Run the SG13G2 fixture with `python3 -m harness.smoke` from `sim/`
+(`--backend local`, its only backend: the three fixture points are small
+enough to stay here, and the stage reads each point's waveform). Its
 manifest lives in `ro-smoke/deck/` for this dedicated runner. Every
 noiseless corner must stay below the jitter floor and fail its entropy
-grade. The positive control uses synthetic noise.
+grade. The positive control uses synthetic noise. The same three points as
+a fleet run are `runner.run_grid(..., backend="batch")` ("Batch backend").
 
 ## Test entry points
 
@@ -375,10 +505,10 @@ PDK except the analog smoke's SPICE stage.
 
 | Command | Needs | What it covers |
 |---|---|---|
-| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms. One tool-gated test runs the real deck against a fake level-1 PDK under the installed ngspice and skips, with a reason, without it. |
+| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms, and the `klt sim` batch dispatch — routing, request composition, the portable deck, the submit command line, the fleet report read back, the record's backend block and the CLI's refusal paths — with the one subprocess call patched and an injected submitter (`test_klt_request.py`). One tool-gated test runs the real deck against a fake level-1 PDK under the installed ngspice and skips, with a reason, without it. |
 | `python3 -m unittest discover -s verification/tests -t verification/tests` | Python only | Reference RCT / APT models, cutoff formulas, fixture streams, RTL default parameters, digital smoke's verdict paths. One tool-gated test runs the real cocotb + Icarus bench and skips, with a reason, without them. |
 | `python3 -m pytest sim/tests verification/tests` | pytest | The same tests. `verification/conftest.py` keeps pytest out of the cocotb bench directory, which only runs inside a simulator. |
-| `cd sim && python3 -m harness.smoke` | pinned PDK + OSDI-capable ngspice | Analog smoke: estimator self-check, then `ro-smoke` at `tt`, `ss` and `tt_mismatch`. `--require-pdk` fails a skip; `--allow-toolchain-drift` runs despite a pin drift; `--json` prints the full report. |
+| `cd sim && python3 -m harness.smoke --backend local` | pinned PDK + OSDI-capable ngspice; no `klt` | Analog smoke: estimator self-check, then `ro-smoke` at `tt`, `ss` and `tt_mismatch`, one local `ngspice -b` per point (`--backend local` is the smoke's only backend and the default). `--require-pdk` fails a skip; `--allow-toolchain-drift` runs despite a pin drift; `--json` prints the full report. |
 | `python3 verification/smoke.py` | cocotb + Icarus (`iverilog`, `vvp`); no PDK | Digital smoke: compiles `rtl/trng_health_test.v` and runs the cocotb bench against `verification/health_model.py`. `--require-tools` fails a skip; `--json` prints the full report. |
 
 The unittest commands above use each `tests/` directory as its discovery
