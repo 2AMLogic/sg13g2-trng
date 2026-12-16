@@ -61,6 +61,8 @@ related: "issue #1 (origin), #2 (T1 item 10 manifest and CI), #3 (simulation and
 - 2026-12-16: **Revision after EE review of `84c3dbd5`.** §6 defines
   diagnostic initialization with the existing pins. §10 defines passive
   settings for mismatch selection and the evidence required for each row.
+- 2026-12-16: **Revision after Judge review of `e0cb665`.** §10 requires
+  local passive mismatch draws at the selected passive process settings.
 - What is ratified is the **architecture and verification scope** — the rows
   listed as `RATIFIED (scope)` in
   [`spec/target-spec.md`](../target-spec.md) "Row status". The ten
@@ -419,17 +421,24 @@ further evidence (see spec open item 13).
 - For H-RAW, rank all complete analog tuples with mismatch off. Select the
   three lowest entropy margins and the fourth if within screening uncertainty
   of the third. Add the three fixed PVT points from the spec with typical
-  passive sections. Deduplicate by the full tuple. For each selected tuple,
-  run ≥ 1000 draws using its mismatch MOS section and its screened passive
-  sections, temperature and supply. Report the selected IDs and the omitted
-  count `n_grid − n_covered`. Yield applies to each tested tuple separately.
-  An omitted passive setting needs its own evidence or a validated bound.
-  Record the mismatch seed per run. A sample passes if the entropy bound on its
-  own jitter statistics meets the H-RAW floor; a point passes at ≤ 4 failures
-  in 1000 (yield ≥ 99 % at 95 % one-sided confidence, Clopper–Pearson),
-  reported with the failure count, sample count and confidence limit; negative controls `mm_ok = 0` (all mismatch
-  terms off — the spread must vanish) and the harness's corner sabotage (the
-  process axes are live).
+  passive sections. Deduplicate by the full tuple. Run ≥ 1000 draws per
+  selected tuple at its screened supply, temperature and process settings.
+  Use the spec's [mismatch section mapping](../target-spec.md#operating-box-and-verification-corners)
+  for MOS and each instantiated passive family. The pinned PDK's
+  `cornerRES.lib` and `cornerCAP.lib` use separate model files for local
+  mismatch. Each `*_mismatch` section retains its `typ`, `bcs` or `wcs`
+  global process parameters and loads device models that draw local
+  variation with `mm_ok = 1`. Record the seed, tuple ID and loaded sections
+  per draw. Repeat with those sections and `mm_ok = 0` on the
+  mismatch-capable models to check that the spread vanishes. The harness's
+  all-typical corner control checks that the process axes are active.
+- A draw passes if the entropy bound on its own jitter statistics meets
+  the H-RAW floor. At 1000 draws a tuple passes at ≤ 4 failures (yield ≥ 99 %
+  at 95 % one-sided confidence, Clopper–Pearson). Report the failure count,
+  draw count and confidence limit per tuple, the selected IDs and the
+  omitted count `n_grid − n_covered`. Yield applies to each tested tuple
+  separately. An omitted passive setting needs its own evidence or a
+  validated bound.
 - **Transient noise:** characterize each binding corner with at least
   eight fresh processes and the per-run records in the
   [trial protocol](../target-spec.md#transient-noise-trials). Cross-run

@@ -189,12 +189,22 @@ tuples, each with typical settings for every instantiated passive family.
 
 Take the union by complete tuple ID. For example, a ranked `mos_ss` /
 125 °C / 1.08 V / `res_wcs` and the fixed tuple with `res_typ` each get
-their own campaign. For every draw use the tuple's `mos_*_mismatch` twin
-with `mm_ok = 1`, holding its supply, temperature and passive sections at
-their screened settings. Record the [mismatch seed](../sim/harness/README.md#seeding-mismatch-and-monte-carlo-draws)
-and tuple ID for every draw. Repeat with mismatch off to check that the
-mismatch spread vanishes. Measure transient-noise spread separately with
-noise on and mismatch off. Run the harness's all-typical corner control
+their own campaign. Hold the selected supply, temperature and process
+settings fixed. For every draw, load the matching mismatch section for
+MOS and each instantiated passive family, with `mm_ok = 1` on the
+mismatch-capable models.
+
+| Library | Screen section | Mismatch section |
+|---|---|---|
+| `cornerMOSlv.lib` | `mos_*` | `mos_*_mismatch` |
+| `cornerRES.lib` | `res_typ` / `res_bcs` / `res_wcs` | `res_typ_mismatch` / `res_bcs_mismatch` / `res_wcs_mismatch` |
+| `cornerCAP.lib` | `cap_typ` / `cap_bcs` / `cap_wcs` | `cap_typ_mismatch` / `cap_bcs_mismatch` / `cap_wcs_mismatch` |
+
+Record the [mismatch seed](../sim/harness/README.md#seeding-mismatch-and-monte-carlo-draws),
+tuple ID and loaded sections for every draw. Repeat with the same sections
+and `mm_ok = 0` on MOS and the instantiated passive models to check that
+the mismatch spread vanishes. Measure transient-noise spread separately
+with noise on and mismatch off. Run the harness's all-typical corner control
 to verify that the process sweep is active.
 
 Use ≥ 1000 draws per selected tuple. Each draw's entropy bound, evaluated
