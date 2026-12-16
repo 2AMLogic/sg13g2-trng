@@ -1,8 +1,9 @@
 # Target specification — sg13g2-trng (IHP SG13G2, 1.2 V `sg13_lv` CMOS)
 
-- **Status: RATIFIED (targets)** — per
-  [`DR-0001`](decision-records/DR-0001-target-spec.md). Every row below is a
-  **binding target**. **No row is ratified as met**: no schematic, testbench or
+- **Status: PARTIALLY RATIFIED (architecture and verification scope)** — per
+  [`DR-0001`](decision-records/DR-0001-target-spec.md) and the operator ruling
+  of 2026-12-16 (option a). Seven rows are ratified as scope; the ten
+  performance rows stay **Proposed** (see "Row status"). **No row is ratified as met**: no schematic, testbench or
   layout of this block exists, so nothing here is a measurement. Design work
   measures itself against these rows; it may not claim compliance with any row
   without an append-only evidence record under `sim/` or `verification/`.
@@ -23,8 +24,8 @@
 
 ## How to read a row
 
-**Status** — exactly one per row, and today it is the same for all of them:
-`RATIFIED (target), unmeasured`. A later characterization report gives each
+**Status** — exactly one per row, listed under "Row status": `RATIFIED
+(scope), unmeasured` or `PROPOSED (target), unmeasured`. A later characterization report gives each
 row a verdict (`met`, `missed`, `unmeasured`) against the bound written here.
 
 **Kind** (T1 item 6):
@@ -140,7 +141,7 @@ and are not used.
 
 | Campaign | Set | Requirements |
 |---|---|---|
-| Mismatch Monte Carlo | **Corner selection**: first screen all 45 PVT points with mismatch off and rank them by the entropy margin `Q_array / Q_H₀` (jitter statistics from the screening runs). The campaign covers the **three lowest-margin points** of that ranking plus the three fixed points `mos_tt_mismatch` at 25 °C/1.20 V, `mos_ss_mismatch` at 125 °C/1.08 V and `mos_ff_mismatch` at −40 °C/1.32 V (a fixed point that is also in the ranking counts once). If the ranking's margins at its third and fourth points differ by less than the screening uncertainty, the fourth point is covered too. | ≥ 1000 samples per point, `mm_ok = 1`, seed recorded per run (ngspice `setseed`); negative controls: `mm_ok = 0` (every mismatch term off — the spread must vanish) and the harness's corner sabotage (all sections forced typical — proves the process axes are live). **Pass criterion**: a sample passes when the entropy bound evaluated on that sample's own jitter statistics is ≥ the H-RAW floor under the entropy model of record. A point passes when at most 4 of 1000 samples fail (with n > 1000 samples, when the one-sided 95 % Clopper–Pearson upper limit on the failure fraction is < 1 %) — i.e. yield ≥ 99 % at 95 % confidence; H-RAW is met under mismatch only if every covered point passes. A point's pass is reported with the failure count, the sample count and the confidence limit, never as a bare "pass". |
+| Mismatch Monte Carlo | **Corner selection**: first screen all 45 PVT points with mismatch off and rank them by the entropy margin `Q_array / Q_H₀` (jitter statistics from the screening runs). The campaign covers the **three lowest-margin points** of that ranking plus the three fixed points `mos_tt_mismatch` at 25 °C/1.20 V, `mos_ss_mismatch` at 125 °C/1.08 V and `mos_ff_mismatch` at −40 °C/1.32 V (a fixed point that is also in the ranking counts once). If the ranking's margins at its third and fourth points differ by less than the screening uncertainty, the fourth point is covered too. | ≥ 1000 samples per point, `mm_ok = 1`, seed recorded per run (ngspice `setseed`); negative controls: `mm_ok = 0` (every mismatch term off — the *mismatch* spread must vanish; the transient-noise spread is measured separately, on the same decks with noise on and mismatch off, so that the two spreads are never read from one number) and the harness's corner sabotage (all sections forced typical — proves the process axes are live). **Pass criterion**: a sample passes when the entropy bound evaluated on that sample's own jitter statistics is ≥ the H-RAW floor under the entropy model of record. A point passes when at most 4 of 1000 samples fail (with n > 1000 samples, when the one-sided 95 % Clopper–Pearson upper limit on the failure fraction is < 1 %) — i.e. yield ≥ 99 % at 95 % confidence; H-RAW is met under mismatch only if every covered point passes. **The yield is a statement about the tested population only** — the covered points of the 45-point matrix; it does not certify worst-case mismatch at the 38–39 omitted points, and a report quotes it as "yield at the N covered points", never as a worst-case claim over the matrix. A claim over omitted points needs a stated coverage argument (e.g. monotonicity of the margin across the omitted axis, shown from the full mismatch-off screen) recorded beside it. A point's pass is reported with the failure count, the sample count and the confidence limit, never as a bare "pass". |
 | Transient noise | every PVT point a statistical row binds at | ≥ 8 independent fresh-process runs per point; see the seed caveat under H-RAW |
 
 **Binding corner** — the corner at which a row is compared against its bound
@@ -172,6 +173,80 @@ Target and Stretch columns are reproduced verbatim in the repository
 | `IF` | Interface | 32-bit valid/ready conditioned stream; raw tap never gated; sticky `fault` with source bits; on-demand test; loads per "External boundary" | — | Det | digital | — |
 | `PDN` | Digital partition power delivery (T1 item 11) | All three reads of `flow/README.md` pass on the routed digital partition: `power.pdn: true` in the P&R response, `power_connectivity.status: "match"` in a gate-level `klt lvs`, and a `klt erc` supply read with one island per supply and zero `missing_tie` | — | Det | digital | — |
 | `CORNERS` | PVT and statistical corner matrix | 45-point analog PVT factorial, three paired digital liberty corners, mismatch Monte Carlo ≥ 1000 samples at each covered point (the 3 fixed points plus the 3 lowest-margin PVT points of a 45-point screen), transient noise ≥ 8 runs per bound corner, as defined in "Operating box" | — | Det | both | — |
+
+## Row status
+
+Per the operator ruling of 2026-12-16 (option a, issue #1 / PR #7): the record
+ratifies the **architecture and the verification scope**; every row whose
+content is a performance number stays **Proposed** until revision-linked DUT
+benches under `sim/` exist for it (T1 items 1, 5, 9). A Proposed row is a
+planning target, not a bound anyone is held to, and moves only by a later
+record that cites evidence.
+
+| ID | Status | What is ratified (scope) / what stays open |
+|---|---|---|
+| `VDD` | RATIFIED (scope), unmeasured | the operating box and the corner axes it defines |
+| `ENT-SRC` | RATIFIED (scope), unmeasured | the topology only — N free-running starved rings, each sampled, XOR-combined; N and the sizing law stay Proposed (open items 1, 2, 8) |
+| `H-RAW` | PROPOSED (target), unmeasured | the 0.50 floor is a target; the acceptance decision is open (open items 8, 12) |
+| `RAW-TAP` | PROPOSED (target), unmeasured | the tap's existence and "never gated" are in `IF`; the window `f_s,max` is Proposed |
+| `H-COND` | PROPOSED (target), unmeasured | 0.99 bit/bit needs the block bound and an `h′` (open item 10) |
+| `COND` | RATIFIED (scope), unmeasured | the CRC-32 128:32 function and its bit-exact model |
+| `HT` | RATIFIED (scope), unmeasured | the test structure (raw RCT/APT, per-ring liveness, formulas, failure policy); numeric α and cutoffs are Proposed with `HT-FA` |
+| `HT-FA` | PROPOSED (target), unmeasured | analytic under stated assumptions only; see "Bounded claims" |
+| `TTFV` | PROPOSED (target), unmeasured | |
+| `RATE` | PROPOSED (target), unmeasured | |
+| `INJ` | PROPOSED (target), unmeasured | the guarantee is narrowed; see "Bounded claims" |
+| `PWR` | PROPOSED (target), unmeasured | |
+| `AREA` | PROPOSED (target), unmeasured | |
+| `AREA-EFF` | PROPOSED (target), unmeasured | |
+| `IF` | RATIFIED (scope), unmeasured | ports, handshakes, never-gated raw tap, the N + 1 crossings |
+| `PDN` | RATIFIED (scope), unmeasured | the three-read acceptance procedure |
+| `CORNERS` | RATIFIED (scope), unmeasured | the matrix and campaign definitions, with the yield scoped to the tested population |
+
+## Bounded claims
+
+What this specification does and does not guarantee, stated so that no row
+reads as stronger than its argument. Each item answers an EE-key finding
+against head `0b9f16a`; none relaxes a target value.
+
+- **Entropy credit (F2, F3, F5).** Nothing in this document establishes a
+  min-entropy bound for the sampled-XOR output. Until open items 8 and 12
+  close, H-RAW is an *unmeasured target*, the simulated jitter is an estimate
+  of unquantified error, and the credited conditioned entropy is the SP
+  800-90B §3.1.5.2 minimum `min(Output_Entropy, 0.999·n_out, h′·n_out)`, where
+  `h′` is the **measured** entropy-per-bit estimate of the conditioned
+  stream. Multiplying a per-sample figure by 128 requires a joint bound over
+  the 128 samples under serial dependence; absent it, no `h_in = H·128`
+  credit is claimed, and `h′` is supplied by the SP 800-90B §6 estimators on
+  representative conditioned streams (open item 10).
+- **Liveness and false alarms (F6).** The `HT-FA` intervals are conditional
+  on stated assumptions: min-entropy ≥ H₀ per raw sample and ≥ `H_ring` per
+  ring sample. A per-sample entropy figure bounds a run's probability only
+  for a source whose samples are independent given the past; the conditional
+  probability of a run *given a trip*, for each ring and each restart state,
+  is not argued here. The ten-year latch interval is therefore a Proposed
+  analytic target, not a guarantee. `H_ring` is measured, and cutoffs are
+  checked in RTL against the formula tool, before any interval is quoted as
+  met (open item 9).
+- **Injection (F7).** `INJ` guarantees detection only of the failure modes the
+  tests can see. A set of frequency-locked rings can emit a balanced, periodic
+  stream that passes RCT, APT and liveness. The row is narrowed to: at the
+  swept points and the dense sets around the ring and clock harmonics, either
+  the model entropy meets the floor or the stated tests trip, **and** negative
+  control (a) is extended with a locked-and-balanced periodic stream whose
+  outcome (trip or no trip) is *recorded*. Coverage between sweep points is
+  not claimed; where a continuous-band claim is wanted it needs an argument
+  (e.g. a bound on lock bandwidth) recorded by a later record.
+- **Throughput and start-up margin (F8).** `TTFV` (1156 clocks = 144.5 µs at
+  8 MHz, 5.5 µs inside 150 µs) and `RATE` (8 MHz ÷ 4 = exactly 2.0 Mbit/s)
+  carry **zero or near-zero margin** as written. Ring settling, CRC reset,
+  the partition crossings, stalls and sustained handshakes are verified end
+  to end before either row is called met; if they consume a clock, the row
+  moves by a superseding record, not by an edit.
+- **Power, area, supply (F9).** `PWR` is recorded as loaded supply current
+  with the digital activity stated; `AREA` is read from the *composed* GDS;
+  `PDN` is closed by LVS and ERC on routed supplies and body ties, not by a
+  P&R response alone.
 
 ## Test conditions
 
@@ -230,8 +305,12 @@ record 0014):
   spread (0.60 measured on the known case). The ratio is reported, never
   claimed as headroom.
 - Flicker is excluded from the transient: ngspice's transient noise
-  underestimates 1/f, so the simulated jitter — and everything derived from
-  it — is a **lower bound** on the physical value.
+  underestimates 1/f. This is **not** read as making the simulated jitter a
+  lower bound on the physical value: the same bullet list reports that a
+  static calibration *over*-predicts a switched stage's spread, so the two
+  errors have opposite sign and nothing here bounds their net. Simulated
+  jitter is an estimate with an unquantified error until the calibration
+  error on the switching SG13G2 cell is measured and bounded (open item 12).
 - `trnoise` streams are seeded from the process id and cannot be pinned or
   reported ([klayout-tools#5772](https://github.com/2AMLogic/klayout-tools/issues/5772)).
   Independence is real (≥ 8 sequential fresh processes, pairwise-distinct
@@ -573,3 +652,13 @@ Each names its gate. None blocks design work on the rows it does not touch.
    recorded by a superseding or amending record.
 9. **Per-ring min-entropy `H_ring`** — unmeasured. Gate for `C_LIVE`, the
    liveness detection latency and the liveness term of the false-alarm bound.
+10. **Block entropy bound and `h′` for the conditioned output (F5)** — not
+    derived or measured. Gate for H-COND and the non-vetted credit rule.
+11. **Ring startup, CRC reset, crossings and sustained handshakes end to end
+    (F8)** — unverified. Gate for TTFV, RATE and IF margin.
+12. **Calibration error of the switched-cell noise equivalent (F3, F4)** —
+    unmeasured. Gate for any use of simulated jitter as a bound.
+13. **Conditional run probabilities given a trip, per ring and restart state
+    (F6)** and **coverage of locked, balanced periodic states between sweep
+    points (F7)** — not argued. Gate for the HT-FA latch interval and any
+    continuous-band INJ claim.

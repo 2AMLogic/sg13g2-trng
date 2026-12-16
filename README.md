@@ -34,7 +34,8 @@ Design stage: spec
 **Specification phase.** The target specification is ratified by
 [`DR-0001`](spec/decision-records/DR-0001-target-spec.md) (issue #1).
 Nothing is designed yet, nothing has been taped out, and nothing has been
-measured: every specification row is a binding target and none is met. The
+measured: the architecture and verification scope are ratified, the
+performance rows are Proposed targets, and none is met. The
 conditioned-throughput row is flagged high-risk until the ring-jitter
 constant has been measured on this PDK.
 
@@ -53,9 +54,9 @@ result. Where the agents hit friction with the open-source tooling — most ofte
 filed as a public issue against the tool itself, so the fix benefits everyone
 using IHP SG13G2, not just this repo.
 
-## Target specification (ratified — `spec/decision-records/DR-0001-target-spec.md`, issue #1)
+## Target specification (architecture and verification scope ratified; performance rows proposed — `spec/decision-records/DR-0001-target-spec.md`, issue #1)
 
-Every row is a binding target; none is met, because nothing has been designed
+The rows are Proposed targets except the seven marked `RATIFIED (scope)` in `spec/target-spec.md` "Row status"; none is met, because nothing has been designed
 or measured yet. The full specification — the test condition, load model,
 corner matrix, entropy model and health-test formulas behind each row — is
 [`spec/target-spec.md`](spec/target-spec.md), and this table is kept

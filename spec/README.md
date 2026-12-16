@@ -3,8 +3,8 @@
 Ratified specification and decision records. Nothing under `decision-records/`
 is edited after it is ratified; a change is a new record (see below).
 
-- [`target-spec.md`](target-spec.md) — the ratified target specification
-  (issue #1): seventeen rows, each a binding target with its test condition,
+- [`target-spec.md`](target-spec.md) — the partially ratified target specification
+  (issue #1): seventeen rows (seven ratified as scope, ten Proposed) with their test condition,
   the external load model, the PVT and statistical corner matrix, the
   physical entropy model and sizing law, and the health-test formulas. No
   row is met — no schematic, testbench or layout of this block exists.

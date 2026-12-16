@@ -1,7 +1,7 @@
 ---
 dr: DR-0001-target-spec
 title: Ratify the sg13g2-trng target specification — entropy-source topology, physical entropy model, conditioner, health tests, rate/power/area bounds, PDK choices and corner matrix
-status: RATIFIED
+status: RATIFIED (architecture and verification scope); performance rows PROPOSED
 date: 2026-12-15
 deciders: Ratification route — independent non-author EE review and market review against the ratifying PR head, then operator ratification (`2am/ratification`). Drafted by the Builder agent on issue #1.
 supersedes: n/a (this is the first decision record; it replaces the README's DRAFT target table)
@@ -34,10 +34,23 @@ related: "issue #1 (origin), #2 (T1 item 10 manifest and CI), #3 (sim and verifi
   (6) two arithmetic slips are corrected (§3 raw-clock floor; first-cut
   sizing stretch factor). No target value was relaxed; the reviews recorded
   against the earlier head do not carry over.
-- What is ratified is the **target table** in
-  [`spec/target-spec.md`](../target-spec.md): seventeen rows, each a bound
-  design work is measured against. **No row is ratified as met.** Nothing of
-  this block exists to measure.
+- 2026-12-16: **Revision after EE-key review of `0b9f16a` and operator
+  ruling** (`r43-r02`, option a: ratify architecture + verification scope,
+  keep performance rows Proposed). This is a **partial ratification**. Seven
+  rows (`VDD`, `ENT-SRC` topology, `COND`, `HT` structure, `IF`, `PDN`,
+  `CORNERS`) are `RATIFIED (scope)`; ten (`H-RAW`, `RAW-TAP`, `H-COND`,
+  `HT-FA`, `TTFV`, `RATE`, `INJ`, `PWR`, `AREA`, `AREA-EFF`) stay `PROPOSED`
+  until revision-linked DUT benches exist. The mismatch yield is scoped to
+  the tested population, the thermal/flicker "lower bound" inference is
+  removed, the entropy, false-alarm and injection guarantees are bounded
+  (spec "Bounded claims"), and open items 10–13 are added. No target value
+  was relaxed. The reviews recorded against `0b9f16a` do not carry over; both
+  the EE and market reviews are repeated on the new head.
+- What is ratified is the **architecture and verification scope** — the rows
+  listed as `RATIFIED (scope)` in
+  [`spec/target-spec.md`](../target-spec.md) "Row status". The ten
+  performance rows are **Proposed**, not binding. **No row is ratified as
+  met.** Nothing of this block exists to measure.
 
 ## Context
 
@@ -78,8 +91,9 @@ is included.
 
 ## Decision
 
-We ratify the seventeen rows of `spec/target-spec.md` as binding targets,
-and we settle the design decisions that stand behind them as follows.
+We ratify the architecture and verification scope of `spec/target-spec.md`
+(the seven rows marked `RATIFIED (scope)`), keep its ten performance rows
+**Proposed**, and we settle the design decisions that stand behind them as follows.
 
 ### 1. Entropy source: sample each ring, then XOR
 
@@ -381,7 +395,7 @@ cell is the PDN row's prerequisite.
 
 ### 12. What "ratified" means here
 
-Ratified targets, none met. A row that a later measurement shows cannot be
+Ratified scope and Proposed targets, none met. A row that a later measurement shows cannot be
 met is a **superseding decision record**, never an edit to this one or to
 the table. No later result relaxes a row to make itself pass. The security
 rows — H-RAW, H-COND, HT, the raw tap — are the ones this record would
