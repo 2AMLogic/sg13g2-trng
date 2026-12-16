@@ -315,7 +315,7 @@ def _run_cocotb(fixture: dict, build: Path) -> dict:
             sources=[RTL],
             hdl_toplevel=TOP,
             build_dir=build,
-            defines=dict(defines(fixture), TRNG_HEALTH_C_RCT=42),
+            defines=defines(fixture),
             timescale=("1ns", "1ps"),
             always=True,
         )
