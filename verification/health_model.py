@@ -6,8 +6,7 @@ than from ``rtl/trng_health_test.v``: the cocotb bench
 (``verification/health_test/test_health_test.py``) drives the RTL and this
 model with the same stream and requires identical ``fault`` timing.  The
 same model-versus-RTL split is used by both sibling canaries (sky130-trng
-``digital/model/health.py``, gf180-trng ``design/health_test/rct_apt.py``);
-the cutoff arithmetic below is gf180-trng's.
+``digital/model/health.py``, gf180-trng ``design/health_test/rct_apt.py``).
 
 - **Repetition Count Test (RCT, section 4.4.1).**  Fails when the same raw
   sample value repeats ``cutoff`` times in a row.
@@ -20,11 +19,12 @@ Cutoffs are derived from the min-entropy the source is assumed to deliver,
 ``H``, and the false-positive probability ``alpha``:
 
     C_RCT = 1 + ceil(-log2(alpha) / H)
-    C_APT = smallest C with Pr(X >= C) <= alpha,  X ~ Binomial(window, 2**-H)
+    C_APT = smallest reachable C with Pr(X >= C) <= alpha
+    X = 1 + Binomial(window - 1, 2**-H)
 
-Nothing here is a ratified number: the fixture configuration
-(``verification/health_test_fixture.json``) supplies ``H``, ``alpha`` and the
-window, and its cutoffs are checked against these formulas by unit test.
+The APT formula bounds the match count for an IID source with maximum
+symbol probability ``2**-H``, conditional on the reference. The smoke
+validates its fixture's cutoffs against these formulas.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from __future__ import annotations
 import hashlib
 import math
 import struct
+from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, getcontext
 
@@ -67,22 +68,31 @@ def _log2(x: Decimal) -> Decimal:
 
 
 def apt_tail_probability(c: int, h, window: int) -> Decimal:
-    """``Pr(X >= c)`` for ``X ~ Binomial(window, 2**-H)``, summed exactly."""
+    """Upper-tail bound for the reference-inclusive APT match count."""
     if not 0 <= c <= window:
         raise ValueError(f"c must lie in [0, window={window}], got {c}")
-    p = Decimal(2) ** (-_dec(h))
+    h = _dec(h)
+    if c <= 1:
+        return Decimal(1)
+    return next(tail for cutoff, tail in _apt_upper_tails(h, window) if cutoff == c)
+
+
+def _apt_upper_tails(h: Decimal, window: int) -> Iterator[tuple[int, Decimal]]:
+    """Yield (cutoff, probability bound) for cutoffs from window down to 2."""
+    if window == 1:
+        return
+    trials = window - 1
+    p = Decimal(2) ** (-h)
     q = 1 - p
-    return sum(
-        (
-            Decimal(math.comb(window, k)) * p**k * q ** (window - k)
-            for k in range(c, window + 1)
-        ),
-        Decimal(0),
-    )
+    tail = p**trials
+    yield window, tail
+    for matches in range(trials - 1, 0, -1):
+        tail += Decimal(math.comb(trials, matches)) * p**matches * q ** (trials - matches)
+        yield matches + 1, tail
 
 
 def c_apt(h, alpha, window: int) -> int:
-    """APT cutoff: the smallest ``C`` whose binomial tail is at most ``alpha``.
+    """Smallest reachable APT cutoff with a tail bound at most ``alpha``.
 
     Raises :class:`ValueError` when no ``C`` in ``[1, window]`` satisfies the
     criterion (the APT degeneracy floor: the assumed ``H`` is too low for
@@ -96,16 +106,12 @@ def c_apt(h, alpha, window: int) -> int:
         raise ValueError(f"alpha must be in (0, 1), got {alpha}")
     if window < 1:
         raise ValueError("window must be >= 1")
-    p = Decimal(2) ** (-h)
-    q = 1 - p
-    tail = Decimal(0)
     best: int | None = None
-    for k in range(window, 0, -1):
-        tail += Decimal(math.comb(window, k)) * p**k * q ** (window - k)
-        if tail <= alpha:
-            best = k
-        elif best is not None:
+    # The reference always matches, so cutoff 1 cannot meet alpha < 1.
+    for cutoff, tail in _apt_upper_tails(h, window):
+        if tail > alpha:
             break
+        best = cutoff
     if best is None:
         raise ValueError(
             f"APT degeneracy: no cutoff in [1, {window}] has tail <= alpha={alpha} at H={h}"

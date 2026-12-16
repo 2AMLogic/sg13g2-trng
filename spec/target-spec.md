@@ -279,7 +279,7 @@ whose only evidence can be silicon says so and is not claimed earlier.
 | `H-COND` | Output of COND fed by the behavioural raw model and by transient-noise raw streams; ≥ 10⁶ conditioned bits; credited per §3.1.5.2 with `n_in` = 128, `n_out` = `n_w` = 32, and a demonstrated joint min-entropy bound `h_in` over the 128 samples. If that bound supports `h_in = 128 × H`, the `Output_Entropy` term alone limits the credit below the 0.99 target for H < 0.2657 bit/sample (31.00 bit per word, 0.96875 bit/bit, at H = 0.25); the 0.999 cap first binds near H = 0.2928 | SP 800-90B §6.1/§6.2 estimators on the simulated stream (design-stage estimate, labelled as such) | SP 800-90B validation on the conditioned output | — |
 | `COND` | RTL checked bit-exact against a normative behavioural model; state cleared at every block boundary; each word is a function of exactly 128 accepted raw samples (DR-0001 §5) | cocotb bench, randomized vectors and the normative known-answer vector | — | — |
 | `HT` | Raw RCT and APT run undecimated at full `f_s`; the APT uses non-overlapping 1024-sample windows and trips on the cutoff match. Each ring's RCT uses its synchronized `ring_bit[i]` and its own `H_ring`. Stuck-source first-trip bounds: APT ≤ 2048 samples, RCT ≤ 2 × C_RCT, liveness ≤ 2 × C_LIVE (for that ring, in valid samples at the test input) | Directed cutoff tests for C−1 versus C for all three test types. For the implementation rate check, use fair IID bits and elevated test settings: α = 2⁻²⁰ over ≥ 10⁹ RCT samples, and α = 2⁻¹⁴ over ≥ 10⁶ complete APT windows (about 52 expected trips with the reference-inclusive cutoff 575). Check the RTL trace against the model and compare trip counts with the corresponding model probabilities and confidence intervals. Use the configured analytic cutoffs for the false-alarm budget | health-test counters read over operating life | — |
-| `HT-FA` | Arithmetic bound for the **whole block** under the stated healthy-source assumptions (see "Health-test parameters", false-alarm bound): every trip source — the raw RCT, the APT and the N per-ring liveness RCTs — is combined by a union bound, the first-trip interval is `1/(α_block·f_s)` and the retrip probability within the restart window is bounded separately; reproduced by the formula tool. The two-trip policy exercised in cocotb with injected single and repeated trips, including a trip on a ring's liveness test while the others run | formula tool `--check`; cocotb fault-policy bench | `trip_count` read over operating life | — |
+| `HT-FA` | Arithmetic bound for the **whole block** under the stated healthy-source assumptions (see "Health-test parameters", false-alarm bound): every trip source — the raw RCT, the APT and the N per-ring liveness RCTs — is combined by a union bound, the first-trip interval is `1/(α_block·f_s)` and the retrip probability within the restart window is bounded separately. The two-trip policy is exercised in cocotb with injected single and repeated trips, including a trip on a ring's liveness test while the others run | [DR-0001 reproduction script](decision-records/DR-0001-target-spec.md#reproduction) for the arithmetic; cocotb fault-policy bench | `trip_count` read over operating life | — |
 | `TTFV` | Cycle count from `enable` rising or `clear_fault` to first `data_valid`, `data_ready` high | cocotb bench; arithmetic: qualification length `L` + 128 + 4 sample periods gives 144.5 µs at 8.0 MHz for `L = 1024`, before additional settling | — | — |
 | `RATE` | Sustained: counted over ≥ 10⁶ sample periods with `data_ready` high; the floor is `f_s` ÷ K | gate-level simulation of the digital partition; `f_s,max` from RAW-TAP must exceed 8.0 MHz for the row to be met | — | `HIGH-RISK`, `GATE` |
 | `INJ` | Statistical (the entropy half) with a deterministic fault-latency bound. Ripple source `30 mV × sin(2πf·t)` in series with `VDD`; f on a geometric sweep 10 kHz–200 MHz at ≥ 20 points per decade plus a dense set (±5 %, 21 points) around every `f_osc,i`/m and m·`f_osc,i` for m ≤ 16 and every `f_s`/m, m ≤ 16. At each point: ≥ 8 transient-noise runs at the binding corner | Model H-RAW at every swept point (bound ≥ 0.50), or first trip gating conditioned output within 2048 samples of applied ripple. Zero-noise controls: (a) common-frequency lock, with a stuck raw stream required to trip and a balanced periodic stream's response recorded; (b) one stopped ring while `raw_bit` keeps toggling, required to trip and retrip within the re-run with `fault_src[2]` set, including a directed `C_LIVE = 1076` case; (c) non-integer ring ratios, where the statistical battery must show entropy collapse and the health-test response is recorded | conducted ripple injection on the supply pin | — |
@@ -454,12 +454,14 @@ first consumer of the harness.
 ## Health-test parameters
 
 Formulas per SP 800-90B §4.4 (L), parameterized in the assessed min-entropy
-H so that a change of H is an edit to one parameter, not a redesign. Both
-cutoffs are computed by a formula tool, never hard-coded. **H₀ = 0.5
-bit/sample is the design point of H** — the value the cutoffs are computed
-from until H is measured, equal to the H-RAW floor. If the measured
-worst-corner H differs, the cutoffs are recomputed from it by record; the
-cutoffs are never looser than the measured H supports.
+H so that a change of H is an edit to one parameter, not a redesign.
+The [verification model](../verification/health_model.py) derives the
+cutoffs from H, α and W. The [smoke runner](../verification/smoke.py)
+uses those formulas to validate the fixture. Use the same formulas for
+the `HT` acceptance checks. Until measurements are available, derive the
+cutoffs from the H-RAW floor, **H₀ = 0.5 bit/sample**. If the measured
+worst-corner H differs, record the recomputed cutoffs and use values that
+the measured H supports.
 
 - **RCT**: `C_RCT = 1 + ⌈(−log₂ α) / H⌉`.
 - **APT**, binary source, window `W = 1024`: the reference counts as

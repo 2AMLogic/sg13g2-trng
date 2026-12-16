@@ -40,7 +40,7 @@ conditioned-throughput row is flagged high-risk until the ring-jitter
 constant has been measured on this PDK.
 
 **Not being built yet:**
-- **Full cryptographic DRBG / AES-CTR post-expander.** Provides the physical noise source, digitized raw-entropy tap for SP 800-90B assessment, continuous health tests, and lightweight conditioning core (`sigchip` / `crypto-rot` own higher-level CSPRNG protocols).
+- **Full cryptographic DRBG / AES-CTR post-expander.** The integrator supplies the DRBG. This block provides the seed source, a raw-entropy tap for SP 800-90B assessment, continuous health tests, and lightweight conditioning.
 - **Side-channel power/EM shielding ring** beyond clean differential/substrate isolation rules.
 
 ## Built agent-native

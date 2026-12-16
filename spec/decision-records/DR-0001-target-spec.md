@@ -6,7 +6,7 @@ date: 2026-12-15
 deciders: Ratification route — independent non-author EE review and market review against the ratifying PR head, then operator ratification (`2am/ratification`). Drafted by the Builder agent on issue #1.
 supersedes: n/a (this is the first decision record; it replaces the README's DRAFT target table)
 superseded_by: n/a
-related: "issue #1 (origin), #2 (T1 item 10 manifest and CI), #3 (sim and verification harness extensions — the formula tool and sizing tool land there), #4 (gap-to-T1); spec/target-spec.md (the row table this record argues); README.md (the same rows, verbatim)"
+related: "issue #1 (origin), #2 (T1 item 10 manifest and CI), #3 (simulation and verification harness bootstrap), #4 (gap-to-T1); spec/target-spec.md (the row table this record argues); README.md (the same rows, verbatim)"
 ---
 
 # DR-0001: Ratify the sg13g2-trng target specification
@@ -273,6 +273,8 @@ in the assessed min-entropy H, computed by a tool, never hard-coded:
   separate `Binomial(W, 2^(−H))` spreadsheet recipe (§4.4.2 footnote 10).
   At H = 1 and α = 2⁻⁴⁰, the spreadsheet cutoff 625 exceeds the
   implementation budget (≈ 1.125 α); cutoff 626 meets it (≈ 0.713 α).
+  [The verification model](../../verification/health_model.py) derives this
+  reference-inclusive cutoff for fixture validation.
 
 The Proposed per-test bound is α ≤ 2⁻³⁰ per evaluation. The block budget
 is 2⁻⁴⁰ and the per-test design point is 2⁻⁴³. At H₀ = 0.5 the design
@@ -649,9 +651,7 @@ the false-alarm intervals and the first-cut window — comes out of the
 following, Python 3 standard library only. It reproduces SP 800-90B Table 2
 (941, 840, 748, 664, 589 at α = 2⁻²⁰) and gf180-trng DR-0002's 81 / 824
 as spreadsheet-recipe checks. It also checks the reference-inclusive
-cutoffs, CRC vector, re-run length and false-alarm examples. It is to be promoted to a committed,
-tested module with the harness work (issue #3); the spec's "formula tool"
-is that module.
+cutoffs, CRC vector, re-run length and false-alarm examples.
 
 ```python
 import math
