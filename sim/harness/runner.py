@@ -57,7 +57,7 @@ import shutil
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from collections.abc import Callable
 
@@ -65,6 +65,7 @@ from . import klt_request
 from .corners import PvtPoint, check_unique_artifact_ids
 from .pdk import Pdk
 from .testbench import (
+    FROZEN_DIRNAME,
     _reserved_param_message,
     Testbench,
     reserved_param_collisions,
@@ -298,9 +299,9 @@ def compose_deck(
     ``klt sim`` can ship it to the fleet byte-for-byte: the PDK's model
     library, its design include and every PDK path in the hook's lines
     become ``$PDK_ROOT/<variant>/...`` (:func:`runner_ref`), which the
-    worker expands, and the testbench fragment is included by its bare
-    name, resolved beside the deck (:func:`stage_point` puts the captured
-    fragment there; ``klt sim`` stages it with the deck's closure).  Every
+    worker expands, and the testbench fragment is included under the relative
+    ``frozen/`` directory (:func:`stage_point` puts the captured fragment
+    there; ``klt sim`` stages it with the deck's closure). Every
     other line is identical to the absolute form this host runs.
 
     Composition refuses competing definitions of the harness-owned PVT
@@ -363,7 +364,9 @@ def compose_deck(
     for option in tb.options:
         lines.append(f".options {option}")
 
-    fragment = tb.include_path.name if portable else absolute_path(tb.include_path)
+    fragment = (
+        f"{FROZEN_DIRNAME}/{tb.netlist.name}" if portable else absolute_path(tb.include_path)
+    )
     lines += [
         "",
         "* ---- testbench ------------------------------------------------------",
@@ -536,20 +539,13 @@ def stage_point(
     seed raises ValueError before any directory is created.
 
     A ``portable`` deck (see :func:`compose_deck`) includes the testbench
-    fragment by its bare name, so the captured fragment is also written
-    beside the deck -- the same bytes :func:`testbench.freeze` retains, from
-    which every hash in a record derives.
+    fragment under ``frozen/``. Keep that relative path and the same
+    captured bytes in scratch and in the retained bundle.
     """
     seed = validate_seed(seed)
     workdir = absolute_path(workdir)
     log_dir = workdir if log_dir is None else absolute_path(log_dir)
     deck_path = workdir / f"{point.corner_id}.spice"
-    fragment = workdir / tb.include_path.name
-    if portable and fragment == deck_path:
-        raise ValueError(
-            f"{tb.name}: the netlist fragment {fragment.name!r} is also this point's "
-            "deck name, so a portable deck cannot stage it beside itself"
-        )
     workdir.mkdir(parents=True, exist_ok=True)
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / f"{point.corner_id}.log"
@@ -557,13 +553,20 @@ def stage_point(
         tb, pdk, point, num_threads=num_threads, extra_subckts=extra_subckts,
         seed=seed, portable=portable,
     )
+    if portable:
+        contents = tb.captured_netlist()
+        for directory in {workdir, log_dir}:
+            fragment = directory / FROZEN_DIRNAME / tb.netlist.name
+            fragment.parent.mkdir(exist_ok=True)
+            if not fragment.exists():
+                fragment.write_bytes(contents)
+            elif fragment.read_bytes() != contents:
+                raise ValueError(f"{tb.name}: retained fragment differs at {fragment}")
     deck_path.write_text(deck_text)
     kept_deck = deck_path
     if log_dir != workdir:
         kept_deck = log_dir / deck_path.name
         kept_deck.write_text(deck_text)
-    if portable:
-        fragment.write_bytes(tb.captured_netlist())
     return StagedDeck(
         point=point,
         workdir=workdir,
@@ -749,13 +752,16 @@ def run_grid(
     backend: str | None = None,
     outputs: tuple[str, ...] = (),
     submitter=None,
+    *,
+    monte_carlo_seeds: tuple[int, ...] | None = None,
 ) -> list[PointResult]:
     """Run every PVT point; results come back in grid order regardless of jobs.
 
-    ``seed`` is passed to every point: each point is its own ngspice process,
-    so one seed makes the whole grid reproducible. A Monte Carlo campaign
-    over one point is one :func:`run_point` call per sample with its own
-    seed, not a ``seed`` per grid.
+    ``seed`` is passed to every PVT point. For a Monte Carlo campaign, pass
+    ``monte_carlo_seeds`` instead: each point gets one deck per distinct seed
+    in the given order, with a seed suffix on the artifact and unit ID.
+    Routing counts the expanded decks. Batch sends the entire campaign in
+    one request.
 
     ``backend`` selects where the grid runs (:func:`klt_request.route`):
     ``None`` keeps a one-point grid on this host's ``ngspice -b`` and sends
@@ -774,6 +780,20 @@ def run_grid(
     # each other's deck/log in the shared workdir and evidence directory.
     check_unique_artifact_ids(points)
     seed = validate_seed(seed)
+    if monte_carlo_seeds is not None:
+        if seed is not None:
+            raise ValueError("choose either seed or monte_carlo_seeds")
+        if not monte_carlo_seeds or None in monte_carlo_seeds:
+            raise ValueError("monte_carlo_seeds must contain at least one integer seed")
+        for sample_seed in monte_carlo_seeds:
+            validate_seed(sample_seed)
+        if len(set(monte_carlo_seeds)) != len(monte_carlo_seeds):
+            raise ValueError("monte_carlo_seeds must be distinct")
+        points = [
+            replace(point, sample_seed=sample_seed)
+            for point in points
+            for sample_seed in monte_carlo_seeds
+        ]
     routing = klt_request.route(len(points), backend)
     # Resolve once, up front, so every worker agrees on the same directories.
     workdir = absolute_path(workdir)
@@ -788,9 +808,13 @@ def run_grid(
 
     def _one(index_point):
         index, point = index_point
+        point_workdir = (
+            workdir / point.corner_id if point.sample_seed is not None else workdir
+        )
         result = run_point(
-            tb, pdk, point, workdir, timeout_s=timeout_s, log_dir=log_dir,
-            num_threads=num_threads, extra_subckts=extra_subckts, seed=seed,
+            tb, pdk, point, point_workdir, timeout_s=timeout_s,
+            log_dir=log_dir or workdir, num_threads=num_threads, extra_subckts=extra_subckts,
+            seed=point.sample_seed if point.sample_seed is not None else seed,
         )
         result.dispatch = klt_request.dispatch_record(routing)
         results[index] = result
@@ -829,20 +853,16 @@ def _run_on_fleet(
     staged = [
         stage_point(
             tb, pdk, point, workdir, log_dir=log_dir, num_threads=num_threads,
-            extra_subckts=extra_subckts, seed=seed, portable=True,
+            extra_subckts=extra_subckts, portable=True,
+            seed=point.sample_seed if point.sample_seed is not None else seed,
         )
         for point in points
     ]
-    request = klt_request.build_request(
-        [
-            klt_request.DeckUnit(
-                id=s.point.corner_id, deck=Path(s.deck_path.name), outputs=outputs
-            )
-            for s in staged
-        ],
-        pdk=pdk,
-        timeout_s=timeout_s,
-    )
+    units = [
+        klt_request.DeckUnit(deck.point.corner_id, Path(deck.deck_path.name), outputs)
+        for deck in staged
+    ]
+    request = klt_request.build_request(units, pdk=pdk, timeout_s=timeout_s)
     request_path = workdir / klt_request.REQUEST_FILENAME
     request_path.write_text(klt_request.request_text(request))
     outdir = workdir / klt_request.ARTIFACTS_DIRNAME
@@ -863,9 +883,9 @@ def _run_on_fleet(
             shutil.copyfile(report_path, log_dir / klt_request.REPORT_FILENAME)
 
     results: list[PointResult] = []
-    for s in staged:
-        outcome = klt_request.read_unit(report, outdir, s.point.corner_id)
-        result = _fleet_point_result(s, outcome, timeout_s, workdir)
+    for deck, unit in zip(staged, units):
+        outcome = klt_request.read_unit(report, outdir, unit.id)
+        result = _fleet_point_result(deck, outcome, timeout_s, workdir, unit.outputs)
         result.dispatch = dict(dispatch)
         if on_result is not None:
             on_result(result)
@@ -878,6 +898,7 @@ def _fleet_point_result(
     outcome: "klt_request.UnitOutcome | None",
     timeout_s: int,
     workdir: Path,
+    outputs: tuple[str, ...],
 ) -> PointResult:
     """One point's result from its fleet unit; a point that did not run is
     an ``error`` result, never a missing one."""
@@ -892,27 +913,41 @@ def _fleet_point_result(
     if outcome is None:
         return _error(f"klt sim report has no unit for {corner_id}")
     if outcome.deck_sha256 and outcome.deck_sha256 != staged.deck_sha256:
+        staged.log_path.write_text(outcome.output)
         return _error(
             f"the fleet ran a different deck for {corner_id}: report deck_sha256 "
             f"{outcome.deck_sha256}, retained deck {staged.deck_sha256}"
         )
-    for name, path in outcome.outputs.items():
-        collected = workdir / corner_id / name
-        collected.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            shutil.copyfile(path, collected)
-        except OSError as exc:
-            return _error(
-                f"could not collect output {name} for {corner_id}: {exc}",
-                outcome.seconds,
-            )
     if outcome.timed_out:
         staged.log_path.write_text(outcome.output + f"TIMEOUT after {timeout_s}s\n")
-        return _error(f"ngspice timed out after {timeout_s}s", outcome.seconds)
-    if outcome.exit_code is None:
+        result = _error(f"ngspice timed out after {timeout_s}s", outcome.seconds)
+    elif outcome.exit_code is None:
         staged.log_path.write_text(outcome.output)
         why = outcome.message or "engine never launched"
-        return _error(f"klt sim did not run {corner_id}: {why}", outcome.seconds)
-    return result_from_output(
-        staged, outcome.output, outcome.exit_code, outcome.seconds
-    )
+        result = _error(f"klt sim did not run {corner_id}: {why}", outcome.seconds)
+    else:
+        result = result_from_output(
+            staged, outcome.output, outcome.exit_code, outcome.seconds
+        )
+
+    missing = []
+    errors = []
+    for name in outputs:
+        path = outcome.outputs.get(name)
+        if path is None or name in outcome.missing_outputs:
+            missing.append(name)
+            continue
+        collected = workdir / corner_id / name
+        try:
+            collected.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, collected)
+        except FileNotFoundError:
+            missing.append(name)
+        except OSError as exc:
+            errors.append(f"could not collect output {name}: {exc}")
+    if missing:
+        errors.append("missing requested output(s): " + ", ".join(missing))
+    if errors:
+        result.status = "error"
+        result.message = "; ".join(filter(None, [result.message, *errors]))
+    return result

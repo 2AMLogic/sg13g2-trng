@@ -183,7 +183,8 @@ before its result may be recorded; see "Seeding mismatch and Monte Carlo
 draws" below. `run` takes `--backend auto|local|batch` for where the grid
 runs; see
 ["Batch backend"](#batch-backend-a-multi-point-grid-as-one-klt-sim-request)
-below. `selftest` always runs its two grids on this host.
+below. `run` and `selftest` use the SG13G2 release marker, corner mappings
+and OSDI prelude. `selftest` always runs its two grids on this host.
 
 ### Which corners a run uses
 
@@ -322,12 +323,12 @@ sources are outside it -- `.options seed=` does not make `trnoise`
 replayable (2AMLogic/klayout-tools#3957), so a noise bench needs its own
 seeding decision before it records evidence.
 
-**A Monte Carlo campaign** is one `run_point` call per sample with its own
-seed: each sample is its own ngspice process, so a recorded derivation from
-a base seed (`seed + sample_index`, or a digest of the two) yields a sequence
-that is reproducible sample for sample. Record every sample's seed and
-digest the same way. `run_grid`'s single `seed` makes one grid reproducible;
-it does not sample.
+**A Monte Carlo campaign** uses a distinct seed per sample. A documented
+derivation from a base seed (such as `seed + sample_index`) yields a sequence
+that is reproducible sample for sample. Pass that sequence as
+`monte_carlo_seeds` to `run_grid`. Each sample runs in its own ngspice
+process and returns its seed and draw-set digest. The regular `seed`
+argument applies the same seed at every point.
 
 `klt sim` reaches the same mechanism from its request surface: a
 `monte_carlo` block derives a per-sample seed and writes it as
@@ -401,11 +402,10 @@ single point stays on this host. `runner.run_grid` applies that rule through
 
 The rule is the one `klt sim` applies to its own host default
 (`$KLT_SIM_BACKEND`): a single unit does not repay a Spot boot, and an
-explicit backend is never overridden. It counts *units*, not PVT points, so
-a Monte Carlo campaign — one deck per (point, sample) — is a batch request
-from a single point upward. The harness does not read `$KLT_SIM_BACKEND`: a
-fleet submission passes `--backend batch` on the command line, which
-outranks that default, and a local run never goes through `klt`.
+explicit backend takes precedence. The harness counts each Monte Carlo
+sample as one unit, so two samples at one operating point go to batch by
+default. A fleet submission passes `--backend batch` explicitly, and a
+local run invokes ngspice directly.
 
 **What is submitted.** The harness composes every point's deck itself, so
 the fleet gets the *transport*, not `klt sim`'s corner engine: one deck-list
@@ -442,8 +442,9 @@ diagnostic — never a silently missing one. A seeded deck travels as composed
 (`.options seed=N seedinfo`, `listing e`), and the worker's seed
 acknowledgement and expanded listing are held to the same check as a local
 run's. Decks that write files name them
-in `outputs` (`run_grid(..., outputs=(...))`); each comes back under
-`<workspace>/<corner-id>/`.
+in `outputs` (`run_grid(..., outputs=(...))`). Returned files go under
+`<workspace>/<corner-id>/`. If one is missing, the point reports every
+missing filename and retains the engine log.
 
 **The portable deck.** A deck bound for the fleet cannot carry this host's
 absolute PDK paths: `klt sim` ships a deck byte-for-byte and refuses one it
@@ -452,9 +453,10 @@ staged without modifying the deck*). `compose_deck(..., portable=True)`
 therefore spells the model library, the design include and every PDK path in
 the `extra_subckts` lines (here the OSDI prelude's `pre_osdi`) as
 `$PDK_ROOT/ihp-sg13g2/...`, which the worker expands, and includes the
-testbench fragment by its bare name; `stage_point` writes the captured
-fragment beside the deck and `klt sim` stages it with the deck's closure.
-Every other line is identical to the local deck. `models.pdk` is the PDK's
+testbench fragment as `frozen/<filename>` relative to the deck. Scratch
+and the evidence bundle carry the same layout. You can validate the
+retained request with `klt sim <bundle>/klt-request.json --backend local
+--dry-run`. `models.pdk` is the PDK's
 variant directory name — the one the fleet image ships — and selects the
 image.
 
@@ -468,13 +470,13 @@ carry. A recorded batch run also keeps `klt-request.json` and
 `klt-report.json` in its evidence bundle, beside the per-point logs and the
 portable decks the fleet ran.
 
-**Two things a batch record does not claim.** The toolchain pin preflight
-(`toolchain.json`) checks the *submitting* host; a batch record says so and
-prints the fleet worker's own PDK release in place of a pin verdict —
-compare it with the pin. And the record's `ngspice` line names the
-submitting host's binary; the engine that ran is the `fleet worker ngspice`
-of the backend line (the worker's full version banner is in
-`klt-report.json`).
+**Toolchain pins.** The CLI checks the submitting host before dispatch,
+then checks the fleet worker's reported PDK release and ngspice floor before
+accepting results. Missing or mismatched worker provenance for either pin
+exits 3 and leaves any reserved bundle marked `INCOMPLETE` with its fleet
+report. `--allow-toolchain-drift` allows the run and records the pinned and
+reported worker values. The Environment section identifies the submitting
+host's PDK and ngspice and the worker versions that produced the measurements.
 
 **When a submission fails.** No report — `batch_no_capacity` after the
 wait, a refused request, a missing `klt` — raises
@@ -488,23 +490,20 @@ workspace or a bundle exists.
 
 | Entry point | Where the grid runs |
 |---|---|
-| `python3 -m harness.cli run <experiment-slug> --backend auto\|local\|batch` | `auto` by default: the routing rule above |
+| `python3 -m harness.cli run <experiment-slug-or-deck-dir> --backend auto\|local\|batch` | `auto` by default. From `sim/`, use `ro-smoke/deck --corners tt,ss --backend batch --no-write` to exercise the SG13G2 fixture. |
 | `runner.run_grid(tb, pdk, points, workdir, backend=None, outputs=(), submitter=None)` | the same rule in Python; `outputs` names files to collect back, `submitter` replaces `klt_request.submit` |
 | `cd sim && python3 -m harness.smoke --backend local` | the smoke's only backend: its three fixture points run here, one `ngspice -b` each, because the stage needs the pinned PDK, an OSDI-capable ngspice and each point's waveform on this host |
 | `python3 -m harness.cli selftest <experiment-slug>` | always this host: a diagnostic of the local corner switching |
 | `runner.run_point(...)` | always this host: one point, as before |
 
-**Monte Carlo.** A campaign is one deck per sample, each with its own seed
-("Seeding mismatch and Monte Carlo draws"), so to this backend it is a deck
-list like any other grid, routed by unit count: a one-point, n-sample
-campaign is a batch request. `run_grid`'s single `seed` makes one grid
-reproducible and does not sample; a campaign composer derives a seed per
-sample, stages each deck with `stage_point(..., seed=...)`, and hands the
-list to `klt_request.build_request` / `submit` / `read_unit` as one
-submission. The harness has no such composer yet. `klt sim`'s own
-`monte_carlo` block reaches the same seeding mechanism for the corner
-engine it composes; this harness composes its own decks, so it would ship
-sample decks rather than re-express a campaign as a corner request.
+**Monte Carlo.** Call `run_grid(tb, pdk, [point], workspace,
+monte_carlo_seeds=(42, 43), extra_subckts=sg13g2.osdi_prelude)` with a
+statistical SG13G2 point such as `tt_mismatch`. The runner creates one
+deck per (point, seed) pair and submits them together. Results follow PVT
+order, then seed order within each point. Decks, logs and request units
+carry a `_seed<N>` suffix. Each result retains its seed and the shared
+batch job ID. Pass the sampled `result.point` values as the requested grid
+when building a campaign record from a completed run.
 
 **Measured on the fleet (2026-12-16; `klt` client 0.10.6, fleet runner
 0.10.0).** The `ro-smoke` fixture's three points through

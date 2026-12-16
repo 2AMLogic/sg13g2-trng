@@ -69,7 +69,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import HARNESS_VERSION, klt_request
+from . import HARNESS_VERSION, klt_request, sg13g2
 from . import toolchain as toolchain_mod
 from .corners import (
     Corner,
@@ -83,7 +83,7 @@ from .corners import (
     select_corner_names,
     supply_points,
 )
-from .pdk import Pdk, PdkConfigError, PdkNotFound, find_pdk
+from .pdk import PdkConfigError, PdkNotFound
 from .report import (
     RECORDS_DIR,
     RecordExists,
@@ -110,7 +110,7 @@ from .runner import (
     seed_convention,
     validate_seed,
 )
-from .testbench import discover, freeze, load
+from .testbench import FROZEN_DIRNAME, discover, freeze, load
 
 SIM_DIR = Path(__file__).resolve().parent.parent
 
@@ -125,9 +125,9 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
-def _resolve_pdk() -> Pdk | None:
+def _resolve_pdk() -> sg13g2.Sg13g2Pdk | None:
     try:
-        return find_pdk(SIM_DIR)
+        return sg13g2.find_sg13g2_pdk(SIM_DIR)
     except (PdkNotFound, PdkConfigError) as exc:
         print(str(exc), file=sys.stderr)
         return None
@@ -144,6 +144,7 @@ def _select_corners(args: argparse.Namespace, tb) -> list[Corner] | None:
     """
     try:
         cli_names = parse_corner_list(args.corners) if args.corners is not None else None
+        sg13g2.register_corners()
         return resolve_corners(select_corner_names(cli_names, tb.corners))
     except CornerSelectionError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -173,11 +174,6 @@ def _allocate_workspace(parent: Path | str, kind: str) -> Path | None:
         return None
     print(f"scratch workspace: {workspace}")
     return workspace
-
-
-#: Subdirectory (of the evidence bundle or scratch workspace) holding the
-#: run's frozen copy of the manifest and netlist fragment.
-FROZEN_DIRNAME = "frozen"
 
 
 def _freeze_inputs(tb, destination: Path) -> bool:
@@ -421,6 +417,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     if rc is None:
         mark_incomplete(bundle, "record could not be written (see stderr of that run)")
         return 1
+    if rc == 3:
+        mark_incomplete(bundle, "fleet worker toolchain drift (see klt-report.json)")
+        return rc
     finalize_bundle(bundle)
     return rc
 
@@ -452,7 +451,34 @@ def _simulate_and_record(
     results = run_grid(
         tb, pdk, points, workdir, jobs=args.jobs, log_dir=log_dir,
         num_threads=args.num_threads, seed=seed, backend=_requested_backend(args),
+        extra_subckts=sg13g2.osdi_prelude,
     )
+    dispatch = next((result.dispatch for result in results if result.dispatch), {})
+    if dispatch.get("resolved") == klt_request.BATCH:
+        worker_pins = {
+            key: value for key, value in tc_summary["pins"].items() if key != "python_min"
+        }
+        engine = str(dispatch.get("engine_version") or "")
+        if engine.split(".", 1)[0].isdigit():
+            engine = f"ngspice-{engine}"
+        drifts = toolchain_mod.check(
+            klt_request.worker_pdk_release(dispatch), engine, "", worker_pins,
+        )
+        if drifts:
+            print("fleet worker toolchain drift:", file=sys.stderr)
+            for drift in drifts:
+                print(f"  - {drift}", file=sys.stderr)
+            if not args.allow_toolchain_drift:
+                print("Results refused. Use --allow-toolchain-drift to record "
+                      "the mismatch deliberately.", file=sys.stderr)
+                return 3
+        tc_summary = {
+            **tc_summary,
+            "conforms": tc_summary["conforms"] and not drifts,
+            "worker": toolchain_mod.summary(
+                drifts, worker_pins, allowed=args.allow_toolchain_drift,
+            ),
+        }
 
     if record_id is None:
         # Disposable run: the same shared analysis the record builder runs
@@ -601,11 +627,11 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     seed = getattr(args, "seed", None)
     normal_results = run_grid(
         tb, pdk, normal_points, workdir / "normal", jobs=args.jobs,
-        seed=seed, backend=klt_request.LOCAL,
+        seed=seed, backend=klt_request.LOCAL, extra_subckts=sg13g2.osdi_prelude,
     )
     sabotaged_results = run_grid(
         tb, pdk, sabotaged_points, workdir / "sabotaged", jobs=args.jobs,
-        seed=seed, backend=klt_request.LOCAL,
+        seed=seed, backend=klt_request.LOCAL, extra_subckts=sg13g2.osdi_prelude,
     )
 
     measure_names = list(tb.measure)

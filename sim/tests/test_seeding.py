@@ -436,6 +436,7 @@ def _recordable_tree(root: Path) -> tuple[Path, Path]:
                 "name": "sg13g2",
                 "default_variant": _fake_pdk.VARIANT,
                 "model_lib": f"{_fake_pdk.MODELS}/cornerMOSlv.lib",
+                "osdi": [],  # level-1 stand-ins need no OSDI model
             }
         )
     )

@@ -362,6 +362,17 @@ def dispatch_record(
     return record
 
 
+def worker_pdk_release(dispatch: dict) -> str:
+    """Reported worker release, with the install version preferred to its stamp."""
+    pdk = dispatch.get("worker_pdk") or {}
+    install = pdk.get("install")
+    version = install.get("version") if isinstance(install, dict) else None
+    for candidate in (version, pdk.get("stamp_text")):
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
+    return "unknown"
+
+
 @dataclass(frozen=True)
 class UnitOutcome:
     """What the fleet reported and captured for one deck unit."""

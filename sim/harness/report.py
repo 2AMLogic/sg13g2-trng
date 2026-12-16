@@ -41,7 +41,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from . import HARNESS_VERSION, UPSTREAM_PATTERN
+from . import HARNESS_VERSION, UPSTREAM_PATTERN, klt_request
 from .corners import DEFAULT_SUPPLY_TOLERANCE, DEFAULT_TEMPERATURES_C
 from .evidence import BaseExtensions
 from .pdk import Pdk
@@ -452,7 +452,8 @@ def _tuple_coverage(tuples: set, expected: set) -> dict:
 
 
 def _fmt_tuple(sample: dict) -> str:
-    return f"{sample['corner']}/{sample['temp_c']:g} C/{sample['vdd']:.2f} V"
+    pvt = f"{sample['corner']}/{sample['temp_c']:g} C/{sample['vdd']:.2f} V"
+    return f"{pvt} (seed {sample['sample_seed']})" if "sample_seed" in sample else pvt
 
 
 def _coverage_from_record(record: dict) -> dict | None:
@@ -484,15 +485,17 @@ def _coverage_from_record(record: dict) -> dict | None:
 
 
 def _point_key(point) -> tuple:
-    """Actual PVT identity (process, temperature, supply), never the
-    rounded ``corner_id`` artifact name."""
-    return (point.corner.name, round(point.temp_c, 6), round(point.vdd, 6))
+    """The PVT tuple and, for a Monte Carlo sample, its seed."""
+    return (
+        point.corner.name, round(point.temp_c, 6), round(point.vdd, 6),
+        point.sample_seed or 0,
+    )
 
 
 def _key_samples(keys) -> list[dict]:
     return [
-        {"corner": c, "temp_c": t, "vdd": v}
-        for c, t, v in sorted(keys)[:COVERAGE_SAMPLE_LIMIT]
+        {"corner": c, "temp_c": t, "vdd": v, **({"sample_seed": seed} if seed else {})}
+        for c, t, v, seed in sorted(keys)[:COVERAGE_SAMPLE_LIMIT]
     ]
 
 
@@ -956,19 +959,20 @@ def render_markdown(record: dict) -> str:
         )
 
     env = record["environment"]
+    backend = env.get("backend") or {}
+    resolved = backend.get("resolved", "local")
+    host = " (submitting host)" if resolved == "batch" else ""
     lines += [
         "",
         "## Environment",
         f"- Harness: v{env['harness_version']} (upstream pattern: {env['harness_upstream']})",
-        f"- ngspice: {env['ngspice']}",
-        (f"- PDK: {env['pdk'].get('name')} {env['pdk'].get('variant')} "
+        f"- ngspice{host}: {env['ngspice']}",
+        (f"- PDK{host}: {env['pdk'].get('name')} {env['pdk'].get('variant')} "
          f"({env['pdk'].get('version')}, via {env['pdk'].get('discovered_via')})"),
         f"- Python: {env['python']} on {env['platform']}",
         f"- git: {env['git'].get('short')} on {env['git'].get('branch')}"
         + (" (dirty)" if env["git"].get("dirty") else ""),
     ]
-    backend = env.get("backend") or {}
-    resolved = backend.get("resolved", "local")
     line = f"- Backend: {resolved}"
     if resolved == "batch":
         details = [f"klt sim job {backend.get('job_id') or '(no job id reported)'}"]
@@ -985,23 +989,24 @@ def render_markdown(record: dict) -> str:
     toolchain = env.get("toolchain") or {}
     if resolved == "batch":
         worker_pdk = backend.get("worker_pdk") or {}
-        # Measured on the fleet (2026-12-16): an image without a SOURCES
-        # stamp reports null stamp fields and the release under `install`.
-        release = worker_pdk.get("stamp_text") or (
-            (worker_pdk.get("install") or {}).get("version")
-        )
+        release = klt_request.worker_pdk_release(backend)
         stamp = worker_pdk.get("stamp_text") or "not reported"
         lines.append(
             f"- Fleet worker PDK: {worker_pdk.get('variant') or 'not reported'} "
-            f"(release {release or 'not reported'}; stamp {stamp})"
+            f"(release {release}; stamp {stamp})"
         )
-        state = ""
-        if toolchain.get("pinned"):
-            state = "**satisfied** " if toolchain.get("conforms") else "**DRIFTED** "
-        lines.append(
-            f"- Toolchain pins: {state}checked on the submitting host before "
-            "submission; the fleet worker's own PDK stamp is the line above"
-        )
+        worker = toolchain.get("worker")
+        if worker is not None and toolchain.get("pinned"):
+            state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
+            lines.append(f"- Toolchain pins: **{state}** (submitting host and fleet worker)")
+            for drift in worker["drift"]:
+                lines.append(
+                    f"  - Fleet worker {drift['tool']}: "
+                    f"pinned {drift['pinned']}, found {drift['found']}"
+                )
+        elif toolchain.get("pinned"):
+            state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
+            lines.append(f"- Toolchain pins on submitting host: **{state}**")
     elif toolchain.get("pinned"):
         state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
         lines.append(f"- Toolchain pins: **{state}**")

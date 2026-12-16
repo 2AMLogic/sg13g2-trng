@@ -17,6 +17,7 @@ import contextlib
 import hashlib
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,9 @@ from unittest import mock
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
+sys.path.append(str(Path(__file__).resolve().parent))
+
+import _fake_pdk  # noqa: E402
 
 import harness.corners as corners  # noqa: E402
 import harness.klt_request as klt_request  # noqa: E402
@@ -65,11 +69,15 @@ class FakeFleet:
         units: dict[str, dict] | None = None,
         omit: tuple[str, ...] = (),
         worker_pdk: dict | None = None,
+        engine_version: str | None = "47",
+        stdout: str = NGSPICE_OUT,
     ) -> None:
         self.job_id = job_id
         self.units = units or {}
         self.omit = omit
         self.worker_pdk = worker_pdk
+        self.engine_version = engine_version
+        self.stdout = stdout
         self.calls: list[dict] = []
 
     def __call__(self, request_path, *, backend, outdir, capacity_wait_s) -> dict:
@@ -94,12 +102,13 @@ class FakeFleet:
             unit_dir.mkdir()
             spec = {"status": "pass", "exit_code": 0, "timed_out": False}
             spec.update(self.units.get(unit_id, {}))
-            stdout, stderr = spec.pop("streams", (NGSPICE_OUT, ""))
+            stdout, stderr = spec.pop("streams", (self.stdout, ""))
             (unit_dir / "stdout.bin").write_text(stdout)
             (unit_dir / "stderr.bin").write_text(stderr)
             present = []
+            dropped = spec.pop("drop_outputs", ())
             for name in deck.get("outputs", []):
-                if name in spec.pop("drop_outputs", ()):
+                if name in dropped:
                     continue
                 (unit_dir / name).write_text("0.0 1.2\n1e-9 0.0\n")
                 present.append(name)
@@ -141,7 +150,7 @@ class FakeFleet:
             "outdir": {"path": None, "scope": "external"},
             "environment": {
                 "engine": "ngspice",
-                "engine_version": "47",
+                "engine_version": self.engine_version,
                 "klt_version": KLT_VERSION,
                 "remote": remote,
             },
@@ -240,10 +249,6 @@ class RoutingTests(unittest.TestCase):
             klt_request.route(30, "local"),
             klt_request.Routing(backend="local", source="flag", requested="local"),
         )
-
-    def test_a_one_point_monte_carlo_campaign_is_a_batch_request(self):
-        self.assertEqual(klt_request.route(20).backend, "batch")
-        self.assertEqual(klt_request.route(1).backend, "local")
 
     def test_an_unknown_backend_is_refused(self):
         with self.assertRaisesRegex(ValueError, "remote"):
@@ -358,7 +363,7 @@ class PortableDeckTests(HarnessCase):
         section = self.points[1].corner.sections[0]
         self.assertIn(f'.lib "$PDK_ROOT/ihp-sg13g2/{MODEL_LIB}" {section}', deck)
         self.assertIn(f"pre_osdi $PDK_ROOT/ihp-sg13g2/{OSDI}", deck)
-        self.assertIn('.include "frag.sp"', deck)
+        self.assertIn('.include "frozen/frag.sp"', deck)
         self.assertNotIn(str(self.root), deck)
 
     def test_absolute_deck_is_unchanged_by_the_portable_option(self):
@@ -373,7 +378,7 @@ class PortableDeckTests(HarnessCase):
         rooted = f"$PDK_ROOT/{self.pdk.variant}"
         expected = [
             line.replace(str(self.pdk.path), rooted).replace(
-                f'.include "{self.fragment}"', '.include "frag.sp"'
+                f'.include "{self.fragment}"', '.include "frozen/frag.sp"'
             )
             for line in self.deck(False).splitlines()
         ]
@@ -407,12 +412,13 @@ class PortableDeckTests(HarnessCase):
             self.tb, self.pdk, self.points[0], self.workdir, portable=True
         )
         self.assertEqual(
-            (self.workdir / "frag.sp").read_bytes(), self.tb.captured_netlist()
+            (self.workdir / "frozen" / "frag.sp").read_bytes(),
+            self.tb.captured_netlist(),
         )
         self.assertEqual(
             staged.deck_path, self.workdir / f"{self.points[0].corner_id}.spice"
         )
-        self.assertIn('.include "frag.sp"', staged.deck_path.read_text())
+        self.assertIn('.include "frozen/frag.sp"', staged.deck_path.read_text())
 
     def test_a_local_stage_leaves_no_fragment_copy(self):
         runner.stage_point(self.tb, self.pdk, self.points[0], self.workdir)
@@ -662,6 +668,59 @@ class FleetGridTests(HarnessCase):
         self.assertEqual([r.status for r in results], ["ok"] * 3)
         self.assertEqual([r.measurements for r in results], [{"vout": 1.0}] * 3)
 
+    def test_two_monte_carlo_samples_share_one_batch_job(self):
+        point = _points("tt")[0]
+        seeds = (42, 17)
+        ids = [f"{point.corner_id}_seed{seed}" for seed in seeds]
+        units = {
+            unit_id: {
+                "streams": (
+                    f"Seed value for random number generator is set to {seed}\n"
+                    f"\t1 : r1 out 0 {seed}k\n" + NGSPICE_OUT,
+                    "",
+                )
+            }
+            for unit_id, seed in zip(ids, seeds)
+        }
+        results, fleet = self.run_grid(
+            fleet=FakeFleet(units=units),
+            points=[point],
+            monte_carlo_seeds=seeds,
+        )
+        self.assertEqual(len(fleet.calls), 1)
+        decks = fleet.calls[0]["request"]["decks"]
+        self.assertEqual([deck["id"] for deck in decks], ids)
+        self.assertEqual([r.point.corner_id for r in results], ids)
+        self.assertEqual([r.seed for r in results], list(seeds))
+        self.assertEqual([r.status for r in results], ["ok", "ok"])
+        self.assertEqual({r.dispatch["job_id"] for r in results}, {JOB_ID})
+        self.assertEqual(len({r.draw_set_sha256 for r in results}), 2)
+        self.assertTrue(
+            report_mod.reconcile_results([r.point for r in results], results)[
+                "complete"
+            ]
+        )
+        for deck, seed in zip(decks, seeds):
+            self.assertIn(
+                f".options seed={seed} seedinfo",
+                (self.bundle / deck["deck"]).read_text(),
+            )
+
+    def test_invalid_campaign_seeds_are_refused_before_staging(self):
+        fleet = FakeFleet()
+        for seeds, grid_seed in (
+            ((), None),
+            ((None,), None),
+            ((42, 42), None),
+            ((0,), None),
+            ((42,), 17),
+        ):
+            with self.subTest(seeds=seeds, grid_seed=grid_seed):
+                with self.assertRaises(ValueError):
+                    self.run_grid(fleet=fleet, monte_carlo_seeds=seeds, seed=grid_seed)
+        self.assertFalse(fleet.calls)
+        self.assertFalse(self.workdir.exists())
+
     def test_the_whole_chain_submits_once_with_the_capacity_wait(self):
         fleet = FakeFleet()
         with mock.patch("subprocess.run", fleet.process()):
@@ -742,7 +801,7 @@ class FleetGridTests(HarnessCase):
         for point in self.points:
             deck = (self.workdir / f"{point.corner_id}.spice").read_text()
             self.assertIn('.lib "$PDK_ROOT/ihp-sg13g2/', deck)
-            self.assertIn('.include "frag.sp"', deck)
+            self.assertIn('.include "frozen/frag.sp"', deck)
             self.assertEqual(
                 (self.bundle / f"{point.corner_id}.spice").read_text(), deck
             )
@@ -824,6 +883,34 @@ class FleetGridTests(HarnessCase):
         self.assertEqual(len(results), 3)
         self.assertEqual(results[0].status, "error")
         self.assertIn("no unit", results[0].message)
+
+    def test_missing_requested_outputs_fail_the_point_and_keep_its_log(self):
+        point_id = self.points[0].corner_id
+        fleet = FakeFleet(
+            units={point_id: {"drop_outputs": (WAVE,), "missing_outputs": []}}
+        )
+        results, _ = self.run_grid(fleet=fleet)
+        self.assertEqual(results[0].status, "error")
+        self.assertEqual(results[0].measurements, {"vout": 1.0})
+        self.assertIn(f"missing requested output(s): {WAVE}", results[0].message)
+        self.assertIn(NGSPICE_OUT, results[0].log_path.read_text())
+        self.assertEqual([r.status for r in results[1:]], ["ok", "ok"])
+
+    def test_an_output_reported_as_delivered_must_exist(self):
+        point_id = self.points[0].corner_id
+        fleet = FakeFleet(
+            units={
+                point_id: {
+                    "drop_outputs": (WAVE,),
+                    "outputs": [WAVE],
+                    "missing_outputs": [],
+                }
+            }
+        )
+        results, _ = self.run_grid(fleet=fleet)
+        self.assertEqual(results[0].status, "error")
+        self.assertIn(WAVE, results[0].message)
+        self.assertIn(NGSPICE_OUT, results[0].log_path.read_text())
 
     def test_a_deck_hash_that_does_not_match_the_retained_deck_is_an_error(self):
         fleet = FakeFleet()
@@ -1083,35 +1170,114 @@ class CliTests(HarnessCase):
         ):
             return cli.cmd_run(args)
 
-    def test_a_recorded_fleet_run_writes_a_record_naming_the_job(self):
-        def fleet_grid(tb, pdk, points, workdir, **kwargs):
-            self.assertEqual(kwargs["backend"], "batch")
-            results = [
-                runner.PointResult(point=p, status="ok", measurements={"vout": 1.0})
-                for p in points
-            ]
-            dispatch = {
-                "resolved": "batch",
-                "source": "flag",
-                "requested": "batch",
-                "job_id": JOB_ID,
-                "capacity_wait_s": 600,
-                "klt_version": KLT_VERSION,
-                "engine_version": "47",
-                "worker_pdk": None,
-            }
-            for result in results:
-                result.dispatch = dict(dispatch)
-            return results
+    def _record_fixture(self, release, engine, *args):
+        from harness import cli
 
-        self.assertEqual(self._recorded_run(fleet_grid, io.StringIO()), 0)
-        text = next((self.root / "records").glob("*.md")).read_text()
+        sim = self.root / "sim"
+        shutil.copytree(
+            SIM_DIR / "ro-smoke" / "deck",
+            sim / "ro-smoke" / "deck",
+            ignore=shutil.ignore_patterns("_build", "_selftest"),
+        )
+        for config in ("pdk.json", "toolchain.json"):
+            shutil.copyfile(SIM_DIR / config, sim / config)
+        variant = _fake_pdk.write_fake_pdk(self.root / "pdk")
+        worker_pdk = (
+            {"variant": variant.name, "install": {"version": release}}
+            if release
+            else None
+        )
+        fleet = FakeFleet(
+            worker_pdk=worker_pdk,
+            engine_version=engine,
+            stdout="m_swing_v = 1.1\nm_vout_max_v = 1.2\nm_i_supply_a = 1e-4\n",
+        )
+        scratch = self.root / "scratch"
+        err = io.StringIO()
+        with (
+            _fake_pdk.env(variant),
+            mock.patch.object(cli, "SIM_DIR", sim),
+            mock.patch.object(cli, "ngspice_version", return_value="ngspice-47"),
+            mock.patch.object(cli.shutil, "which", return_value="/usr/bin/klt"),
+            mock.patch.object(klt_request, "submit", fleet),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(err),
+        ):
+            code = cli.main(
+                [
+                    "run",
+                    str(sim / "ro-smoke" / "deck"),
+                    "--corners",
+                    "tt,ss",
+                    "--workdir",
+                    str(scratch),
+                    "--backend",
+                    "batch",
+                    "--subset-reason",
+                    "test",
+                    *args,
+                ]
+            )
+        self.assertEqual(len(fleet.calls), 1, err.getvalue())
+        experiment = sim / "ro-smoke"
+        bundle = next((experiment / "corners").iterdir())
+        records = list((experiment / "records").glob("*.md"))
+        return code, err.getvalue(), fleet, bundle, records
+
+    def test_a_recorded_fleet_run_binds_sg13g2_and_keeps_a_replayable_request(self):
+        code, err, fleet, bundle, records = self._record_fixture("0.3.0", "47")
+        self.assertEqual(code, 0, err)
+        text = records[0].read_text()
         self.assertIn(f"Backend: batch (klt sim job {JOB_ID}", text)
         self.assertIn("capacity wait 600 s", text)
-        self.assertIn("explicit backend batch", text)
-        self.assertIn("**satisfied** checked on the submitting host", text)
-        bundle = next((self.root / "corners").iterdir())
+        self.assertIn("**satisfied** (submitting host and fleet worker)", text)
         self.assertFalse((bundle / "INCOMPLETE").exists())
+        request = json.loads((bundle / klt_request.REQUEST_FILENAME).read_text())
+        report = json.loads((bundle / klt_request.REPORT_FILENAME).read_text())
+        self.assertEqual(request, fleet.calls[0]["request"])
+        self.assertEqual(len(request["decks"]), 6)
+        for deck, unit in zip(request["decks"], report["units"]):
+            deck_path = bundle / deck["deck"]
+            body = deck_path.read_text()
+            section = "mos_" + deck["id"].split("_", 1)[0]
+            self.assertIn(f'cornerMOSlv.lib" {section}\n', body)
+            self.assertEqual(body.count("pre_osdi $PDK_ROOT/ihp-sg13g2/"), 4)
+            fragment = deck_path.parent / "frozen" / "ro_smoke.sp"
+            self.assertIn('.include "frozen/ro_smoke.sp"', body)
+            self.assertEqual(
+                fragment.read_bytes(),
+                (SIM_DIR / "ro-smoke/deck/ro_smoke.sp").read_bytes(),
+            )
+            self.assertEqual(sha256(deck_path.read_bytes()), unit["deck_sha256"])
+
+    def test_worker_drift_refuses_the_record_and_retains_the_report(self):
+        code, err, _, bundle, records = self._record_fixture("0.2.0", "45")
+        self.assertEqual(code, 3)
+        self.assertIn("pinned 0.3.0, found 0.2.0", err)
+        self.assertIn("pinned >= 46, found 45", err)
+        self.assertFalse(records)
+        self.assertTrue((bundle / klt_request.REPORT_FILENAME).is_file())
+        self.assertIn(
+            "fleet worker toolchain drift", (bundle / "INCOMPLETE").read_text()
+        )
+
+    def test_worker_drift_override_records_the_worker_mismatches(self):
+        code, err, _, bundle, records = self._record_fixture(
+            "0.2.0", "45", "--allow-toolchain-drift"
+        )
+        self.assertEqual(code, 0, err)
+        text = records[0].read_text()
+        self.assertIn("**DRIFTED** (submitting host and fleet worker)", text)
+        self.assertIn("Fleet worker pdk: pinned 0.3.0, found 0.2.0", text)
+        self.assertIn("Fleet worker ngspice: pinned >= 46, found 45", text)
+        self.assertFalse((bundle / "INCOMPLETE").exists())
+
+    def test_missing_worker_provenance_cannot_satisfy_the_pins(self):
+        code, err, _, _, records = self._record_fixture(None, None)
+        self.assertEqual(code, 3)
+        self.assertIn("pinned 0.3.0, found unknown", err)
+        self.assertIn("pinned >= 46, found unknown", err)
+        self.assertFalse(records)
 
     def test_a_failed_submission_leaves_an_incomplete_bundle_and_no_record(self):
         def refused(*args, **kwargs):

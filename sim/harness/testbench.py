@@ -115,6 +115,7 @@ from .corners import (
 from .strict_json import no_duplicate_keys
 
 MANIFEST_NAME = "tb.json"
+FROZEN_DIRNAME = "frozen"
 
 #: Name of the per-experiment subdirectory that holds the testbench.
 TESTBENCH_DIRNAME = "testbench"
