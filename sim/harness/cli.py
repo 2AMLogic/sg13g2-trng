@@ -11,7 +11,11 @@ this file:
               record. Selection is validated before anything is written, and
               a recorded run that is a subset of the mandated PVT matrix is
               refused unless --subset-reason gives a nonblank reason. A
-              recorded run first reserves its record id by creating
+              recorded run of a corner marked statistical (its sections draw random
+              variates) is refused unless --seed N is given, and the seed goes into
+              every deck and into the record as its statistical convention: without
+              it no later run could redraw the point. A recorded run first reserves its
+              record id by creating
               corners/<record-id>/, so each point's raw log and composed deck
               land in a bundle no other run shares; a bundle whose record was
               never written keeps an INCOMPLETE marker instead of being
@@ -86,7 +90,15 @@ from .report import (
     write_netlist_snapshot,
     write_record,
 )
-from .runner import NgspiceMissing, absolute_path, ngspice_version, run_grid
+from .runner import (
+    NgspiceMissing,
+    absolute_path,
+    check_seed_options,
+    ngspice_version,
+    run_grid,
+    seed_convention,
+    validate_seed,
+)
 from .testbench import discover, freeze, load
 
 SIM_DIR = Path(__file__).resolve().parent.parent
@@ -190,6 +202,42 @@ def _subset_reason_ok(tb, points, reason: str) -> bool:
     return False
 
 
+def _seed_ok(corners: list[Corner], seed: int | None) -> bool:
+    """May a *recorded* run of these corners proceed with this seed?
+
+    A corner marked statistical draws its device values from the
+    simulator's random generator, so without a seed no later run can redraw
+    them and a record of the run could not be re-derived. With no
+    statistical corner, or with a seed, the answer is yes; otherwise print
+    the offending corners and return False. Called after corner selection
+    and before any workspace is allocated, bundle reserved or simulator
+    worker launched. Disposable runs (--no-write / --sabotage) never reach
+    this check.
+    """
+    if seed is not None:
+        return True
+    statistical = [corner.name for corner in corners if corner.statistical]
+    if not statistical:
+        return True
+    print("error: this run selects corner(s) whose model sections draw random "
+          "variates (" + ", ".join(statistical) + "); a recorded run needs "
+          "--seed N so its points can be re-derived (or explore it with "
+          "--no-write); nothing was simulated", file=sys.stderr)
+    return False
+
+
+def _seed_options_ok(tb, seed: int | None) -> bool:
+    """Does the manifest leave the seed to the harness (``check_seed_options``)?
+    Called before any workspace, bundle or simulator; prints and returns
+    False when a manifest ``options`` entry would compete with ``--seed``."""
+    try:
+        check_seed_options(tb, seed)
+    except ValueError as exc:
+        print(f"error: {exc}; nothing was simulated", file=sys.stderr)
+        return False
+    return True
+
+
 def _supersedes_ok(tb, supersedes: str) -> bool:
     """Does a *recorded* run's ``--supersedes`` name a prior record?
 
@@ -290,6 +338,10 @@ def cmd_run(args: argparse.Namespace) -> int:
     except DuplicateArtifactError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    if not _seed_options_ok(tb, getattr(args, "seed", None)):
+        return 2
+    if not args.no_write and not _seed_ok(corners, getattr(args, "seed", None)):
+        return 2
     if not args.no_write and not _subset_reason_ok(tb, points, getattr(args, "subset_reason", "")):
         return 2
     args.supersedes = (args.supersedes or "").strip()
@@ -354,8 +406,10 @@ def _simulate_and_record(
     """Run the grid and, for a recorded run (``record_id`` set), write its
     snapshot and record. Returns the exit code, or ``None`` if a reserved
     record could not be written."""
+    seed = getattr(args, "seed", None)
     results = run_grid(
-        tb, pdk, points, workdir, jobs=args.jobs, log_dir=log_dir, num_threads=args.num_threads
+        tb, pdk, points, workdir, jobs=args.jobs, log_dir=log_dir,
+        num_threads=args.num_threads, seed=seed,
     )
 
     if record_id is None:
@@ -376,6 +430,7 @@ def _simulate_and_record(
         tb, pdk, points, results, ngspice, SIM_DIR.parent, record_id,
         started.isoformat(), wall_seconds, claim=args.claim or tb.claim,
         supersedes=args.supersedes or "", subset_reason=getattr(args, "subset_reason", ""),
+        statistical_convention=seed_convention(seed) if seed is not None else "",
         git=git, toolchain=tc_summary, evidence_dir=log_dir,
     )
     # The record already carries the run's one analysis (build_record ran
@@ -496,8 +551,16 @@ def cmd_selftest(args: argparse.Namespace) -> int:
         return 1
     if not _freeze_inputs(tb, workdir / FROZEN_DIRNAME):
         return 1
-    normal_results = run_grid(tb, pdk, normal_points, workdir / "normal", jobs=args.jobs)
-    sabotaged_results = run_grid(tb, pdk, sabotaged_points, workdir / "sabotaged", jobs=args.jobs)
+    if not _seed_options_ok(tb, getattr(args, "seed", None)):
+        return 2
+
+    seed = getattr(args, "seed", None)
+    normal_results = run_grid(
+        tb, pdk, normal_points, workdir / "normal", jobs=args.jobs, seed=seed
+    )
+    sabotaged_results = run_grid(
+        tb, pdk, sabotaged_points, workdir / "sabotaged", jobs=args.jobs, seed=seed
+    )
 
     measure_names = list(tb.measure)
     # Simulator failure is not a collapsed sensitivity: both grids must be
@@ -560,6 +623,22 @@ def _int_at_least(minimum: int):
     return parse
 
 
+def _seed(text: str) -> int:
+    """argparse type: a seed ngspice accepts (runner.SEED_MIN .. SEED_MAX)."""
+    try:
+        return validate_seed(int(text))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+#: Help of ``--seed`` on ``run`` and ``selftest``.
+_SEED_HELP = (
+    "seed ngspice's random generator with N for every point (.options seed=N "
+    "seedinfo in each deck), so agauss/gauss/aunif/unif draws are "
+    "reproducible; a recorded run of a statistical corner requires it"
+)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sim-harness", description=__doc__)
     parser.add_argument("--version", action="version", version=f"sim-harness-core {HARNESS_VERSION}")
@@ -578,6 +657,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--workdir", default="",
                        help="parent directory for this run's own scratch workspace "
                             "(default: sim/<slug>/_build/)")
+    p_run.add_argument("--seed", type=_seed, default=None, metavar="N", help=_SEED_HELP)
     p_run.add_argument("--claim", default="")
     p_run.add_argument("--supersedes", default="")
     p_run.add_argument("--subset-reason", default="",
@@ -600,6 +680,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_selftest.add_argument("--workdir", default="",
                             help="parent directory for this selftest's own scratch "
                                  "workspace (default: sim/<slug>/_selftest/)")
+    p_selftest.add_argument("--seed", type=_seed, default=None, metavar="N", help=_SEED_HELP)
     p_selftest.add_argument("--allow-toolchain-drift", action="store_true",
                             help="proceed despite toolchain drift (printed as a warning; "
                                  "malformed pins still fail)")

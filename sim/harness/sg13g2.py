@@ -11,8 +11,9 @@ through a documented extension point rather than an edit to the core:
    ``*_mismatch`` twin of each that additionally includes the ``agauss``
    mismatch libraries.  :func:`register_corners` rebinds the built-in
    ``tt``/``ff``/``ss``/``fs``/``sf`` corners to those sections
-   (:func:`corners.register_corner`) and registers the mismatch twins plus
-   the ``mos_mismatch`` and ``smoke`` sets.
+   (:func:`corners.register_corner`) and registers the mismatch twins,
+   marked ``statistical`` because every device in them draws ``agauss``
+   values, plus the ``mos_mismatch`` and ``smoke`` sets.
 2. **The release marker.**  The core reads a ``SOURCES`` file for the PDK
    revision; IHP-Open-PDK installs record theirs in ``.fetched-version``.
    :class:`Sg13g2Pdk` subclasses :class:`harness.pdk.Pdk` so ``version`` is
@@ -100,6 +101,7 @@ def register_corners() -> None:
             f"{name}{MISMATCH_SUFFIX}",
             (f"{section}{MISMATCH_SUFFIX}",),
             f"sg13g2 sg13_lv {section} with mismatch (agauss) includes",
+            statistical=True,
         )
     corners.register_corner_set(
         "mos_mismatch", tuple(f"{name}{MISMATCH_SUFFIX}" for name in LV_SECTIONS)
