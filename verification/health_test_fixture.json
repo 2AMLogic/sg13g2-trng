@@ -1,0 +1,28 @@
+{
+  "_fixture": [
+    "FIXTURE VALUES for the digital smoke (issue #3). None of them is ratified: issue #1 owns",
+    "the min-entropy assumption, the false-positive probability, the APT window and the",
+    "cutoffs the shipped health tests use. They exist so the cocotb bench and the reference",
+    "models share one configuration and the smoke can be re-pointed when #1 lands.",
+    "  window      APT window, in raw samples (SP 800-90B section 4.4.2 uses 1024)",
+    "  assumed_h   min-entropy the cutoffs assume, bits per raw sample",
+    "  alpha       false-positive probability per test; 9.5367431640625e-07 is exactly 2**-20",
+    "  c_rct       1 + ceil(-log2(alpha) / assumed_h)            = 41   (verification/health_model.py: c_rct)",
+    "  c_apt       smallest C with Pr(X >= C) <= alpha, X ~ Binomial(window, 2**-assumed_h) = 793 (c_apt)",
+    "  streams     the reproducible raw-tap streams the cocotb bench drives, in this order:",
+    "              healthy  unbiased IID bits from a SHA-256 counter stream (seeded): no test may trip",
+    "              stuck_at a tap stuck at 1: RCT must trip exactly on sample c_rct",
+    "              biased   the pattern 11111110 repeated: 7/8 ones with a longest run of 7, so APT",
+    "                       trips on the 793rd reference match (sample 906 of 1024) while RCT stays clear"
+  ],
+  "window": 1024,
+  "assumed_h": 0.5,
+  "alpha": 9.5367431640625e-07,
+  "c_rct": 41,
+  "c_apt": 793,
+  "streams": {
+    "healthy": {"kind": "uniform", "seed": 1, "n_bits": 4096},
+    "stuck_at": {"kind": "stuck", "value": 1, "n_bits": 256},
+    "biased": {"kind": "periodic", "pattern": [1, 1, 1, 1, 1, 1, 1, 0], "n_bits": 4096}
+  }
+}

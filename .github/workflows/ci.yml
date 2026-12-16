@@ -43,8 +43,14 @@ jobs:
             has_suite="$(find "$dir/tests" -name 'test*.py' -print -quit)"
             [ -n "$has_suite" ] || has_suite="$(grep -rl --include='__init__.py' -E '^[[:space:]]*def[[:space:]]+load_tests\b' "$dir/tests" | head -n 1 || true)"
             [ -n "$has_suite" ] || continue
+            # Discover standalone tests directly. Use the parent as the top
+            # for a package so discovery can call its root load_tests hook.
+            top=tests
+            if [ -f "$dir/tests/__init__.py" ]; then
+              top=.
+            fi
             echo "== $dir/tests"
-            output="$(cd "$dir" && python3 -m unittest discover -s tests -t . -v 2>&1)" \
+            output="$(cd "$dir" && python3 -m unittest discover -s tests -t "$top" -v 2>&1)" \
               || { printf '%s\n' "$output"; exit 1; }
             printf '%s\n' "$output"
             total=$((total + $(printf '%s\n' "$output" | sed -n 's/^Ran \([0-9]*\) tests\? in .*/\1/p')))

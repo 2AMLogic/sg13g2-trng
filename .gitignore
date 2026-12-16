@@ -12,6 +12,10 @@ sim/build/
 # per-invocation harness scratch workspaces (kept for diagnosis, never evidence)
 sim/*/_build/
 sim/*/_selftest/
+# machine-local PDK override for the sim/ harness (sim/harness/README.md)
+sim/pdk.local.json
+# digital smoke (verification/smoke.py) build and run artifacts
+verification/_build/
 # synthesis / P&R scratch
 flow/build/
 # local klt install, created by the setup script

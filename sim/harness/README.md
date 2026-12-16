@@ -328,3 +328,98 @@ read `corner_id` (or the record's `deck`/`log` links) instead. Already
 recorded artifacts are not renamed or rewritten. A grid in which two points
 still share an id is rejected up front (`run` exits 2; `run_grid` raises
 `corners.DuplicateArtifactError`) before any worker starts.
+
+## Block-specific layer (sg13g2-trng)
+
+Everything above is the generic core. This block adds four modules beside it
+and changes nothing in the core:
+
+| Module | What it adds | Core extension point it uses |
+|---|---|---|
+| `sg13g2.py` | Binds the generic `tt`/`ff`/`ss`/`fs`/`sf` corners to `cornerMOSlv.lib`'s `mos_*` sections, registers the `*_mismatch` twins and the `smoke` set (`tt`, `ss`, `tt_mismatch`); reads the install's `.fetched-version` as the PDK release; probes ngspice for the `pre_osdi` command. | `corners.register_corner()` / `register_corner_set()`; a `pdk.Pdk` subclass (`Sg13g2Pdk`, so `version` is what `sim/toolchain.json` pins). |
+| `entropy.py` | The measurement helpers this block's spec rows are stated in: `crossing_times` / `edge_times_from_wrdata` (edge times from a deck's exported waveform), `jitter_variance` (per-period and accumulated `sigma_k` jitter, with a white-jitter linearity residual), `q_ring` / `h_from_q` (conditional min-entropy under the Gaussian phase model), `mcv_min_entropy` (SP 800-90B §6.3.1 over a bitstream), and the graders `grade_jitter` / `grade_bits`. | None needed: pure post-processing of a run's output. |
+| `smoke.py` | The analog smoke: a PDK-free estimator self-check, then the `ro-smoke` deck at the fixture points through the core's `load` / `run_point` / `analyze_results`. | `runner.compose_deck`'s `extra_subckts` hook carries the OSDI prelude (`sg13g2.osdi_prelude`); `toolchain.load_pins` / `check` is the pin preflight. |
+| `synthetic.py` | Deterministic synthetic traces (white-jitter ring, zero-noise ring, injection-locked ring, biased / stuck bitstreams) for the estimator tests and the self-check. | None. |
+
+**SG13G2 specifics the core could not know.** The PDK's `sg13_lv` devices are
+subcircuits called with the `X` prefix, and their PSP 103.6 models are
+Verilog-A loaded from OSDI shared libraries: an ngspice built without OSDI
+cannot simulate this PDK at all. `sg13g2.osdi_prelude` returns a `.control`
+block holding only `pre_osdi` lines; ngspice executes `pre_` commands in a
+first pass over every control block, before the circuit is parsed, wherever
+the block sits in the deck (measured on ngspice-47, 2026-12-15), so the
+block the harness places among the model lines loads the models ahead of
+the testbench include. `pre_osdi` in `.spiceinit` or `spinit` is rejected
+by that ngspice ("no such command available"). `sim/pdk.json` names the
+PDK, the model library and the OSDI models; `sim/toolchain.json` pins the
+release (`0.3.0`), the ngspice floor (46, the first release that loads the
+PDK's OSDI v0.4 models) and the Python floor.
+
+The half-period sampler model assumes independent Gaussian phase increments.
+Its min-entropy bound uses the maximum bit-guessing probability over all
+prior phases. The derivation is in `entropy.h_from_q`. The grader gives
+zero credit when jitter falls below the fixture floor or when the variance
+growth across accumulation spans exceeds the configured fit residual.
+Passing the fit checks consistency with white jitter. It cannot establish
+the physical origin or independence of the noise.
+
+Run the SG13G2 fixture with `python3 -m harness.smoke` from `sim/`. Its
+manifest lives in `ro-smoke/deck/` for this dedicated runner. Every
+noiseless corner must stay below the jitter floor and fail its entropy
+grade. The positive control uses synthetic noise.
+
+## Test entry points
+
+All commands from the repository root unless stated. Nothing here needs a
+PDK except the analog smoke's SPICE stage.
+
+| Command | Needs | What it covers |
+|---|---|---|
+| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms. One tool-gated test runs the real deck against a fake level-1 PDK under the installed ngspice and skips, with a reason, without it. |
+| `python3 -m unittest discover -s verification/tests -t verification/tests` | Python only | Reference RCT / APT models, cutoff formulas, fixture streams, RTL default parameters, digital smoke's verdict paths. One tool-gated test runs the real cocotb + Icarus bench and skips, with a reason, without them. |
+| `python3 -m pytest sim/tests verification/tests` | pytest | The same tests. `verification/conftest.py` keeps pytest out of the cocotb bench directory, which only runs inside a simulator. |
+| `cd sim && python3 -m harness.smoke` | pinned PDK + OSDI-capable ngspice | Analog smoke: estimator self-check, then `ro-smoke` at `tt`, `ss` and `tt_mismatch`. `--require-pdk` fails a skip; `--allow-toolchain-drift` runs despite a pin drift; `--json` prints the full report. |
+| `python3 verification/smoke.py` | cocotb + Icarus (`iverilog`, `vvp`); no PDK | Digital smoke: compiles `rtl/trng_health_test.v` and runs the cocotb bench against `verification/health_model.py`. `--require-tools` fails a skip; `--json` prints the full report. |
+
+The unittest commands above use each `tests/` directory as its discovery
+root. CI discovers packaged suites from their parent directory so unittest
+can call the package's `load_tests` hook. The test modules add their source
+directories to `sys.path` and use unique basenames so pytest can collect
+both trees together.
+
+Exit codes are shared by both smokes: `0` pass or skip, `1` a failed check
+or a skipped smoke run with `--require-*`, `2` a malformed fixture. The
+analog smoke adds `3` for a toolchain drift it was not allowed to ignore.
+A skip always prints `SKIP:` and the reason naming what is absent; a
+missing prerequisite is never reported as a pass of the stage it gates.
+
+Skip reasons to expect on a PDK-free unit-test CI: `ngspice not found on
+PATH`, `the IHP-Open-PDK sg13g2 install was not located`, `the installed
+ngspice has no pre_osdi command`, `PDK ... lacks OSDI model(s)`,
+`iverilog` / `vvp` `not found on PATH`, and `the cocotb Python package is
+not importable`.
+
+## Patterns reused from the sibling canaries
+
+Named in `CLAUDE.md`; read for the split, not vendored.
+
+- `2AMLogic/gf180-trng` -- `design/health_test/rct_apt.py`: the RCT / APT
+  cutoff arithmetic (`c_rct`, `c_apt`, the APT degeneracy floor) and the
+  model-versus-RTL test split; `sim/harness/bits.py`: SHA-256 counter-mode
+  bit sources; `sim/tests/_tool_gate.py` and `sim/selftest.sh
+  --require-pdk`: skip with a reason by default, fail under a strict
+  switch; `sim/tb/jitter-estimator-calibration`: an analytic anchor for an
+  estimator checked on synthetic input.
+- `2AMLogic/sky130-trng` -- `digital/model/health.py`: the per-test
+  `update()` reference-model shape and the "test the raw tap, never the
+  conditioned stream" rule; `digital/tb/cocotb/test_trng_digital_fv.py`:
+  the cocotb drive-on-falling-edge / observe-before-drive protocol;
+  `sim/bin/bitstream_stats.py`: the SP 800-90B §6.3.1 most-common-value
+  estimate; `sim/bin/ro_array_math.py`: the per-ring phase variance `Q`; `sim/ro-ring-jitter-accumulation`: `sigma_k` accumulation
+  as the jitter record's form.
+- `2AMLogic/sg13g2-pll` -- the `PDK_ROOT`/`PDK` environment convention and
+  `.lib <cornerMOShv.lib> <section>` corner sections;
+  `2AMLogic/sg13g2-comparator` and `2AMLogic/sg13g2-ldo` (same PDK, same
+  scaffold): the four-model OSDI list, `.fetched-version` as the release
+  marker, the ngspice floor of 46, and `pre_osdi` first in the control
+  block with an unquoted path.
