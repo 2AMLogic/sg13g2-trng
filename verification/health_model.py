@@ -4,8 +4,8 @@ Independent, bit-exact behavioural models of the two continuous health tests
 the TRNG runs on the raw tap, written from the standard's description rather
 than from ``rtl/trng_health_test.v``: the cocotb bench
 (``verification/health_test/test_health_test.py``) drives the RTL and this
-model with the same stream and requires identical ``fault`` timing.  The
-same model-versus-RTL split is used by both sibling canaries (sky130-trng
+model with the same stream and compares the fixture's ``fault`` timing.
+Both sibling canaries use this model-versus-RTL split (sky130-trng
 ``digital/model/health.py``, gf180-trng ``design/health_test/rct_apt.py``).
 
 - **Repetition Count Test (RCT, section 4.4.1).**  Fails when the same raw
@@ -175,11 +175,13 @@ class AdaptiveProportionTest:
 
 @dataclass
 class HealthMonitor:
-    """RCT and APT on one raw tap, with the sticky flags the RTL exposes.
+    """RCT and APT on one raw tap with the smoke fixture's sticky flags.
 
     ``fault_rct`` / ``fault_apt`` latch on the first trip and clear only on
-    :meth:`reset`; ``fault`` is their OR.  :meth:`update` returns the
-    per-sample trip pulses so a bench can check a trip's exact sample.
+    :meth:`reset`. Their OR, ``fault``, is the fixture's first-trip flag.
+    The TRNG block's FIFO flush, requalification and retrip latch are
+    specified in ``spec/target-spec.md``. :meth:`update` returns the per-sample
+    trip pulses so a bench can check a trip's exact sample.
     """
 
     c_rct: int
@@ -194,6 +196,7 @@ class HealthMonitor:
 
     @property
     def fault(self) -> bool:
+        """Whether the smoke fixture has seen an RCT or APT trip since reset."""
         return self.fault_rct or self.fault_apt
 
     def reset(self) -> None:

@@ -54,6 +54,10 @@ related: "issue #1 (origin), #2 (T1 item 10 manifest and CI), #3 (simulation and
   swept points and first-trip gating, and specifies pointwise mismatch
   reporting and the tapless PDN evidence path. The seven scope rows and ten
   Proposed performance rows retain their status.
+- 2026-12-16: **Revision after Judge and EE-key reviews of `f41f1d12`.**
+  §2 states the switched-cell calibration gate, §3 records the custom
+  sampler choice and paired timing measurement, §6 links the block-level
+  fault trace, and §10 defines what the fresh-process noise trials support.
 - What is ratified is the **architecture and verification scope** — the rows
   listed as `RATIFIED (scope)` in
   [`spec/target-spec.md`](../target-spec.md) "Row status". The ten
@@ -170,11 +174,13 @@ parameters to raw min-entropy. The chain, each link labelled by its source:
    separately sampled rings; it is not derived as a min-entropy bound of the
    XOR. H-RAW acceptance stays open until it is.
 
-Flicker is excluded because ngspice's transient noise underestimates it, so
-every simulated entropy figure is a lower bound. The transient-noise runs
-carry deterministic zero-noise and locked-oscillator negative controls, as
-`CLAUDE.md` requires, and the health tests' response to those controls is
-recorded rather than assumed.
+The transient estimate omits flicker, and static calibration can
+overpredict switched-stage jitter. The net error on the SG13G2 ring cell
+is unquantified. H-RAW acceptance requires a measured calibration error
+bound on that switching cell and a validated conditional min-entropy
+bound for the sampled XOR, including at low `Q` (spec open items 8 and 12).
+Record the health tests' response in the deterministic zero-noise and
+locked-oscillator negative controls.
 
 ### 3. Sizing law and the sample-clock window
 
@@ -189,12 +195,14 @@ Q_array = a · k_B · T · T_s · P_rings / E_cycle²
 ```
 
 with `a` the jitter-energy constant (`κ²·P_ring = a·k_B·T`), `P_rings` the
-total ring power and `E_cycle` the energy switched per ring cycle. Three
-constraints bound the design: this law; sampler resolution (`T₀` long
-against the sampler aperture — the IHP library flip-flop is too slow to
-sample a several-hundred-picosecond ring, so the sampler is a custom cell);
-and injection tolerance (N ≥ 2, non-integer ratios, separate supply
-branches).
+total ring power and `E_cycle` the energy switched per ring cycle. The
+sizing law applies alongside the sampler resolution criterion and the
+injection constraints (N ≥ 2, non-integer ratios, separate supply branches).
+The baseline uses a custom sampler. Its ring period must satisfy
+`T₀ ≥ 2 · A_s · margin`, with `A_s` derived from paired setup and hold
+measurements at the same data and clock slews over the relevant corners.
+The suitability of the library flip-flop remains open pending equivalent
+paired timing evidence.
 
 The raw sample rate is therefore a **window**, not a point:
 `8.0 MHz ≤ f_s ≤ f_s,max`. The floor is the conditioned RATE row multiplied
@@ -293,6 +301,11 @@ cutoff is 1076 and a permanently stopped ring retrips on sample 1076 of
 the re-run. The same length rule applies to initial and on-demand
 qualification. The raw tap remains active while enabled.
 
+The [block fault acceptance trace](../target-spec.md#block-fault-acceptance-trace)
+checks first-trip suppression and flushing with a full, stalled FIFO and
+checks latching of `fault` and the triggering source bit on a retrip.
+`HealthMonitor.fault` checks single-trip timing in the smoke fixture.
+
 Under the spec's healthy-source and conditional restart assumptions, the
 retrip bound is `((N + 1)·L + ceil(L/W))·α_test`. With N = 6, L = 1024
 and an 8 MHz sample clock, the model gives mean intervals of at least
@@ -389,13 +402,18 @@ further evidence (see spec open item 13).
   is within screening uncertainty of the third. Deduplicate against the fixed
   points and report `45 − n_covered` after selection. Yield is pointwise;
   omitted points need measurements or a bound on their mismatch variation.
-  Record the `setseed` seed per run. A sample passes if the entropy bound on its
+  Record the mismatch seed per run. A sample passes if the entropy bound on its
   own jitter statistics meets the H-RAW floor; a point passes at ≤ 4 failures
   in 1000 (yield ≥ 99 % at 95 % one-sided confidence, Clopper–Pearson),
   reported with the failure count, sample count and confidence limit; negative controls `mm_ok = 0` (all mismatch
   terms off — the spread must vanish) and the harness's corner sabotage (the
-  process axes are live). Transient noise ≥ 8 independent runs per bound
-  corner, seeds not recordable until klayout-tools#5772 closes.
+  process axes are live).
+- **Transient noise:** characterize each binding corner with at least
+  eight fresh processes and the per-run records in the
+  [trial protocol](../target-spec.md#transient-noise-trials). Cross-run
+  independence remains unverified. klayout-tools PR #5876 added a
+  reproducibility note and a seed for `trrandom`. The chosen `trnoise`
+  source still has no replayable seed.
 - Expected entropy-binding corner: `mos_ss` / +125 °C / 1.08 V, by sibling
   precedent (gf180-trng DR-0015) and by the law's dependence on `T`, `V³`
   and drive current. A measured binding corner supersedes the expectation.
@@ -628,9 +646,11 @@ The jitter-energy bench — `a` and `E_cycle` on the chosen cell across the
   Flicker is excluded from the transient estimate. Static calibration may
   overpredict switched-stage jitter, and the expression is still missing a
   conditional min-entropy derivation for the sampled XOR at low `Q`.
-- **Transient-noise evidence is not reproducible run for run** until
-  klayout-tools#5772 closes; every such record must say so beside its
-  numbers.
+- **Statistical closure for the transient-noise trials remains open.**
+  Report the `trnoise` replay limitation and unverified independence beside
+  the trial results. Closing spec open item 5 requires both waveform
+  replay and a documented basis for independent trial streams. Mismatch
+  draws have their own recordable seeds and replay procedure.
 - **Two-word FIFO and the port list are frozen** as the register surface;
   adding registers or FIFO depth is a spec change with an AREA consequence.
 - **The metastability tap carries its own mismatch risk** and is not covered
@@ -815,5 +835,6 @@ record.
 - 2AMLogic, `sg13g2-pll` (`main` @ `7f61b081`): `spec/target-spec.md`
   operating box (corner conventions).
 - 2AMLogic, `klayout-tools`: `docs/design-evidence-tiers.md` (T1 checklist,
-  block kinds, area-efficiency convention), issue #5772 (transient-noise
-  seeds), issue #1086 (area-efficiency convention).
+  block kinds, area-efficiency convention),
+  [PR #5876](https://github.com/2AMLogic/klayout-tools/pull/5876) (source-specific
+  transient-noise reproducibility), issue #1086 (area-efficiency convention).

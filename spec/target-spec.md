@@ -34,8 +34,9 @@ row a verdict (`met`, `missed`, `unmeasured`) against the bound written here.
   set, checked by a corner sweep.
 - **Stat** — statistical: the bound is a distribution quantity (noise,
   mismatch). A corner sweep is evidence of its deterministic part only; it
-  needs Monte Carlo evidence with recorded seeds, a sample count and a
-  negative control, combined with (never instead of) the process corners.
+  needs Monte Carlo evidence with recorded mismatch seeds, a sample count
+  and a negative control, alongside transient-noise evidence and the
+  process corners.
 
 **Partition** — `analog` (ring array, starve bias, samplers, combiner),
 `digital` (everything from the synchronized raw bit onward), or `both`.
@@ -161,8 +162,8 @@ and are not used.
 
 | Campaign | Set | Requirements |
 |---|---|---|
-| Mismatch Monte Carlo | **Corner selection**: first screen all 45 PVT points with mismatch off and rank them by the entropy margin `Q_array / Q_H₀` (jitter statistics from the screening runs). The campaign covers the **three lowest-margin points** of that ranking plus the three fixed points `mos_tt_mismatch` at 25 °C/1.20 V, `mos_ss_mismatch` at 125 °C/1.08 V and `mos_ff_mismatch` at −40 °C/1.32 V (a fixed point that is also in the ranking counts once). If the ranking's margins at its third and fourth points differ by less than the screening uncertainty, the fourth point is covered too. | ≥ 1000 samples per point, `mm_ok = 1`, seed recorded per run (ngspice `setseed`); negative controls: `mm_ok = 0` (every mismatch term off — the *mismatch* spread must vanish; the transient-noise spread is measured separately, on the same decks with noise on and mismatch off, so that the two spreads are never read from one number) and the harness's corner sabotage (all sections forced typical — proves the process axes are live). **Pass criterion**: a sample passes when the entropy bound evaluated on that sample's own jitter statistics is ≥ the H-RAW floor under the entropy model of record. A point passes when at most 4 of 1000 samples fail (with n > 1000 samples, when the one-sided 95 % Clopper–Pearson upper limit on the failure fraction is < 1 %) — i.e. yield ≥ 99 % at 95 % confidence; H-RAW is met under mismatch only if every covered point passes. **The yield is a statement about the tested population only** — the covered points of the 45-point matrix; deduplicate the selected points first, report their identities and count `n_covered` (3–7), and report `45 − n_covered` omitted points (38–42). Report yield point by point. A claim over an omitted point requires direct mismatch evidence there or a validated bound covering its mismatch variation. A point's pass is reported with the failure count, the sample count and the confidence limit, never as a bare "pass". |
-| Transient noise | every PVT point a statistical row binds at | ≥ 8 independent fresh-process runs per point; see the seed caveat under H-RAW |
+| Mismatch Monte Carlo | **Corner selection**: first screen all 45 PVT points with mismatch off and rank them by the entropy margin `Q_array / Q_H₀` (jitter statistics from the screening runs). The campaign covers the **three lowest-margin points** of that ranking plus the three fixed points `mos_tt_mismatch` at 25 °C/1.20 V, `mos_ss_mismatch` at 125 °C/1.08 V and `mos_ff_mismatch` at −40 °C/1.32 V (a fixed point that is also in the ranking counts once). If the ranking's margins at its third and fourth points differ by less than the screening uncertainty, the fourth point is covered too. | ≥ 1000 samples per point, `mm_ok = 1`, seed recorded per run ([ngspice mismatch seeding](../sim/harness/README.md#seeding-mismatch-and-monte-carlo-draws)); negative controls: `mm_ok = 0` (every mismatch term off — the *mismatch* spread must vanish; the transient-noise spread is measured separately, on the same decks with noise on and mismatch off, so that the two spreads are never read from one number) and the harness's corner sabotage (all sections forced typical — proves the process axes are live). **Pass criterion**: a sample passes when the entropy bound evaluated on that sample's own jitter statistics is ≥ the H-RAW floor under the entropy model of record. A point passes when at most 4 of 1000 samples fail (with n > 1000 samples, when the one-sided 95 % Clopper–Pearson upper limit on the failure fraction is < 1 %) — i.e. yield ≥ 99 % at 95 % confidence; H-RAW is met under mismatch only if every covered point passes. **The yield is a statement about the tested population only** — the covered points of the 45-point matrix; deduplicate the selected points first, report their identities and count `n_covered` (3–7), and report `45 − n_covered` omitted points (38–42). Report yield point by point. A claim over an omitted point requires direct mismatch evidence there or a validated bound covering its mismatch variation. A point's pass is reported with the failure count, the sample count and the confidence limit, never as a bare "pass". |
+| Transient noise | every PVT point a statistical row binds at | ≥ 8 fresh-process runs per point for characterization. See [Transient-noise trials](#transient-noise-trials) for provenance and the evidence required to establish independence. |
 
 **Binding corner** — the corner at which a row is compared against its bound
 is the worst over the full matrix. It is a *measured finding*: a campaign that
@@ -274,7 +275,7 @@ whose only evidence can be silicon says so and is not claimed earlier.
 |---|---|---|---|---|
 | `VDD` | Ideal source at each of 1.08, 1.20, 1.32 V; every other row re-evaluated at all three and at both temperature ends | 45-point factorial for the analog partition; three liberty corners for the digital partition | operating-life and corner characterization | — |
 | `ENT-SRC` | Ring array sized by the law under "Entropy model and sizing law"; rings at non-integer nominal frequency ratios; each ring on its own supply branch from the block rail (no shared segment between rings) | jitter-energy characterization of the delay cell (the `a` constant) across the factorial; aperture measurement of the sampler cell | — | `GATE` |
-| `H-RAW` | Transient-noise SPICE with calibrated physical noise (see "Entropy model"), at the entropy-binding corner, at the rated sample clock, ≥ 8 independent runs; deterministic runs are **not** evidence of entropy | Validated conditional min-entropy bound from characterized jitter, with revision, corner, sample clock, run count and seed caveat (see "Entropy model" and open items 8 and 12); negative controls listed under INJ | SP 800-90B §6 IID/non-IID estimators on the raw tap | `GATE`, `TOOL-GAP` |
+| `H-RAW` | Transient-noise SPICE with calibrated physical noise at the entropy-binding corner and rated sample clock. Use the [transient-noise trial protocol](#transient-noise-trials) | Validated conditional min-entropy bound from characterized jitter, with the trial records and independence evidence needed by the bound (open items 5, 8 and 12). Record the deterministic runs under INJ as negative controls | SP 800-90B §6 IID/non-IID estimators on the raw tap | `GATE`, `TOOL-GAP` |
 | `RAW-TAP` | `f_s,max` computed from the measured `a`, `E_cycle` and sampler resolution at the entropy-binding corner with margin M = 1.5, and published in the characterization report | sizing tool with a `--check` that re-evaluates the inequality over the measured grid | re-derived from measured jitter | `GATE` |
 | `H-COND` | Output of COND fed by the behavioural raw model and by transient-noise raw streams; ≥ 10⁶ conditioned bits; credited per §3.1.5.2 with `n_in` = 128, `n_out` = `n_w` = 32, and a demonstrated joint min-entropy bound `h_in` over the 128 samples. If that bound supports `h_in = 128 × H`, the `Output_Entropy` term alone limits the credit below the 0.99 target for H < 0.2657 bit/sample (31.00 bit per word, 0.96875 bit/bit, at H = 0.25); the 0.999 cap first binds near H = 0.2928 | SP 800-90B §6.1/§6.2 estimators on the simulated stream (design-stage estimate, labelled as such) | SP 800-90B validation on the conditioned output | — |
 | `COND` | RTL checked bit-exact against a normative behavioural model; state cleared at every block boundary; each word is a function of exactly 128 accepted raw samples (DR-0001 §5) | cocotb bench, randomized vectors and the normative known-answer vector | — | — |
@@ -286,9 +287,9 @@ whose only evidence can be silicon says so and is not claimed earlier.
 | `PWR` | Average `VDD` current over ≥ 1024 sample periods, all outputs loaded with 50 fF and toggling, `data_ready` high; analog at `mos_tt`/25 °C/1.20 V, digital at `sg13g2_stdcell_typ_1p20V_25C` | SPICE for the analog partition; gate-level activity-based power for the digital partition; roll-up with both terms labelled | current measurement | — |
 | `AREA` | Bounding-box area of the top-level block in the committed GDS, guard ring included, pad ring excluded, read from `klt economy` | `klt economy` on the composed layout | — | — |
 | `AREA-EFF` | `klt economy` with `--area-eff-*` bounds from the row, on the same layout; `economy-review` verdict recorded beside the numbers | `klt economy --area-eff-...` report and the review artifact | — | — |
-| `IF` | cocotb benches: valid/ready protocol, raw tap available in every state including `fault`, `clear_fault` and `test_req` behaviour; fill and drain the two-word FIFO, check sample admission and oldest-first delivery, then trip with the full FIFO stalled and separately with a partial CRC block. Check simultaneous trip and ready, flushing and fresh-only output after recovery. Check the N + 1 partition crossings (`raw_bit` and each `ring_bit[i]`) synchronized, with a stopped ring detected and latched while the raw tap is active and the consumer applies backpressure (`data_ready` low); STA on the three liberty corners with the stated loads | protocol benches; `klt sta` across the three corners | — | — |
+| `IF` | cocotb benches: valid/ready protocol, raw tap available in every state including `fault`, `clear_fault` and `test_req` behaviour; fill and drain the two-word FIFO, check sample admission and oldest-first delivery, and check the [block fault trace](#block-fault-acceptance-trace). Separately trip with a partial CRC block and check flushing and fresh-only output after recovery. Check synchronization of the N + 1 partition crossings (`raw_bit` and each `ring_bit[i]`); STA on the three liberty corners with the stated loads | protocol benches; `klt sta` across the three corners | — | — |
 | `PDN` | The three reads of `flow/README.md` on the routed digital partition; every `klt place-and-route` request carries a `power` block | `klt place-and-route`, `klt lvs` (`reference.form: gate-level-verilog`), `klt erc` reports | — | `GATE` (routed connectivity and body-tie evidence — see "Power delivery") |
-| `CORNERS` | Every Det row: full factorial pass/fail with the binding corner recorded. Every Stat row: Monte Carlo and transient-noise campaigns with the stated seeds and counts | `klt sim` envelopes per row; `klt yield` for the statistical rows | corner and operating-life characterization | `TOOL-GAP` (transient-noise seeds) |
+| `CORNERS` | Every Det row: full factorial pass/fail with the binding corner recorded. Every Stat row: Monte Carlo with recorded mismatch seeds and counts, and [transient-noise trials](#transient-noise-trials) with run provenance and independence evidence before claiming statistical closure | `klt sim` envelopes per row; `klt yield` for the statistical rows | corner and operating-life characterization | `TOOL-GAP` (transient-noise replay and independence) |
 
 ## Entropy model and sizing law
 
@@ -316,22 +317,38 @@ record 0014):
   **calibrated on the very deck that runs it** (ngspice's `trnoise` amplitude
   is a process rms whose delivered density is deck-context dependent); the
   series-voltage form aborts the transient at the first driven edge.
-- A statically calibrated equivalent over-predicts a switched stage's timing
-  spread (0.60 measured on the known case). The ratio is reported, never
-  claimed as headroom.
-- Flicker is excluded from the transient: ngspice's transient noise
-  underestimates 1/f. This is **not** read as making the simulated jitter a
-  lower bound on the physical value: the same bullet list reports that a
-  static calibration *over*-predicts a switched stage's spread, so the two
-  errors have opposite sign and nothing here bounds their net. Simulated
-  jitter is an estimate with an unquantified error until the calibration
-  error on the switching SG13G2 cell is measured and bounded (open item 12).
-- `trnoise` streams are seeded from the process id and cannot be pinned or
-  reported ([klayout-tools#5772](https://github.com/2AMLogic/klayout-tools/issues/5772)).
-  Independence is real (≥ 8 sequential fresh processes, pairwise-distinct
-  outputs); recorded seed values are not available until that gap closes.
-  Mismatch Monte Carlo is unaffected: its `agauss` draws are reproducible
-  with `setseed` and `reset` (S — `2AMLogic/pdks`, mismatch examples).
+- In the DLL bench, the switched deck with the injected equivalent gave
+  about 0.60 times the timing spread predicted from static calibration.
+  The ratio describes that simulation. The TRNG ring cell needs its own
+  switched-deck calibration.
+- Flicker is excluded because ngspice's transient noise underestimates 1/f.
+  Omitting flicker can bias the estimate downward, while using a static
+  equivalent for a switching stage can bias it upward. The net error is
+  unquantified for the SG13G2 ring cell. Measure and bound it on that cell
+  before using simulated jitter for entropy acceptance (open item 12).
+
+#### Transient-noise trials
+
+At each binding point, run at least eight fresh ngspice processes with
+mismatch disabled. For the ngspice-47 WaGauss build, the working assumption
+is that each process reruns the default generator initialization from its
+process ID. Distinct waveforms help detect accidental replay, and cross-run
+statistical independence remains unverified.
+
+For each run, record the run ID, design revision, deck hash, PDK revision,
+PVT point, sample clock, simulator build, runner version, noise-source
+settings, and the resulting waveform and jitter statistics. Preserve the
+process ID and runner's source-specific reproducibility note when available,
+alongside the simulator log.
+Report the run count and the unresolved replay and independence limitations
+with any aggregate. Treat this campaign as characterization until open
+item 5 closes.
+
+[klayout-tools PR #5876](https://github.com/2AMLogic/klayout-tools/pull/5876)
+closed #5772 by reporting source-specific reproducibility and allowing
+seeded `trrandom`. The chosen `trnoise` path still has no exposed,
+replayable seed. Replay the `agauss` mismatch draws using their separately
+recorded seeds and the [harness seeding procedure](../sim/harness/README.md#seeding-mismatch-and-monte-carlo-draws).
 
 ### 2. Jitter to phase, phase to entropy
 
@@ -419,11 +436,11 @@ period `T₀`, ring count N, ring power). All three must hold at once:
 2. **Sampler resolution.** Each ring's output is sampled by its own sampler
    cell, so the ring half-period must be long against the sampler's aperture:
    `T₀ ≥ 2 · A_s · margin`, with `A_s` the measured setup-plus-hold aperture
-   of the chosen sampler cell. The IHP library flip-flop `sg13g2_dfrbp_1`
-   has setup −0.037 to +0.515 ns and hold −0.339 to +0.064 ns at the typical
-   corner (P — its liberty timing tables), too slow to sample a ring of a few
-   hundred picoseconds; the sampler is a custom cell and its aperture is
-   measured, not assumed.
+   of the chosen sampler cell. The baseline uses a custom cell. Measure
+   paired setup and hold at the same data and clock slews over the relevant
+   corners, then apply the half-period criterion at the intended ring
+   period. The suitability of the library flip-flop `sg13g2_dfrbp_1` remains
+   open pending equivalent paired timing evidence.
 3. **Injection tolerance.** N ≥ 2 with deliberately non-integer nominal
    frequency ratios, each ring on its own supply branch — the XOR-combined
    ring-array family whose injection tolerance Sunar–Martin–Stinson analyzed
@@ -548,6 +565,27 @@ of the table.
    takes priority over `test_req`. The raw tap continues in all enabled
    states, including start-up, re-run and `fault`.
 
+### Block fault acceptance trace
+
+Start qualified with both FIFO slots occupied, `data_ready = 0`,
+`data_valid = 1`, `trip_count = 0` and the fault flags clear. Drive the first
+trip with the raw RCT while stalling the FIFO. During the re-run, resume a
+healthy raw stream and drive the retrip on a per-ring liveness RCT. Repeat
+with `data_ready` rising for the first-trip edge to check same-edge transfer
+suppression.
+
+| Rising edge | Conditioned path | `fault` | `fault_src[2:0]` | `trip_count` |
+|---|---|---|---|---|
+| First trip (raw RCT) | `data_valid = 0` for the edge, no transfer, both queued words invalidated and CRC state cleared | 0 | `000` | 1 |
+| Valid samples in the re-run before a retrip | `data_valid = 0`, no transfer even with `data_ready = 1` | 0 | `000` | 1 |
+| Retrip (per-ring liveness RCT) within the `L` valid re-run samples, including the last-sample case | `data_valid = 0`, no transfer or requalification | 1 | `100` | 1 |
+
+Check that the raw tap stays active throughout. In a separate run without a
+retrip, let qualification finish and check that the first available word
+comes from 128 fresh accepted samples. The single-trip
+[`HealthMonitor` smoke fixture](../verification/README.md#the-fixture)
+checks RCT/APT timing. The block bench checks this FIFO and fault trace.
+
 ## Area and area efficiency
 
 `AREA` is the absolute bound: the drawn bounding box of the top-level block.
@@ -647,9 +685,13 @@ Each names its gate. None blocks design work on the rows it does not touch.
    campaign.
 4. **Routed body ties and supply isolation** — unverified. Gate for PDN
    on the pinned tapless library.
-5. **Transient-noise seed recordability** — klayout-tools#5772. Until it
-   closes, transient-noise evidence states its seeds are pid-sourced and
-   unreproducible.
+5. **Transient-noise replay and independence** — open for the selected
+   `trnoise` source after klayout-tools PR #5876. To close, document how the
+   simulator generates separate trial streams and the basis for treating
+   them as independent, record each effective seed or replay key, and
+   reproduce the noise waveform with it on the recorded deck and tool
+   build. Until then, report fresh-process trials as characterization with
+   the limitations under [Transient-noise trials](#transient-noise-trials).
 6. **PDK pin.** This document reads IHP-Open-PDK release v0.3.0, commit
    [`5cccb161`](https://github.com/IHP-GmbH/IHP-Open-PDK/commit/5cccb161f7492697cfa52eb14dc03beb00bdca9e),
    the release the fleet's PDK bootstrap pins and sanity-checks. A later
