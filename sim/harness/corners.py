@@ -17,6 +17,11 @@ GENERIC CORE:
   sections to typical so a corner-runner self-test can prove that switching
   corners actually changes what gets simulated, rather than silently
   simulating typical everywhere no matter what was asked for.
+- ``Corner.statistical`` -- whether a corner's model sections make the
+  simulator draw random variates per device (a mismatch / Monte Carlo twin
+  whose cards call ``agauss`` and friends). A block sets it when it
+  registers such a corner; ``cli run --seed`` is what makes its points
+  reproducible, and a recorded run of one without a seed is refused.
 
 EXTENSION POINT -- corner sections don't generalize across PDKs (a PDK's
 ``.lib`` section names for "fast", "slow", or a device family other than MOS
@@ -57,11 +62,17 @@ FAMILIES: tuple[str, ...] = ("mos",)
 @dataclass(frozen=True)
 class Corner:
     """A named process corner: an ordered list of model ``.lib`` sections,
-    one per entry in :data:`FAMILIES`."""
+    one per entry in :data:`FAMILIES`.
+
+    ``statistical`` marks a corner whose sections draw random variates per
+    device instance (a mismatch or Monte Carlo twin): each of its points is
+    one sample, reproducible only through a seed (``runner.run_point``).
+    """
 
     name: str
     sections: tuple[str, ...]
     description: str = ""
+    statistical: bool = False
 
 
 #: The classic five MOS corners. Section names match FAMILIES = ("mos",);
@@ -86,21 +97,30 @@ DEFAULT_CORNER_SET = "mos"
 
 
 def register_corner(
-    name: str, sections: tuple[str, ...], description: str = "", *, sets: tuple[str, ...] = ()
+    name: str,
+    sections: tuple[str, ...],
+    description: str = "",
+    *,
+    sets: tuple[str, ...] = (),
+    statistical: bool = False,
 ) -> None:
     """Extension point: add a block-specific corner (and optionally the
     corner set(s) it belongs to) on top of the generic core.
 
     ``sections`` must have one entry per :data:`FAMILIES` in order -- add to
     ``FAMILIES`` first if this corner needs a device family the core does not
-    already sweep (e.g. a capacitor or resistor family).
+    already sweep (e.g. a capacitor or resistor family). ``statistical``
+    marks a corner whose sections draw random variates (see
+    :class:`Corner`); the generic corners never do.
     """
     if len(sections) != len(FAMILIES):
         raise ValueError(
             f"corner {name!r}: {len(sections)} section(s) given, "
             f"expected one per family {FAMILIES!r}"
         )
-    CORNERS[name] = Corner(name=name, sections=sections, description=description)
+    CORNERS[name] = Corner(
+        name=name, sections=sections, description=description, statistical=statistical
+    )
     for set_name in sets:
         CORNER_SETS[set_name] = CORNER_SETS.get(set_name, ()) + (name,)
 

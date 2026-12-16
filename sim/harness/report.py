@@ -667,7 +667,8 @@ def build_record(
             seen.add(point.corner.name)
             corners.append(
                 {"name": point.corner.name, "sections": list(point.corner.sections),
-                 "description": point.corner.description}
+                 "description": point.corner.description,
+                 "statistical": point.corner.statistical}
             )
 
     return {
@@ -760,6 +761,21 @@ def write_netlist_snapshot(tb: Testbench, experiment_dir: Path, record_id: str) 
     return path
 
 
+def _seed_detail(point: dict) -> str:
+    """A point's seed and draw-set digest for the raw-evidence line: what
+    makes a statistical point re-derivable, or nothing for an unseeded one."""
+    if point.get("seed") is None:
+        return ""
+    detail = f" (seed {point['seed']}"
+    if point.get("draw_set_sha256"):
+        devices = point.get("draw_set_devices")
+        plural = "" if devices == 1 else "s"
+        detail += (
+            f", draw set sha256 {point['draw_set_sha256']}, {devices} device{plural}"
+        )
+    return detail + ")"
+
+
 def _coverage_line(record: dict) -> str:
     cov = _coverage_from_record(record)
     if cov is None:
@@ -801,7 +817,11 @@ def render_markdown(record: dict) -> str:
     grid = record["grid"]
     lines += [
         "- **Corner matrix run**:",
-        "  - Process: " + ", ".join(c["name"] for c in grid["corners"]),
+        "  - Process: "
+        + ", ".join(
+            c["name"] + (" (statistical)" if c.get("statistical") else "")
+            for c in grid["corners"]
+        ),
         "  - Temperature: " + ", ".join(f"{t:g} C" for t in grid["temperatures_c"]),
         "  - Supply: " + ", ".join(f"{v:.2f} V" for v in grid["supplies_v"]),
         f"  - Requested matrix coverage: {grid['points']} points requested",
@@ -899,8 +919,10 @@ def render_markdown(record: dict) -> str:
             "",
         ]
         for point in record.get("points", []):
-            line = (f"- `{point['corner_id']}` {point['status']}: "
-                    f"log `{point['log']}`, deck `{point['deck']}`")
+            line = (
+                f"- `{point['corner_id']}` {point['status']}{_seed_detail(point)}: "
+                f"log `{point['log']}`, deck `{point['deck']}`"
+            )
             if point.get("message"):
                 line += f" — {point['message']}"
             lines.append(line)
