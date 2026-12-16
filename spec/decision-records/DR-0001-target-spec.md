@@ -63,6 +63,9 @@ related: "issue #1 (origin), #2 (T1 item 10 manifest and CI), #3 (simulation and
   settings for mismatch selection and the evidence required for each row.
 - 2026-12-16: **Revision after Judge review of `e0cb665`.** §10 requires
   local passive mismatch draws at the selected passive process settings.
+- 2026-12-16: **Revision after Judge review of `0755222`.** §6 defines
+  the transfer count on a host-requested restart. §10 aligns the recording
+  gate with the specified 45-point analog grid.
 - What is ratified is the **architecture and verification scope** — the rows
   listed as `RATIFIED (scope)` in
   [`spec/target-spec.md`](../target-spec.md) "Row status". The ten
@@ -318,7 +321,10 @@ Disable alone and an enabled fault clear both retain the count. The
 [block fault acceptance trace](../target-spec.md#block-fault-acceptance-trace)
 starts with this initialization. It verifies flushing of a full, stalled
 FIFO on the first trip, the latched fault and source bit on a retrip, and
-counter retention through recovery.
+counter retention through recovery. An accepted `test_req` and an enabled
+fault clear each suppress transfer on the restart edge. The trace checks
+each control with a ready consumer and a queued word, then checks for an
+empty FIFO and a fresh first word after qualification.
 `HealthMonitor.fault` checks single-trip timing in the smoke fixture.
 
 Under the spec's healthy-source and conditional restart assumptions, the
@@ -404,12 +410,11 @@ further evidence (see spec open item 13).
 ### 10. Corner matrix and statistical campaigns
 
 - Analog SPICE: 5 MOS sections × 3 temperatures (−40, 25, 125 °C) × 3
-  supplies (1.08, 1.20, 1.32 V) = 45 points, full factorial, passive
-  families added where instantiated — the harness's default grid shape
-  (`sim/harness/corners.py`: five sections, ±10 % supply, three
-  temperatures), restated here because that module asks the block's spec to
-  state it. The harness's default nominal temperature is 27 °C; the block's
-  testbench manifests declare 25 °C instead, for the reason in §7.
+  supplies (1.08, 1.20, 1.32 V) = 45 points, full factorial. These are
+  the harness defaults. Its recording gate checks all 45 tuples against
+  these axes even when a manifest selects a smaller or different sweep.
+  For example, substituting 27 °C for 25 °C leaves 15 required tuples
+  missing. The 25 °C nominal matches the typical Liberty corner (§7).
 - Each instantiated resistor or capacitor family adds an independent axis
   with three settings, giving 45, 135 or 405 complete analog tuples. The
   nominal tuple uses typical passive sections.

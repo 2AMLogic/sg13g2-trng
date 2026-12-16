@@ -229,9 +229,11 @@ selection error) than it did before.
 
 ### Recording a subset of the PVT matrix
 
-The mandated matrix is at least three process corners at -40/27/125 C and
-nominal supply +/-10 %, with every process/temperature/supply tuple present
-(`report.matrix_conformance`). A **recorded** `run` whose selected points
+The SG13G2 TRNG matrix requires all five MOS corners (`tt`, `ff`, `ss`,
+`fs`, `sf`) at −40, 25 and 125 °C and 1.08, 1.20 and 1.32 V.
+`report.matrix_conformance` checks all 45 combinations. If a run adds an
+axis setting, it also checks every combination involving that setting.
+A **recorded** `run` whose selected points
 fall short of that is refused — one-line `error:` naming the gaps, exit 2 —
 unless it carries a nonblank justification:
 

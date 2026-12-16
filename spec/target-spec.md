@@ -134,11 +134,13 @@ block takes a sample. After a dequeue frees a slot, a new block starts on the
 next eligible sample. Raw sampling, the raw tap and every health test keep
 running throughout backpressure.
 
-A health trip suppresses `data_valid` for the transfer edge and blocks CRC
-admission on that sample. It invalidates both FIFO slots (including any reserved slot) and clears any
-partial or completed-but-not-enqueued CRC state. Disable, an accepted
-`test_req` and `clear_fault` also flush the conditioned path before
-requalification. After a passing start-up test, the first new block starts
+A health trip, an accepted `test_req` or an accepted `clear_fault` while
+enabled takes priority over a conditioned transfer. For each, the consumer
+samples `data_valid = 0` on that rising edge, even with a word queued and
+`data_ready = 1`. The edge transfers zero words and admits zero CRC samples.
+It invalidates both FIFO slots, releases any reservation and clears partial
+or completed-but-not-enqueued CRC state. Disable also flushes the conditioned
+path. After a passing start-up test, the first new block starts
 with zero CRC state on the next sample. Only words from this new block or
 later can become valid.
 
@@ -164,6 +166,11 @@ with typical sections for all instantiated passives. The nominal temperature
 matches the digital library's typical corner at 25 °C, two degrees below
 the PDK card's extraction temperature (TNOM = 27 °C,
 `sg13g2_moslv_parm.lib` line 54) and inside its characterized range.
+
+For each instantiated passive setting combination, check all 45 requested
+MOS/temperature/supply tuples with the harness recording gate and reconcile
+them with successful per-point results. Record the passive sections used
+with each result. A missing tuple makes the sweep incomplete.
 
 **Digital rows** (Yosys/OpenROAD and cocotb against `sg13g2_stdcell`): the
 three 1.2 V-class corners IHP ships are *paired*, not a cross product —
@@ -346,7 +353,7 @@ whose only evidence can be silicon says so and is not claimed earlier.
 | `PWR` | Average `VDD` current over ≥ 1024 sample periods, all outputs loaded with 50 fF and toggling, `data_ready` high; analog at `mos_tt`/25 °C/1.20 V, typical passive sections, digital at `sg13g2_stdcell_typ_1p20V_25C`. Apply the power bound to the nominal roll-up. Report the analog-grid and three paired digital-corner power envelopes separately | SPICE for the analog partition; gate-level activity-based power for the digital partition; roll-up with both terms labelled | current measurement | — |
 | `AREA` | Bounding-box area of the top-level block in the committed GDS, guard ring included, pad ring excluded, read from `klt economy` | `klt economy` on the composed layout | — | — |
 | `AREA-EFF` | `klt economy` with `--area-eff-*` bounds from the row, on the same layout; `economy-review` verdict recorded beside the numbers | `klt economy --area-eff-...` report and the review artifact | — | — |
-| `IF` | cocotb benches: valid/ready protocol, raw tap available in every state including `fault`, `clear_fault` and `test_req` behaviour; fill and drain the two-word FIFO, check sample admission and oldest-first delivery, and check the [block fault trace](#block-fault-acceptance-trace). Separately trip with a partial CRC block and check flushing and fresh-only output after recovery. Check synchronization of the N + 1 partition crossings (`raw_bit` and each `ring_bit[i]`); STA on the three liberty corners with the stated loads | protocol benches; `klt sta` across the three corners | — | — |
+| `IF` | cocotb benches: valid/ready protocol, raw tap available in every state including `fault`, `clear_fault` and `test_req` behaviour; fill and drain the two-word FIFO, check sample admission and oldest-first delivery, and check the [block fault trace](#block-fault-acceptance-trace), including separate ready-consumer restart edges for both controls. Separately trip with a partial CRC block and check flushing and fresh-only output after recovery. Check synchronization of the N + 1 partition crossings (`raw_bit` and each `ring_bit[i]`); STA on the three liberty corners with the stated loads | protocol benches; `klt sta` across the three corners | — | — |
 | `PDN` | The three reads of `flow/README.md` on the routed digital partition; every `klt place-and-route` request carries a `power` block | `klt place-and-route`, `klt lvs` (`reference.form: gate-level-verilog`), `klt erc` reports | — | `GATE` (routed connectivity and body-tie evidence — see "Power delivery") |
 | `CORNERS` | Audit each row against its test condition above. Reconcile the full analog tuple manifest, three paired STA reports and the selected and omitted mismatch tuples with the campaign definitions | Row-linked functional and layout reports, sweep envelopes, pointwise yield and [transient-noise trial records](#transient-noise-trials) | corner and operating-life characterization | `TOOL-GAP` (transient-noise replay and independence) |
 
@@ -652,6 +659,22 @@ retrip, let qualification finish and check that the first available word
 comes from 128 fresh accepted samples. The single-trip
 [`HealthMonitor` smoke fixture](../verification/README.md#the-fixture)
 checks RCT/APT timing. The block bench checks this FIFO and fault trace.
+
+Exercise the two host-requested restarts in separate runs. For each, start
+enabled and qualified with healthy samples, `data_ready = 0`, one known
+word queued and `data_valid = 1`. Before the next rising edge, raise
+`data_ready` and assert only the indicated control. Count words received
+from the values at the consumer pins on the edge, then check the FIFO.
+
+| Control sampled on rising edge | Consumer on that edge | Conditioned path immediately after edge |
+|---|---|---|
+| Accepted `test_req = 1` | `data_ready = 1`, `data_valid = 0`, zero transfers | FIFO empty, no slot reserved, CRC cleared, qualification pending |
+| Enabled `clear_fault = 1` | `data_ready = 1`, `data_valid = 0`, zero transfers | FIFO empty, no slot reserved, CRC cleared, qualification pending |
+
+Release the control and keep `data_ready = 1`. In both runs check that
+`trip_count` is unchanged and that no transfer occurs during the `L` valid
+qualification samples. Use a fresh 128-sample block whose expected CRC
+differs from the flushed word. Check that its CRC is the first word received.
 
 ## Area and area efficiency
 
