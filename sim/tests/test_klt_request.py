@@ -863,6 +863,41 @@ class FleetGridTests(HarnessCase):
         results, _ = self.run_grid(on_result=seen.append)
         self.assertEqual(seen, results)
 
+    def test_a_seeded_point_is_held_to_the_same_acknowledgement_on_the_fleet(self):
+        ack = "Seed value for random number generator is set to 42\n"
+        listing = "".join(
+            line + "\n"
+            for line in (
+                "\t1 : .param vdd_val=1.2",
+                "\t2 : vvdd vdd 0 dc 1.2",
+                "\t3 : r1 out 0 1k",
+                "\t4 : .end",
+            )
+        )
+
+        def seeded_run(stdout: str, attempt: int) -> list:
+            self.workdir = self.root / f"run{attempt}"
+            self.bundle = self.root / f"bundle{attempt}"
+            units = {p.corner_id: {"streams": (stdout, "")} for p in self.points}
+            results, _ = self.run_grid(fleet=FakeFleet(units=units), seed=42)
+            return results
+
+        results = seeded_run(NGSPICE_OUT, 1)
+        self.assertEqual({r.status for r in results}, {"failed"})
+        self.assertIn("did not acknowledge seed 42", results[0].message)
+        results = seeded_run(ack + NGSPICE_OUT, 2)
+        self.assertIn("printed no expanded deck for seed 42", results[0].message)
+        results = seeded_run(ack + listing + NGSPICE_OUT, 3)
+        self.assertEqual([r.status for r in results], ["ok"] * 3)
+        self.assertEqual(
+            [(r.seed, r.draw_set) for r in results],
+            [(42, ("vvdd vdd 0 dc 1.2", "r1 out 0 1k"))] * 3,
+        )
+        self.assertTrue(all(r.draw_set_sha256 for r in results))
+        deck = (self.bundle / "tt_27c_1.20v.spice").read_text()
+        self.assertIn(".options seed=42 seedinfo", deck)
+        self.assertIn("listing e", deck)
+
 
 class EvidenceRecordTests(HarnessCase):
     def record(self, results) -> dict:

@@ -17,15 +17,34 @@ testbench can instantiate without hardcoding a metal-stack assumption. A
 block with no such need passes nothing; the generic core never assumes one
 exists.
 
+STATISTICAL DRAWS -- ``seed``: a deck whose model cards call ngspice's random
+functions (``agauss``, ``gauss``, ``aunif``, ``unif``: a mismatch or Monte
+Carlo corner) draws once per device instance while ngspice expands the
+circuit, and an unseeded ngspice seeds its generator from the process id, so
+no two runs of the same deck draw the same values. :func:`compose_deck` with
+a ``seed`` writes ``.options seed=<N> seedinfo`` into the deck: ngspice
+applies ``.option seed=N`` while it collects the options, before any
+subcircuit is expanded (ngspice-47, ``src/frontend/inp.c`` ``eval_opt``),
+and ``seedinfo`` makes it print the seed it applied. The ``rndseed`` shell
+variable (``set rndseed=N``, ``pre_set rndseed=N``, ``.spiceinit``) does not
+reach these functions: only the control-language random functions call
+``checkseed`` (``src/maths/cmaths/cmath2.c``), so it is deliberately not
+used here. A seeded deck also runs ``listing e``, which prints the expanded
+circuit with every parameter evaluated -- the draw set -- into the log.
+:func:`run_point` refuses to call a seeded point ``ok`` unless the
+acknowledgement and that listing are both in the output, and records the
+seed and a digest of the draw set on the :class:`PointResult`.
+
 DISPATCH: :func:`run_grid` runs a one-point grid on this host, as before,
 and hands a multi-point grid to the batch fleet as one ``klt sim`` deck-list
 request (:mod:`harness.klt_request` holds the routing rule, the request and
 the report contract).  Both backends mint their results through the same
-:func:`result_from_output`, from the same deck :func:`stage_point` composed;
-the fleet's report's job id rides every result as ``dispatch`` into the
-record's ``environment.backend``.  A deck bound for the fleet is composed
-``portable`` (see :func:`compose_deck``); a failed submission raises and is
-never replaced by a local run.
+:func:`result_from_output` -- so a seeded point is held to the same
+acknowledgement and listing wherever it ran -- from the same deck
+:func:`stage_point` composed; the fleet's report's job id rides every result
+as ``dispatch`` into the record's ``environment.backend``.  A deck bound for
+the fleet is composed ``portable`` (see :func:`compose_deck``); a failed
+submission raises and is never replaced by a local run.
 """
 
 from __future__ import annotations
@@ -57,6 +76,30 @@ DEFAULT_TIMEOUT_S = 300
 
 #: The environment variable a portable deck names the PDK root through.
 PDK_ROOT_VAR = "PDK_ROOT"
+
+#: Seeds ngspice accepts. ``.option seed=N`` is read with ``atoi`` into a C
+#: ``int`` and ``setseed N`` refuses anything outside 1 .. INT_MAX
+#: (ngspice-47: ``inp.c`` ``eval_opt``, ``randnumb.c`` ``com_sseed``); 0 and
+#: negatives are skipped with a warning, which would leave the point unseeded
+#: with nothing in the deck to show for it.
+SEED_MIN = 1
+SEED_MAX = 2**31 - 1
+
+#: What ngspice prints when it applies a seed (``randnumb.c`` ``com_sseed``).
+_SEED_ACK = "Seed value for random number generator is set to {}"
+_SEED_ACK_RE = re.compile(
+    r"^Seed value for random number generator is set to (-?\d+)\s*$", re.MULTILINE
+)
+
+#: One card of the expanded listing ``listing e`` prints: ``%6d : <card>``
+#: (``inp.c`` ``inp_list``, ``LS_LOGICAL``). Dot-cards are directives; every
+#: other card is a device instance with its parameters evaluated.
+_LISTING_CARD_RE = re.compile(r"^\s*\d+ : (.*)$")
+
+#: ``seed=`` inside a manifest ``options`` entry. ngspice's own test for a
+#: seed on an ``.option`` line is ``strstr(line, "seed=")``; the harness
+#: case-folds so a capitalised spelling cannot slip past it.
+_SEED_OPTION_RE = re.compile(r"seed=", re.IGNORECASE)
 
 # `print` output for a length-1 vector: "m_vout = 6.9043645202e-01"
 _MEAS_RE = re.compile(r"^\s*m_(\w+)\s*=\s*([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)\s*$")
@@ -135,12 +178,101 @@ def ngspice_version() -> str:
     return out.strip().splitlines()[0] if out.strip() else "unknown"
 
 
+def validate_seed(seed: int | None) -> int | None:
+    """``seed`` when it is ``None`` or an integer ngspice accepts, else ValueError.
+
+    ``None`` is an unseeded run. Anything else must be an ``int`` (not a
+    bool, a float or a numeric string) in :data:`SEED_MIN` .. :data:`SEED_MAX`.
+    """
+    if seed is None:
+        return None
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError(
+            f"seed must be an integer from {SEED_MIN} to {SEED_MAX}, got {seed!r}"
+        )
+    if not SEED_MIN <= seed <= SEED_MAX:
+        raise ValueError(
+            f"seed {seed} is outside the range ngspice accepts "
+            f"({SEED_MIN} to {SEED_MAX})"
+        )
+    return seed
+
+
+def seed_option(seed: int) -> str:
+    """The deck line that seeds a point, with ngspice's acknowledgement on."""
+    return f".options seed={seed} seedinfo"
+
+
+def check_seed_options(tb: Testbench, seed: int | None) -> None:
+    """Refuse a manifest ``options`` entry that sets ``seed=`` while the
+    harness seeds with ``seed``: two definitions of one seed would compete
+    in the deck, and only the harness's is recorded with the point. Raises
+    ValueError naming the testbench and the entries; a no-op without a seed.
+    """
+    if seed is None:
+        return
+    competing = [option for option in tb.options if _SEED_OPTION_RE.search(option)]
+    if competing:
+        raise ValueError(
+            f"{tb.name}: options {', '.join(map(repr, competing))} set a seed; "
+            f"pass it as the harness's seed={seed!r} instead, so the deck, the log "
+            "and the record all state the seed the point was simulated with"
+        )
+
+
+def seed_acknowledged(text: str, seed: int) -> bool:
+    """Does ngspice's output say it applied ``seed``? (:data:`_SEED_ACK`)"""
+    return str(seed) in _SEED_ACK_RE.findall(text)
+
+
+def expanded_devices(text: str) -> tuple[str, ...]:
+    """Device cards of the expanded listing (``listing e``) in ngspice output.
+
+    Every listed card with its parameters evaluated, in deck order, with the
+    directives dropped and the listing's closing ``.end`` ending it: for a
+    seeded deck these cards are the values the statistical functions drew,
+    as ngspice prints them. Empty when the output holds no listing.
+    """
+    devices: list[str] = []
+    for line in text.splitlines():
+        match = _LISTING_CARD_RE.match(line)
+        if not match:
+            continue
+        card = match.group(1).strip()
+        if card.casefold() == ".end":
+            break
+        if not card.startswith("."):
+            devices.append(card)
+    return tuple(devices)
+
+
+def draw_set_sha256(devices: tuple[str, ...]) -> str:
+    """Digest of a draw set (:func:`expanded_devices`); empty for none."""
+    if not devices:
+        return ""
+    return hashlib.sha256("\n".join(devices).encode("utf-8")).hexdigest()
+
+
+def seed_convention(seed: int) -> str:
+    """The statistical-convention statement of a record whose run used ``seed``."""
+    return (
+        f"ngspice `{seed_option(seed)}` in every point's deck: each point is its own "
+        f"ngspice process seeded with {seed} before any subcircuit is expanded, so the "
+        "netlist random functions (agauss, gauss, aunif, unif) redraw the same values "
+        "for the same deck on the same ngspice build. Each point's log holds ngspice's "
+        "seed acknowledgement and the expanded deck (`listing e`) with every draw "
+        "evaluated; the point's `draw_set_sha256` digests those device cards. An "
+        "unseeded run is seeded from the process id and cannot be re-derived."
+    )
+
+
 def compose_deck(
     tb: Testbench,
     pdk: Pdk,
     point: PvtPoint,
     num_threads: int = 0,
     extra_subckts: ExtraSubckts | None = None,
+    seed: int | None = None,
     portable: bool = False,
 ) -> str:
     """Build the complete, self-contained ngspice deck for one PVT point.
@@ -155,6 +287,12 @@ def compose_deck(
     contended host.
 
     ``extra_subckts`` -- see the module docstring's EXTENSION POINT.
+
+    ``seed`` -- see STATISTICAL DRAWS in the module docstring. ``None``
+    (default) composes exactly the deck it always did; an integer adds
+    ``.options seed=<N> seedinfo`` ahead of the manifest's own options and
+    ``listing e`` as the control block's first command. A manifest
+    ``options`` entry that sets ``seed=`` competes with it and is refused.
 
     ``portable`` changes only how the deck spells its file paths, so
     ``klt sim`` can ship it to the fleet byte-for-byte: the PDK's model
@@ -178,6 +316,8 @@ def compose_deck(
     # checked here as well so a hand-built Testbench cannot bypass the
     # load-time validation.
     validate_fragment_param_ownership(tb)
+    seed = validate_seed(seed)
+    check_seed_options(tb, seed)
 
     def _pdk_file(path: Path, rel: str) -> str:
         return runner_ref(pdk, rel) if portable else str(absolute_path(path))
@@ -197,9 +337,11 @@ def compose_deck(
 
     lines += ["", f"* ---- {pdk.name} models -----------------------------------------------"]
     if pdk.design_include is not None:
-        lines.append(f'.include "{_pdk_file(pdk.design_include, pdk.design_include_rel)}"')
+        design = _pdk_file(pdk.design_include, pdk.design_include_rel)
+        lines.append(f'.include "{design}"')
     for section in point.corner.sections:
-        lines.append(f'.lib "{_pdk_file(pdk.model_lib, pdk.model_lib_rel)}" {section}')
+        model_lib = _pdk_file(pdk.model_lib, pdk.model_lib_rel)
+        lines.append(f'.lib "{model_lib}" {section}')
 
     if extra_subckts is not None:
         lines += ["", *_hook_lines(extra_subckts(pdk), pdk, portable)]
@@ -208,6 +350,16 @@ def compose_deck(
         "",
         f".temp {point.temp_c!r}",
     ]
+    if seed is not None:
+        lines += [
+            "",
+            "* ---- statistical draws " + "-" * 44,
+            "* .options seed=N is applied while ngspice collects the options, before",
+            "* any subcircuit is expanded, so it pins agauss/gauss/aunif/unif, and",
+            "* seedinfo makes ngspice print the seed it applied; `listing e` in the",
+            "* control block prints the expanded deck: every draw, evaluated.",
+            seed_option(seed),
+        ]
     for option in tb.options:
         lines.append(f".options {option}")
 
@@ -224,6 +376,8 @@ def compose_deck(
     ]
     if num_threads:
         lines.append(f"set num_threads={num_threads}")
+    if seed is not None:
+        lines.append("listing e")
     lines += [f"  {analysis}" for analysis in tb.analyses]
     for name, expr in tb.measure.items():
         lines.append(f"  let m_{name} = {expr}")
@@ -248,11 +402,26 @@ class PointResult:
     #: :meth:`as_dict` turns them into ``base``-relative references.
     deck_path: Path | None = field(default=None, repr=False, compare=False)
     log_path: Path | None = field(default=None, repr=False, compare=False)
+    #: The seed this point's deck carried (``None``: unseeded), and the
+    #: device cards of the expanded listing ngspice printed for it -- the
+    #: values its statistical functions drew (:func:`expanded_devices`).
+    seed: int | None = None
+    draw_set: tuple[str, ...] = field(default=(), repr=False, compare=False)
     #: Where this point ran, as :func:`klt_request.dispatch_record` states
     #: it: empty until a grid dispatch filled it in.  A record reads the
     #: grid's one dispatch from its results (``report.build_record``); it is
     #: not repeated per point in ``as_dict``.
     dispatch: dict = field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def draw_set_sha256(self) -> str:
+        """Digest of :attr:`draw_set`; empty when nothing was drawn or listed."""
+        return draw_set_sha256(self.draw_set)
+
+    @property
+    def draw_set_devices(self) -> int:
+        """Number of device cards in :attr:`draw_set`."""
+        return len(self.draw_set)
 
     @staticmethod
     def _ref(name: str, path: Path | None, base: Path | None) -> str:
@@ -283,6 +452,11 @@ class PointResult:
             record["missing_measurements"] = self.missing
         if self.message:
             record["message"] = self.message
+        if self.seed is not None:
+            record["seed"] = self.seed
+        if self.draw_set:
+            record["draw_set_sha256"] = self.draw_set_sha256
+            record["draw_set_devices"] = self.draw_set_devices
         return record
 
 
@@ -323,6 +497,8 @@ class StagedDeck:
     #: compared against it.
     deck_sha256: str
     measure_names: tuple[str, ...] = ()
+    #: The seed the deck carries (``None``: unseeded); see STATISTICAL DRAWS.
+    seed: int | None = None
 
     @property
     def refs(self) -> dict:
@@ -341,6 +517,7 @@ def stage_point(
     log_dir: Path | None = None,
     num_threads: int = 0,
     extra_subckts: ExtraSubckts | None = None,
+    seed: int | None = None,
     portable: bool = False,
 ) -> StagedDeck:
     """Compose one PVT point's deck and write it; run nothing.
@@ -355,26 +532,30 @@ def stage_point(
     the result's ``deck`` names that retained copy. ``log_dir`` defaults to
     ``workdir`` so a throwaway run does not touch the evidence tree.
 
+    ``seed`` -- see STATISTICAL DRAWS in the module docstring; an invalid
+    seed raises ValueError before any directory is created.
+
     A ``portable`` deck (see :func:`compose_deck`) includes the testbench
     fragment by its bare name, so the captured fragment is also written
     beside the deck -- the same bytes :func:`testbench.freeze` retains, from
     which every hash in a record derives.
     """
+    seed = validate_seed(seed)
     workdir = absolute_path(workdir)
     log_dir = workdir if log_dir is None else absolute_path(log_dir)
-    workdir.mkdir(parents=True, exist_ok=True)
-    log_dir.mkdir(parents=True, exist_ok=True)
     deck_path = workdir / f"{point.corner_id}.spice"
-    log_path = log_dir / f"{point.corner_id}.log"
     fragment = workdir / tb.include_path.name
     if portable and fragment == deck_path:
         raise ValueError(
             f"{tb.name}: the netlist fragment {fragment.name!r} is also this point's "
             "deck name, so a portable deck cannot stage it beside itself"
         )
+    workdir.mkdir(parents=True, exist_ok=True)
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / f"{point.corner_id}.log"
     deck_text = compose_deck(
         tb, pdk, point, num_threads=num_threads, extra_subckts=extra_subckts,
-        portable=portable,
+        seed=seed, portable=portable,
     )
     deck_path.write_text(deck_text)
     kept_deck = deck_path
@@ -391,6 +572,7 @@ def stage_point(
         log_path=log_path,
         deck_sha256=hashlib.sha256(deck_path.read_bytes()).hexdigest(),
         measure_names=tuple(tb.measure),
+        seed=seed,
     )
 
 
@@ -401,12 +583,14 @@ def result_from_output(
 
     The one grading every backend shares: the local ``ngspice -b`` and a
     fleet worker's captured streams go through it alike, so a measurement
-    means the same thing wherever it was taken.  ``output`` is the engine's
+    means the same thing wherever it was taken and a seeded point is held
+    to the same acknowledgement and listing.  ``output`` is the engine's
     stdout then stderr, which is also kept as the point's log. Never raises
     for simulation failure.
     """
     staged.log_path.write_text(output)
     point = staged.point
+    seed = staged.seed
     measurements = parse_measurements(output)
     missing = [name for name in staged.measure_names if name not in measurements]
     first_error = next(
@@ -416,8 +600,23 @@ def result_from_output(
     # float() accepts overflow such as "1e999" -> inf; a nonfinite measurement
     # is never a result. Kept in `measurements` (and the raw log) for debugging.
     nonfinite = [n for n, v in measurements.items() if not math.isfinite(v)]
+    # A seeded point is reproducible evidence only if the simulator said it
+    # applied the seed and printed the deck the draws were evaluated in.
+    devices = expanded_devices(output) if seed is not None else ()
+    seed_problem = ""
+    if seed is not None and not seed_acknowledged(output, seed):
+        seed_problem = (
+            f"ngspice did not acknowledge seed {seed} "
+            f"(no '{_SEED_ACK.format(seed)}' line): the point's random draws "
+            "cannot be re-derived"
+        )
+    elif seed is not None and not devices:
+        seed_problem = (
+            f"ngspice printed no expanded deck for seed {seed} ('listing e' listed no "
+            "device): the draw set was not captured"
+        )
 
-    if missing or bad_exit or first_error or nonfinite:
+    if missing or bad_exit or first_error or nonfinite or seed_problem:
         # Raw log and any parsed measurements stay available for debugging,
         # but the point is never "ok": complete measurements do not excuse a
         # failed process or a fatal diagnostic.
@@ -429,6 +628,8 @@ def result_from_output(
             message = f"ngspice exit {returncode}"
             if missing:
                 message += ", measurements missing: " + ", ".join(missing)
+        elif seed_problem:
+            message = seed_problem
         else:
             message = f"ngspice exit {returncode}, no measurements parsed"
         if nonfinite and not (first_error or bad_exit):
@@ -443,6 +644,8 @@ def result_from_output(
             measurements=measurements,
             missing=missing,
             seconds=seconds,
+            seed=seed,
+            draw_set=devices,
             **staged.refs,
             message=message,
         )
@@ -452,6 +655,8 @@ def result_from_output(
         status="ok",
         measurements=measurements,
         seconds=seconds,
+        seed=seed,
+        draw_set=devices,
         **staged.refs,
     )
 
@@ -465,6 +670,7 @@ def run_point(
     log_dir: Path | None = None,
     num_threads: int = 0,
     extra_subckts: ExtraSubckts | None = None,
+    seed: int | None = None,
 ) -> PointResult:
     """Simulate one PVT point. Never raises for simulation failure.
 
@@ -478,10 +684,16 @@ def run_point(
     parameters and control block), and the result's ``deck`` names that
     retained copy. ``log_dir`` defaults to ``workdir`` so a throwaway run
     does not touch the evidence tree.
+
+    ``seed`` -- see STATISTICAL DRAWS in the module docstring. A seeded
+    point is ``ok`` only when ngspice acknowledged the seed and printed the
+    expanded deck; otherwise it is ``failed`` with a message saying which is
+    missing, because its draws could not be re-derived. An invalid seed
+    raises ValueError before any directory is created.
     """
     staged = stage_point(
         tb, pdk, point, workdir, log_dir=log_dir, num_threads=num_threads,
-        extra_subckts=extra_subckts,
+        extra_subckts=extra_subckts, seed=seed,
     )
 
     started = time.monotonic()
@@ -514,6 +726,7 @@ def run_point(
             point=staged.point,
             status="error",
             seconds=elapsed,
+            seed=staged.seed,
             **staged.refs,
             message=f"ngspice timed out after {timeout_s}s",
         )
@@ -532,11 +745,17 @@ def run_grid(
     log_dir: Path | None = None,
     num_threads: int = 0,
     extra_subckts: ExtraSubckts | None = None,
+    seed: int | None = None,
     backend: str | None = None,
     outputs: tuple[str, ...] = (),
     submitter=None,
 ) -> list[PointResult]:
     """Run every PVT point; results come back in grid order regardless of jobs.
+
+    ``seed`` is passed to every point: each point is its own ngspice process,
+    so one seed makes the whole grid reproducible. A Monte Carlo campaign
+    over one point is one :func:`run_point` call per sample with its own
+    seed, not a ``seed`` per grid.
 
     ``backend`` selects where the grid runs (:func:`klt_request.route`):
     ``None`` keeps a one-point grid on this host's ``ngspice -b`` and sends
@@ -554,6 +773,7 @@ def run_grid(
     # Refuse before any worker starts: points sharing an id would overwrite
     # each other's deck/log in the shared workdir and evidence directory.
     check_unique_artifact_ids(points)
+    seed = validate_seed(seed)
     routing = klt_request.route(len(points), backend)
     # Resolve once, up front, so every worker agrees on the same directories.
     workdir = absolute_path(workdir)
@@ -562,7 +782,7 @@ def run_grid(
         return _run_on_fleet(
             tb, pdk, points, workdir, timeout_s=timeout_s, on_result=on_result,
             log_dir=log_dir, num_threads=num_threads, extra_subckts=extra_subckts,
-            outputs=outputs, submitter=submitter, routing=routing,
+            seed=seed, outputs=outputs, submitter=submitter, routing=routing,
         )
     results: list[PointResult | None] = [None] * len(points)
 
@@ -570,7 +790,7 @@ def run_grid(
         index, point = index_point
         result = run_point(
             tb, pdk, point, workdir, timeout_s=timeout_s, log_dir=log_dir,
-            num_threads=num_threads, extra_subckts=extra_subckts,
+            num_threads=num_threads, extra_subckts=extra_subckts, seed=seed,
         )
         result.dispatch = klt_request.dispatch_record(routing)
         results[index] = result
@@ -599,6 +819,7 @@ def _run_on_fleet(
     log_dir: Path | None,
     num_threads: int,
     extra_subckts: ExtraSubckts | None,
+    seed: int | None,
     outputs: tuple[str, ...],
     submitter,
     routing: "klt_request.Routing",
@@ -608,7 +829,7 @@ def _run_on_fleet(
     staged = [
         stage_point(
             tb, pdk, point, workdir, log_dir=log_dir, num_threads=num_threads,
-            extra_subckts=extra_subckts, portable=True,
+            extra_subckts=extra_subckts, seed=seed, portable=True,
         )
         for point in points
     ]
@@ -664,8 +885,8 @@ def _fleet_point_result(
 
     def _error(message: str, seconds: float = 0.0) -> PointResult:
         return PointResult(
-            point=staged.point, status="error", seconds=seconds, **staged.refs,
-            message=message,
+            point=staged.point, status="error", seconds=seconds, seed=staged.seed,
+            **staged.refs, message=message,
         )
 
     if outcome is None:

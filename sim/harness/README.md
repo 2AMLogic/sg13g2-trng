@@ -19,15 +19,15 @@ re-derive it.
 | Module | Generic core covers |
 |---|---|
 | `pdk.py` | PDK discovery: env var / `PDK_ROOT` / `sim/pdk.local.json` / `sim/pdk.json` / built-in search-root resolution order. PDK name, variant scheme, and model-file paths come from `sim/pdk.json` (block-authored config, not part of this package) rather than being hardcoded. |
-| `corners.py` | The classic five MOS process corners (`tt`/`ff`/`ss`/`fs`/`sf`) as the default corner set, plus the PVT-grid arithmetic (`Corner`, `PvtPoint`, `build_grid`, `supply_points`, `resolve_corners`) and the `sabotage()` negative control. |
+| `corners.py` | The classic five MOS process corners (`tt`/`ff`/`ss`/`fs`/`sf`) as the default corner set, plus the PVT-grid arithmetic (`Corner`, `PvtPoint`, `build_grid`, `supply_points`, `resolve_corners`), the `Corner.statistical` marker for corners whose sections draw random variates, and the `sabotage()` negative control. |
 | `toolchain.py` | Toolchain pin/drift checking against `sim/toolchain.json` (PDK version, ngspice floor, Python floor). Fully generic already — no block-specific content. |
 | `testbench.py` | The `tb.json` manifest schema: netlist-fragment discipline (forbidden directives and reserved PVT parameter names the harness owns), `checks` validation, `netlist_provenance` semantics. Fully generic already. |
-| `runner.py` | `compose_deck()` — assembles one complete ngspice deck from a testbench fragment, the resolved PDK's models, and one PVT point's corner sections. `stage_point()` / `result_from_output()` — write that deck, and grade one run of it from what the engine printed; the one grading every backend shares. `run_point()` / `run_grid()` execute it and parse measurements; `run_grid` routes a one-point grid to the local `ngspice -b` and a multi-point grid to the batch fleet as one `klt sim` request ("Batch backend" below). |
+| `runner.py` | `compose_deck()` — assembles one complete ngspice deck from a testbench fragment, the resolved PDK's models, and one PVT point's corner sections. `stage_point()` / `result_from_output()` — write that deck, and grade one run of it from what the engine printed; the one grading every backend shares. `run_point()` / `run_grid()` execute it and parse measurements; `run_grid` routes a one-point grid to the local `ngspice -b` and a multi-point grid to the batch fleet as one `klt sim` request ("Batch backend" below). A `seed` pins the deck's `agauss`-style draws and captures the resulting draw set (see "Seeding mismatch and Monte Carlo draws"). |
 | `klt_request.py` | The `klt sim` batch backend's contract: the local/batch routing rule, deck-list request composition, the submit command line (with `--wait-for-capacity`), and the fleet report's dispatch record and per-unit reader. Generic in content — nothing in it knows a PDK, a corner or a measurement — though the scaffold does not ship it. |
 | `evidence.py` | `BaseExtensions` — an open, unstructured evidence-record extension slot (`extra` dict + `notes`), so a fresh block has a working evidence path before it has ratified its own schema. |
 | `report.py` | Record-id minting (`<YYYYMMDD>-<HHMMSS>-<short-sha>`) and exclusive reservation of the record's `corners/<record-id>/` evidence bundle (raw per-point logs and composed decks, `INCOMPLETE` until the record is written), grid summaries, per-axis sensitivity, spec-check evaluation, and an append-only Markdown writer. |
 | `strict_json.py` | The `object_pairs_hook` both file loaders (`tb.json`, `toolchain.json`) decode through, refusing an object that declares the same key twice — the stdlib decoder would otherwise silently keep only the last value. Fully generic already — no block-specific content. |
-| `cli.py` | `list` / `run` / `selftest` subcommands wiring the above together. |
+| `cli.py` | `list` / `run` / `selftest` subcommands wiring the above together; `run --seed N` records a statistical corner reproducibly and refuses to record one without a seed. |
 
 Every module's docstring opens with a `GENERIC CORE` paragraph (what it is
 safe to use unmodified) and, where one exists, an `EXTENSION POINT`
@@ -174,10 +174,14 @@ From `sim/`:
 ```
 python3 -m harness.cli list
 python3 -m harness.cli run <experiment-slug> --corners mos
+python3 -m harness.cli run <experiment-slug> --corners tt_mismatch --seed 42
 python3 -m harness.cli selftest <experiment-slug>
 ```
 
-`run` takes `--backend auto|local|batch` for where the grid runs; see
+The `--seed` line is the one a corner that draws random variates needs
+before its result may be recorded; see "Seeding mismatch and Monte Carlo
+draws" below. `run` takes `--backend auto|local|batch` for where the grid
+runs; see
 ["Batch backend"](#batch-backend-a-multi-point-grid-as-one-klt-sim-request)
 below. `selftest` always runs its two grids on this host.
 
@@ -256,6 +260,80 @@ name a finished record of the same experiment, `sim/<slug>/records/<record-id>.m
 or the run is refused before anything is created (exit 2, error listing the
 nearest existing ids). Blank means no supersession; `--no-write` and
 `--sabotage` runs skip the check.
+
+### Seeding mismatch and Monte Carlo draws
+
+A corner whose model sections draw random variates -- marked
+`statistical` when a block registers it; here the `*_mismatch` twins, whose
+`sg13_lv` devices call `agauss` on `w`, `l`, `delvto` and `factuo` -- is one
+sample per run, and a sample nobody can redraw is not evidence. Measured on
+ngspice-47 (2026-12-16, source at tag `ngspice-47`):
+
+- **An unseeded run is never reproducible.** ngspice seeds its generator
+  with 1 at start-up (`src/main.c`) and then again from the *process id*
+  (`initw()`, `src/frontend/trannoise/wallace.c`, compiled in by the default
+  `WaGauss`) before any deck is read. Two runs of the same deck therefore
+  draw different values: the `tt_mismatch` period moved between 317.4 and
+  323.2 ps from run to run.
+- **`set rndseed=N` does not seed `agauss`.** The netlist random functions
+  (`agauss`, `gauss`, `aunif`, `unif`: `inp.c`, `numparam/xpressn.c`,
+  `parser/inpptree.c`) call the generator directly. Only the control-language
+  random functions (`cmath2.c`) call `checkseed()`, the one reader of the
+  `rndseed` variable. `set rndseed=42` and `pre_set rndseed=42` in the
+  control block left the draws unseeded (re-measured 2026-12-16), as did the
+  same through `.spiceinit` (PR #6).
+- **`.option seed=N` does.** `eval_opt()` (`inp.c`) applies it while ngspice
+  collects the options, before any subcircuit is expanded and any draw is
+  taken, wherever the line sits in the deck. `seedinfo` makes ngspice print
+  `Seed value for random number generator is set to N`. `pre_setseed N` works
+  as well; a plain `setseed N` in the control block is too late, the circuit
+  having been expanded already.
+
+`runner.compose_deck(..., seed=N)` -- and through it `run_point` and
+`run_grid` -- writes `.options seed=N seedinfo` into the deck and makes
+`listing e` the control block's first command, so the log holds both the
+acknowledgement and the expanded deck: every device card with its parameters
+evaluated, which is the draw set. `run_point` refuses to call a seeded point
+`ok` unless both are in the output, and records the seed, the draw set and
+its `draw_set_sha256` on the result.
+
+- `run <slug> --seed N` seeds every point of the grid with `N`. A
+  **recorded** run that selects a statistical corner without `--seed` is
+  refused (exit 2, before anything is created): its points could not be
+  re-derived. `--no-write` and `--sabotage` runs need no seed, and
+  `selftest` accepts `--seed` too.
+- The record states it three ways: the **Statistical convention** line
+  (mechanism and seed), `seed N, draw set sha256 ..., n devices` on each
+  point's raw-evidence line, and `(statistical)` beside the corner in the
+  matrix. The bundle keeps the deck that carried the seed and the log that
+  acknowledged it.
+- The manifest's own `options` must not set `seed=` when the harness seeds:
+  two definitions would compete, so composition refuses it.
+
+**To reproduce a recorded point**, run its retained deck
+(`corners/<record-id>/<corner-id>.spice`) again with the same ngspice build
+(`ngspice -b`, from a scratch directory), then compare the acknowledgement,
+the device cards of the `listing e` output against the recorded
+`draw_set_sha256`, and the measurements against the record. Reproducibility
+is scoped to what the seed controls: the same deck on the same ngspice
+build. Another build may draw another sequence from the same seed, adding or
+reordering devices changes which draw each one gets, and transient-noise
+sources are outside it -- `.options seed=` does not make `trnoise`
+replayable (2AMLogic/klayout-tools#3957), so a noise bench needs its own
+seeding decision before it records evidence.
+
+**A Monte Carlo campaign** is one `run_point` call per sample with its own
+seed: each sample is its own ngspice process, so a recorded derivation from
+a base seed (`seed + sample_index`, or a digest of the two) yields a sequence
+that is reproducible sample for sample. Record every sample's seed and
+digest the same way. `run_grid`'s single `seed` makes one grid reproducible;
+it does not sample.
+
+`klt sim` reaches the same mechanism from its request surface: a
+`monte_carlo` block derives a per-sample seed and writes it as
+`.options seed=` ("Seed contract" in its `sim.md`; klt 0.10.6.dev35,
+2026-12-16). The limitation this repository had met was in how it tried to
+seed, not in the tool.
 
 ### Where a run writes
 
@@ -360,7 +438,10 @@ graded by the same `runner.result_from_output` as a local run, so a
 measurement means the same thing wherever it was taken. The report's
 `deck_sha256` is checked against the retained deck, and a point whose unit
 errored, timed out or never ran is an `error` / `failed` point carrying klt's
-diagnostic — never a silently missing one. Decks that write files name them
+diagnostic — never a silently missing one. A seeded deck travels as composed
+(`.options seed=N seedinfo`, `listing e`), and the worker's seed
+acknowledgement and expanded listing are held to the same check as a local
+run's. Decks that write files name them
 in `outputs` (`run_grid(..., outputs=(...))`); each comes back under
 `<workspace>/<corner-id>/`.
 
@@ -413,23 +494,28 @@ workspace or a bundle exists.
 | `python3 -m harness.cli selftest <experiment-slug>` | always this host: a diagnostic of the local corner switching |
 | `runner.run_point(...)` | always this host: one point, as before |
 
-**Monte Carlo.** The transport is ready for it — a campaign is a deck list
-like any other grid — but the harness has no seeded sample-deck composer
-yet: the fixture's `agauss` draws are not pinnable on ngspice-47 (PR #6),
-and a klt-native `monte_carlo` *corner* request is not derived from a
-`tb.json` testbench, since that would re-express the campaign as a different
-artifact from the one this harness's evidence is minted by. A composer, when
-it exists, hands its per-sample decks to the same `run_grid` and they go to
-the fleet as one request.
+**Monte Carlo.** A campaign is one deck per sample, each with its own seed
+("Seeding mismatch and Monte Carlo draws"), so to this backend it is a deck
+list like any other grid, routed by unit count: a one-point, n-sample
+campaign is a batch request. `run_grid`'s single `seed` makes one grid
+reproducible and does not sample; a campaign composer derives a seed per
+sample, stages each deck with `stage_point(..., seed=...)`, and hands the
+list to `klt_request.build_request` / `submit` / `read_unit` as one
+submission. The harness has no such composer yet. `klt sim`'s own
+`monte_carlo` block reaches the same seeding mechanism for the corner
+engine it composes; this harness composes its own decks, so it would ship
+sample decks rather than re-express a campaign as a corner request.
 
 **Measured on the fleet (2026-12-16; `klt` client 0.10.6, fleet runner
 0.10.0).** The `ro-smoke` fixture's three points through
-`run_grid(backend="batch", outputs=("ro_out.txt",))`: one submission, job
-`klt-sim-fdd271749402`, 90 s round trip, all three `ok` with the local run's
-measurements (`tt` 320.13 ps, `ss` 390.15 ps, each noiseless waveform below
-the jitter floor), worker PDK `ihp-sg13g2` release `0.3.0`, worker ngspice
-47. The same request passes `klt sim --dry-run --backend batch` with
-`status: valid` and no warning.
+`run_grid(backend="batch", seed=42, outputs=("ro_out.txt",))`: one
+submission, job `klt-sim-29ebc04e7d56`, 88 s round trip, all three `ok`
+with the local smoke's measurements (`tt` 320.13 ps, `ss` 390.15 ps,
+`tt_mismatch` 319.75 ps) and, for seed 42, the same draw-set digests as
+this host's local run (`a5f39452df90…` for the mismatch point), each
+noiseless waveform below the jitter floor; worker PDK `ihp-sg13g2` release
+`0.3.0`, worker ngspice 47. The same request passes `klt sim --dry-run
+--backend batch` with `status: valid` and no warning.
 
 ## Why extend in place rather than fork this package per block
 
@@ -465,7 +551,7 @@ and changes nothing in the core:
 |---|---|---|
 | `sg13g2.py` | Binds the generic `tt`/`ff`/`ss`/`fs`/`sf` corners to `cornerMOSlv.lib`'s `mos_*` sections, registers the `*_mismatch` twins and the `smoke` set (`tt`, `ss`, `tt_mismatch`); reads the install's `.fetched-version` as the PDK release; probes ngspice for the `pre_osdi` command. | `corners.register_corner()` / `register_corner_set()`; a `pdk.Pdk` subclass (`Sg13g2Pdk`, so `version` is what `sim/toolchain.json` pins). |
 | `entropy.py` | The measurement helpers this block's spec rows are stated in: `crossing_times` / `edge_times_from_wrdata` (edge times from a deck's exported waveform), `jitter_variance` (per-period and accumulated `sigma_k` jitter, with a white-jitter linearity residual), `q_ring` / `h_from_q` (conditional min-entropy under the Gaussian phase model), `mcv_min_entropy` (SP 800-90B §6.3.1 over a bitstream), and the graders `grade_jitter` / `grade_bits`. | None needed: pure post-processing of a run's output. |
-| `smoke.py` | The analog smoke: a PDK-free estimator self-check, then the `ro-smoke` deck at the fixture points through the core's `load` / `run_point` / `analyze_results`, on the `local` backend only (`--backend local`, stated in its report). | `runner.compose_deck`'s `extra_subckts` hook carries the OSDI prelude (`sg13g2.osdi_prelude`); `toolchain.load_pins` / `check` is the pin preflight. |
+| `smoke.py` | The analog smoke: a PDK-free estimator self-check, then the `ro-smoke` deck at the fixture points through the core's `load` / seeded `run_point` / `analyze_results`, with the mismatch point replayed under the fixture's seed; on the `local` backend only (`--backend local`, stated in its report). | `runner.compose_deck`'s `extra_subckts` hook carries the OSDI prelude (`sg13g2.osdi_prelude`); `toolchain.load_pins` / `check` is the pin preflight. |
 | `synthetic.py` | Deterministic synthetic traces (white-jitter ring, zero-noise ring, injection-locked ring, biased / stuck bitstreams) for the estimator tests and the self-check. | None. |
 
 **SG13G2 specifics the core could not know.** The PDK's `sg13_lv` devices are
@@ -498,6 +584,16 @@ noiseless corner must stay below the jitter floor and fail its entropy
 grade. The positive control uses synthetic noise. The same three points as
 a fleet run are `runner.run_grid(..., backend="batch")` ("Batch backend").
 
+The fixture records its seed (`sim/ro-smoke/fixture.json`, `seed`). Every
+point's deck carries it, the `tt_mismatch` point is run a second time with
+it, and the `mismatch_seed_replays` check requires the replay to agree with
+the run on period, measurements and draw set -- on every host that has the
+PDK, the acceptance evidence that a recorded seed re-derives a mismatch
+result. With seed 42 the point measures 319.75 ps on every run (ngspice-47,
+IHP-Open-PDK 0.3.0, 2026-12-16). `--json` prints each point's seed and
+`draw_set_sha256` beside the replay. `sim/tests/test_seeding.py` makes the
+same check hermetically, against the fake PDK.
+
 ## Test entry points
 
 All commands from the repository root unless stated. Nothing here needs a
@@ -505,7 +601,7 @@ PDK except the analog smoke's SPICE stage.
 
 | Command | Needs | What it covers |
 |---|---|---|
-| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms, and the `klt sim` batch dispatch — routing, request composition, the portable deck, the submit command line, the fleet report read back, the record's backend block and the CLI's refusal paths — with the one subprocess call patched and an injected submitter (`test_klt_request.py`). One tool-gated test runs the real deck against a fake level-1 PDK under the installed ngspice and skips, with a reason, without it. |
+| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms, the seeding path (deck lines, acknowledgement, draw-set capture, the `run` seed guard and record) against a stand-in simulator, and the `klt sim` batch dispatch — routing, request composition, the portable deck, the submit command line, the fleet report read back, the record's backend block and the CLI's refusal paths — with the one subprocess call patched and an injected submitter (`test_klt_request.py`). Tool-gated tests run the real deck against a fake level-1 PDK under the installed ngspice -- among them the same-seed replay of the mismatch point -- and skip, with a reason, without it. |
 | `python3 -m unittest discover -s verification/tests -t verification/tests` | Python only | Reference RCT / APT models, cutoff formulas, fixture streams, RTL default parameters, digital smoke's verdict paths. One tool-gated test runs the real cocotb + Icarus bench and skips, with a reason, without them. |
 | `python3 -m pytest sim/tests verification/tests` | pytest | The same tests. `verification/conftest.py` keeps pytest out of the cocotb bench directory, which only runs inside a simulator. |
 | `cd sim && python3 -m harness.smoke --backend local` | pinned PDK + OSDI-capable ngspice; no `klt` | Analog smoke: estimator self-check, then `ro-smoke` at `tt`, `ss` and `tt_mismatch`, one local `ngspice -b` per point (`--backend local` is the smoke's only backend and the default). `--require-pdk` fails a skip; `--allow-toolchain-drift` runs despite a pin drift; `--json` prints the full report. |
