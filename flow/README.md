@@ -21,24 +21,27 @@ even when `request.power` was omitted entirely. It draws no strap grid, runs
 no `tapcell`, and inserts no filler — `emitted: true` only means the
 fallback fired, never that a PDN exists.
 
-The three gates, and where each is read:
+Record all three checks for the same routed digital revision:
 
-1. **`power.pdn: true`** in the P&R response, with a named tapcell master.
+1. **`power.pdn: true`** in the routed P&R response. On the pinned
+   `sg13g2_stdcell` library, require `power.tapless: true` and
+   `power.tapcell_master: null`. The
+   [SG13G2 PDN preset](https://github.com/2AMLogic/klayout-tools/blob/7e828bd942921e45841a7eec6bd02011212700d8/docs/cli/place-and-route.md#sg13g2_stdcell-a-supported-pdn-with-no-tapcell-step-issues-1784-2441)
+   (`"power": {"preset": "sg13g2"}`) provides the Metal1 rails and
+   TopMetal1/TopMetal2 straps for this library.
 2. **`power_connectivity.status: "match"`** in a `klt lvs` response — which
    requires `reference.form: "gate-level-verilog"`, the only reference form
    for which `klt lvs` runs the power/ground half of the compare at all.
    Gate on **both** `status` and `power_connectivity.status`; the exit code
    reflects the signal verdict only.
-3. **A `klt erc` supply read** declaring `power_net`/`ground_net` as
-   `"kind": "supply"` over every strap layer, reporting one electrical
-   island per supply and zero `missing_tie`.
+3. **A `klt erc` supply and tie read** on the routed GDS. Declare
+   `power_net` and `ground_net` as supplies over all strap layers.
+   Include the well/substrate checks with the actual tie geometry and its
+   intended supply nets. Require one electrical island per supply,
+   zero supply shorts, and zero `missing_tie`. Keep the tie declarations
+   with the report so the checked coverage can be inspected.
 
-No `request-par.json` is scaffolded here, so gate 1 above stays out of
-reach until one is: the scaffold generator (`everyblock/scaffold.sh`) has
-no PDN strap geometry for this PDK — no verified tap and endcap masters or
-strap layers to put in a `power` block. That is a gap in the generator's
-coverage, not a statement about this PDK's standard-cell library, which the
-generator has not characterized. To enable gate 1, establish which tap and
-endcap masters and strap layers this PDK's flow uses, and write the
-`power` block from what you establish — or add that geometry to the
-generator's `pnr_power_*` tables and regenerate.
+The pinned standard-cell library has no separate tap or endcap masters.
+Inspect the actual cell GDS for body ties before routing. If they do not
+cover the design, include verified tie structures and check them on the
+routed layout before closing the PDN row.

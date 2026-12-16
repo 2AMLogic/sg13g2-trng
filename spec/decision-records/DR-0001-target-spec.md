@@ -46,6 +46,14 @@ related: "issue #1 (origin), #2 (T1 item 10 manifest and CI), #3 (sim and verifi
   (spec "Bounded claims"), and open items 10–13 are added. No target value
   was relaxed. The reviews recorded against `0b9f16a` do not carry over; both
   the EE and market reviews are repeated on the new head.
+- 2026-12-16: **Revision after Judge, EE-key and market-key reviews of
+  `4e5d5c71`.** §5 defines the CRC serial function and known-answer
+  vector. §6 and the spec define qualification length and trip recovery, the
+  reference-inclusive APT cutoff and observable rate checks. The spec
+  defines FIFO admission and flushing, bounds the Proposed INJ target to
+  swept points and first-trip gating, and specifies pointwise mismatch
+  reporting and the tapless PDN evidence path. The seven scope rows and ten
+  Proposed performance rows retain their status.
 - What is ratified is the **architecture and verification scope** — the rows
   listed as `RATIFIED (scope)` in
   [`spec/target-spec.md`](../target-spec.md) "Row status". The ten
@@ -213,9 +221,26 @@ cleared to zero at every block boundary), K = 4: 128 raw samples in, one
 and of no earlier sample. K is a parameter; K = 8 is the fallback if the
 measured raw-stream correlation needs the extra margin.
 
+**Normative serial model.** Start each block with unsigned 32-bit state
+`s = 0`. For each admitted raw bit `b` in acquisition order, oldest first,
+apply the following recurrence with a logical right shift:
+
+```text
+feedback = (s & 1) ^ b
+s = (s >> 1) ^ (0xEDB88320 if feedback else 0)
+```
+
+After updating on sample 128, drive `data[i] = (s >> i) & 1` for i = 0…31
+when that word reaches the FIFO head. There is no final XOR or bit
+reversal. The known-answer block consists of octets `00 01 … 0F` with
+each octet presented least-significant bit first. Its word is
+`0x2275A9DD`. The conditioner follows the spec's FIFO admission and
+restart rules.
+
 The H-COND row is credited per SP 800-90B §3.1.5.2 (L): for a non-vetted
 conditioner `h_out = min(Output_Entropy(n_in, n_out, n_w, h_in), 0.999·n_out,
-h′·n_out)`. With `n_in = 128`, `n_out = n_w = 32` and `h_in = H × 128`, SP 800-90B
+h′·n_out)`. For the arithmetic illustration, assume a joint block entropy
+bound `h_in = H × 128` with `n_in = 128` and `n_out = n_w = 32`. SP 800-90B
 §3.1.5.1.2 gives `n = min(n_out, n_w)`, `a = 2^(n_in − n)`,
 `ψ = a·P_low + P_high` and `ω = (a + √(2·n·a·ln 2))·P_low`, with
 `P_high = 2^(−h_in)`, `P_low = (1 − P_high)/(2^n_in − 1)` and
@@ -229,10 +254,11 @@ exponent of `a` from `n_out`. `ω` determines the result only where `a` is
 small against its square-root term (e.g. `n_in = 40`, `n = 32`, H = 1.0,
 where `ω` exceeds `ψ`); the reproduction script checks both regimes and the
 crossovers. Above the crossover, what binds is the 0.999 cap and `h′`, the
-min-entropy per bit measured on the conditioned output. The row's ≥ 0.99
-bit/bit is therefore creditable *if* the raw H is at least about 0.27 *and*
-silicon shows `h′ ≥ 0.99`; pre-silicon it is a design-stage estimate from the
-standard's own estimators on simulated streams, and it is reported as that.
+min-entropy per bit measured on the conditioned output. The Proposed
+0.99 bit/bit target corresponds to 31.68 credited bits per word. It
+requires a demonstrated joint bound over the 128 samples and a measured
+`h′ ≥ 0.99`. A per-bit raw estimate alone cannot establish the joint bound.
+Full-entropy credit is reserved for the vetted stretch, subject to evidence.
 
 ### 6. Health tests: parameters and failure policy
 
@@ -241,56 +267,41 @@ rate, undecimated; APT window W = 1024 (binary source). Cutoffs are formulas
 in the assessed min-entropy H, computed by a tool, never hard-coded:
 
 - RCT: `C_RCT = 1 + ⌈(−log₂ α)/H⌉` (SP 800-90B §4.4.1).
-- APT: smallest `C` with `Pr(B ≥ C) ≤ α`, `B ~ Binomial(1024, 2^(−H))`
-  (§4.4.2 and its footnote 10).
+- APT: use the reference-inclusive count, bounded under IID by
+  `1 + Binomial(W − 1, 2^(−H))`. Choose the smallest reachable cutoff
+  whose tail is at most α. The reproduction script also runs the standard's
+  separate `Binomial(W, 2^(−H))` spreadsheet recipe (§4.4.2 footnote 10).
+  At H = 1 and α = 2⁻⁴⁰, the spreadsheet cutoff 625 exceeds the
+  implementation budget (≈ 1.125 α); cutoff 626 meets it (≈ 0.713 α).
 
-**α ≤ 2⁻³⁰ per evaluation per test is the row's bound. The block budget is
-2⁻⁴⁰ and the per-test design point is 2⁻⁴³.** The bound is the issue's
-number. 2⁻⁴⁰ is the top of the band the standard recommends (2⁻²⁰ to 2⁻⁴⁰,
-§4.3) and is what gf180-trng ratified and sky130-trng adopted for a *single*
-raw stream. This block has N + 1 per-sample tests (the raw RCT and N liveness
-RCTs) and one APT per window, any of which gates output, so the budget is
-divided: at 2⁻⁴³ per test a union bound gives
-`α_block ≤ (N + 1)·α_test + α_test/W` = 7.96 × 10⁻¹³ < 2⁻⁴⁰ for N = 6. The
-RCT's worst-case false-alarm rate is α *per sample*: one spurious trip per
-134 s at 2⁻³⁰ and 8 MHz for one test. At the design point and H₀ = 0.5 the
-cutoffs are `C_RCT = 87`, `C_APT = 828`; at 2⁻⁴⁰ 81 and 824; at the bound,
-61 and 810. The earlier draft's per-test 2⁻⁴⁰ figure (1.59 days) described
-one raw stream only; across N + 1 per-sample tests it falls to about
-1.59/(N + 1) days, below the HT-FA target for N ≥ 1.
+The Proposed per-test bound is α ≤ 2⁻³⁰ per evaluation. The block budget
+is 2⁻⁴⁰ and the per-test design point is 2⁻⁴³. At H₀ = 0.5 the design
+cutoffs remain `C_RCT = 87` and `C_APT = 828`. The block accounts for
+the raw RCT, N liveness RCTs and one APT per window. At N = 6 the union
+bound on mean first-trip rate per sample is ≈ 7.96 × 10⁻¹³, conditional
+on the healthy-source assumptions in the spec. The APT rate check uses
+complete windows, at a separate elevated α from the RCT.
 
-**Failure policy: gate on the first trip, latch on the second.** A first trip
-of the RCT, the APT or any ring's liveness RCT gates the conditioned output,
-counts a non-latching trip, and re-runs the 1024-sample start-up test. A
-second trip inside that re-run latches the sticky `fault`. This is SP 800-90B
-§4.3 item 2's intermittent-versus-persistent distinction, and the evidence
-it asks for is arithmetic over **all** trip sources: a healthy source trips
-once per ≥ 1.8 days at N = 6 (`1/(α_block·f_s)`), a persistent fault trips
-again within 2 × C_RCT samples, and the second trip, conditioned on the first
-(a run in progress, or any new run in the 1024-sample restart window), has
-probability ≤ `W·α_block + (N + 2)·α_test` ≈ 8.2 × 10⁻¹⁰ — a spurious-latch
-interval of about 6 × 10⁶ years at 8 MHz. These are analytic; a billion
-simulated samples with zero trips only bounds the per-trial rate below
-≈ 3 × 10⁻⁹ (95 % one-sided), above 2⁻³⁰, so simulation checks the
-implementation (cutoff exactness; trip rate against the formula at an
-elevated α) and is never offered as evidence of the α bound. The raw tap is never gated. The
-start-up test runs after `enable`, after `clear_fault` and on `test_req`.
+**Failure policy.** Gate output and flush the FIFO and CRC on the first
+trip, including under backpressure. Re-run start-up with cleared counters
+for `L = max(W, C_RCT, max_i C_LIVE[i])` valid samples. A second trip on
+or before sample `L` latches `fault`. Each liveness cutoff comes from
+its own ring's `H_ring`. At `H_ring = 0.04` and α_test = 2⁻⁴³, the ring
+cutoff is 1076 and a permanently stopped ring retrips on sample 1076 of
+the re-run. The same length rule applies to initial and on-demand
+qualification. The raw tap remains active while enabled.
 
-A **per-ring liveness RCT** (an RCT on each ring's own sampled bit, cutoff
-`C_LIVE` computed from the per-ring min-entropy `H_ring`, which is below the
-combined H, so `C_LIVE ≥ C_RCT`; `H_ring` is unmeasured — spec open item 9) is
-adopted from gf180-trng DR-0016: a stopped ring silently removes its
-share of the array's jitter budget while the combined tap still looks random
-to the RCT and APT.
+Under the spec's healthy-source and conditional restart assumptions, the
+retrip bound is `((N + 1)·L + ceil(L/W))·α_test`. With N = 6, L = 1024
+and an 8 MHz sample clock, the model gives mean intervals of at least
+1.82 days per first trip and about 6.1 × 10⁶ years per false latch. The
+numbers are conditional examples. The full calculation must use the
+configured qualification length and a conditional bound supported by data.
 
-Two limits of the approved tests are recorded, not hidden. The APT
-degenerates below H ≈ 0.05 (cutoff reaches the window at H = 0.04 at 2⁻⁴⁰;
-no valid cutoff at H ≤ 0.03), so a measured H below that calls for a
-structural response by superseding record. And RCT/APT are not designed to
-catch a *balanced periodic* stream — sky130-trng's experiment #300 found
-them missing lock-mixture streams and its DR-0015 studied, and declined to
-adopt, a lag-k monitor — which is why the INJ row's primary guarantee is the
-entropy floor, with `fault` proven for the stuck classes.
+A liveness RCT observes its own synchronized ring bit even when the XOR
+looks healthy. The APT degenerates if its required cutoff exceeds W, as
+at H ≤ 0.04 at the design α. Balanced periodic streams can pass all of
+these tests (see §8).
 
 ### 7. Rate, power and area
 
@@ -320,17 +331,19 @@ entropy floor, with `fault` proven for the stuck classes.
 
 ### 8. Injection resilience
 
-With ±30 mV sinusoidal ripple on `VDD`, from 10 kHz to 200 MHz and densely
-around every ring sub-harmonic and harmonic of order ≤ 16 and every sample
-clock sub-harmonic of order ≤ 16, **either the raw min-entropy floor holds or
-`fault` asserts within 2048 samples** — no silent collapse. The entropy
-half is evaluated with physical noise at the binding corner; the fault half
-is proven on three zero-noise negative controls (rings driven to one common
-frequency; one ring stopped; rings at non-integer ratios), and for the third
-the statistical battery, not the health tests, is the control. The
-construction's tolerance to frequency injection is the published argument
-for XOR-combined independent rings (L — Sunar–Martin–Stinson 2007); the
-attack it answers is public (L — Markettos and Moore, CHES 2009).
+The Proposed INJ target applies at the spec's sweep points from 10 kHz
+to 200 MHz with ±30 mV sinusoidal ripple, including the dense sets
+around ring and sample-clock harmonics and sub-harmonics. At a swept
+point the H-RAW floor must hold or the first health-test trip must gate
+conditioned output within 2048 samples. A second trip during
+requalification is what latches `fault`. The stopped-ring control
+verifies both events using the configured liveness cutoff.
+
+The other zero-noise controls check a stuck raw stream and record whether
+the tests see balanced periodic lock or deterministic non-integer ring
+ratios. The sampled-XOR architecture draws on Sunar–Martin–Stinson (2007).
+Continuous-band coverage and detection of all locked states require
+further evidence (see spec open item 13).
 
 ### 9. PDK devices, metals and pin
 
@@ -370,8 +383,11 @@ attack it answers is public (L — Markettos and Moore, CHES 2009).
 - Digital: the three paired liberty corners IHP ships at 1.2 V class.
 - Statistical: mismatch Monte Carlo ≥ 1000 samples at each covered point —
   the three fixed points plus the three lowest-entropy-margin points of a
-  45-point mismatch-off screen, since the binding corner can be any of the 45
-  — with recorded `setseed` seeds. A sample passes if the entropy bound on its
+  45-point mismatch-off screen, plus the fourth-ranked point when its margin
+  is within screening uncertainty of the third. Deduplicate against the fixed
+  points and report `45 − n_covered` after selection. Yield is pointwise;
+  omitted points need measurements or a bound on their mismatch variation.
+  Record the `setseed` seed per run. A sample passes if the entropy bound on its
   own jitter statistics meets the H-RAW floor; a point passes at ≤ 4 failures
   in 1000 (yield ≥ 99 % at 95 % one-sided confidence, Clopper–Pearson),
   reported with the failure count, sample count and confidence limit; negative controls `mm_ok = 0` (all mismatch
@@ -384,14 +400,14 @@ attack it answers is public (L — Markettos and Moore, CHES 2009).
 
 ### 11. Digital power-delivery plan
 
-The digital partition's power delivery is gated on the three reads
-`flow/README.md` names — `power.pdn: true`, gate-level `power_connectivity.status:
-"match"`, and a `klt erc` supply read with one island per supply and zero
-`missing_tie` — never on a routed `status: ok` or on `row_rail.emitted: true`.
-One fact makes this a gate rather than a formality: the pinned library has
-84 macros and **no tap or endcap master**. Whether its cells carry their own
-body ties is read from the GDS before the first P&R; if they do not, a tap
-cell is the PDN row's prerequisite.
+The [three reads in `flow/README.md`](../../flow/README.md) apply to
+the same routed digital revision. For the pinned `sg13g2_stdcell`,
+`power.pdn: true` accompanies `power.tapless: true` and a null tapcell
+master. The PDK ships no separate tap or endcap master. The gate-level
+LVS must match signals and power, and the ERC must demonstrate well and
+substrate ties on the routed layout and isolated VDD/VSS islands. Inspect
+the cell GDS and provide verified tie structures if existing ties do
+not cover the layout.
 
 ### 12. What "ratified" means here
 
@@ -434,9 +450,9 @@ datapoint was obtained for this record; the table above is what was read.
 | XOR the ring outputs ahead of one sampler | gf180-trng DR-0007 §1, sky130-trng DR-0003 | **not adopted** — sample each ring, then XOR | measured combiner ceiling (sky130) and combiner power (gf180), both worse on faster rings |
 | Sizing law `Q_array ≥ 1.5 × 3.96 × 10⁻³`; no piling-up bonus; no flicker credit | gf180-trng DR-0007 §2 | adopted as written | the durable part of both siblings' records |
 | Jitter-energy form `Q ∝ a·k_B·T·T_s·P/E_cycle²` | gf180-trng DR-0010 `(★)` | adopted as the planning law | the only measured link between rate, power and entropy in the fleet; its constants are gf180's |
-| RCT/APT formulas, W = 1024, α = 2⁻⁴⁰, parameterized in H | gf180-trng DR-0002 | adopted; bound restated as α ≤ 2⁻³⁰; 2⁻⁴⁰ becomes the *block* budget, per-test 2⁻⁴³ | reproduced against the standard's Table 2 |
-| Latch `fault` on the first trip | both siblings | **not adopted** — gate on first trip, latch on second | at 8 MHz a first-trip latch fires every ~1.6 days worst case at the design point; §4.3 item 2 permits the distinction |
-| Per-ring liveness RCT, `C_LIVE` from `H_ring` (≥ `C_RCT`) | gf180-trng DR-0016 | adopted; every ring already has a sampler, whose bit crosses the partition | a stopped ring is a silent entropy collapse the combined tap hides |
+| RCT/APT formulas, W = 1024, α = 2⁻⁴⁰, parameterized in H | gf180-trng DR-0002 | adopted; bound restated as α ≤ 2⁻³⁰; 2⁻⁴⁰ becomes the *block* budget, per-test 2⁻⁴³ | the spreadsheet recipe reproduces Table 2; implementation checks the reference-inclusive tail |
+| Latch `fault` on the first trip | both siblings | **not adopted** — gate and flush on first trip, latch on second during requalification | the Proposed healthy-source model gives a mean first-trip interval of 1.82 days at 8 MHz for N = 6 |
+| Per-ring liveness RCT, cutoff `C_LIVE` from `H_ring` | gf180-trng DR-0016 | adopted; every ring already has a sampler, whose bit crosses the partition | a stopped ring is a silent entropy collapse the combined tap hides |
 | CRC-32 LFSR conditioner, non-vetted | gf180-trng DR-0008, sky130-trng DR-0004 | adopted, **K = 4 instead of 8** | the `Output_Entropy` term meets the 0.99 target down to H = 0.2657; rate is the scarce resource here |
 | Non-vetted credit cap 0.85 | gf180-trng DR-0008 | **not adopted** — 0.999 | that record states its constant was recalled from memory; the 2018 text reads 0.999 (§3.1.5.2) |
 | Raw tap at the sampler output, never gated; fixed external sample clock | gf180-trng DR-0001, DR-0012-sampler; sky130-trng DR-0004 | adopted | unchanged |
@@ -607,11 +623,9 @@ The jitter-energy bench — `a` and `E_cycle` on the chosen cell across the
   false-alarm intervals, which are arithmetic on it — by evidence, in the
   open.
 - **The entropy figures are planning estimates until a low-`Q` bound exists.**
-  Flicker excluded from the transient is conservative, but a statically
-  calibrated equivalent over-predicting a switched stage, a 2–4× measurement
-  uncertainty on `Q`, and the expression itself (not a min-entropy bound at
-  low `Q`, not derived for the sampled XOR) mean no figure here is a lower
-  bound yet: a design that passes by a small margin has not passed.
+  Flicker is excluded from the transient estimate. Static calibration may
+  overpredict switched-stage jitter, and the expression is still missing a
+  conditional min-entropy derivation for the sampled XOR at low `Q`.
 - **Transient-noise evidence is not reproducible run for run** until
   klayout-tools#5772 closes; every such record must say so beside its
   numbers.
@@ -619,8 +633,8 @@ The jitter-energy bench — `a` and `E_cycle` on the chosen cell across the
   adding registers or FIFO depth is a spec change with an AREA consequence.
 - **The metastability tap carries its own mismatch risk** and is not covered
   by the ring array's injection-tolerance argument.
-- **The PDN row cannot be met from the library as pinned** if its cells lack
-  body ties; a tap cell would be new work.
+- **Routed body ties remain to be verified.** The tapless PDN procedure
+  requires ERC on the block's routed GDS.
 - **Sibling correction owed, out of scope here**: gf180-trng DR-0008's
   non-vetted cap and its survey's author list for Vasyltsov et al. should
   be corrected in that repository.
@@ -634,7 +648,8 @@ Every derived number above — `Q_H₀`, the cutoff table, the credit figures,
 the false-alarm intervals and the first-cut window — comes out of the
 following, Python 3 standard library only. It reproduces SP 800-90B Table 2
 (941, 840, 748, 664, 589 at α = 2⁻²⁰) and gf180-trng DR-0002's 81 / 824
-before it produces anything new. It is to be promoted to a committed,
+as spreadsheet-recipe checks. It also checks the reference-inclusive
+cutoffs, CRC vector, re-run length and false-alarm examples. It is to be promoted to a committed,
 tested module with the harness work (issue #3); the spec's "formula tool"
 is that module.
 
@@ -648,13 +663,34 @@ def Q_of_H(H): return -math.log((1.0 - H) / C) / (4 * math.pi ** 2)
 Q_H0 = Q_of_H(0.5)                              # 3.964e-3; Q(0.75) = 2.152e-2
 
 def c_rct(H, bits): return 1 + math.ceil(bits / H - 1e-12)
-def c_apt(H, bits, W=1024):
-    # smallest C with Pr(B >= C) <= 2^-bits, B ~ Binomial(W, 2^-H): SP 800-90B
-    # footnote 10 form 1 + CRITBINOM(W, 2^-H, 1-alpha).
+def apt_tail(cutoff, H, W=1024, *, count_reference=True):
+    p = 2.0 ** -H
+    n = W - int(count_reference)
+    matches = cutoff - int(count_reference)
+    return sum(math.comb(n, k) * p ** k * (1 - p) ** (n - k)
+               for k in range(matches, n + 1))
+
+def c_apt(H, bits, W=1024, *, count_reference=True):
     p, alpha = 2.0 ** -H, 2.0 ** -bits
-    for C_ in range(1, W + 2):
-        if sum(math.comb(W, k) * p ** k * (1 - p) ** (W - k) for k in range(C_, W + 1)) <= alpha:
-            return C_
+    n = W - int(count_reference)
+    tail = 0.0
+    best = None
+    for k in range(n, -1, -1):
+        tail += math.comb(n, k) * p ** k * (1 - p) ** (n - k)
+        if tail > alpha:
+            break
+        best = k + int(count_reference)
+    if best is None:
+        raise ValueError("no reachable APT cutoff")
+    return best
+
+def crc32_word(bits):
+    state = 0
+    for bit in bits:
+        feedback = (state & 1) ^ bit
+        state = (state >> 1) ^ (0xEDB88320 if feedback else 0)
+    return state
+
 def output_entropy(n_in, n_out, n_w, h_in):    # SP 800-90B 3.1.5.1.2
     P_hi = 2.0 ** -h_in
     P_lo = math.exp(math.log1p(-P_hi) - math.log(2.0 ** n_in - 1.0))
@@ -666,14 +702,27 @@ def output_entropy(n_in, n_out, n_w, h_in):    # SP 800-90B 3.1.5.1.2
 
 def alpha_block(alpha_test, N, W=1024):        # union bound over every trip source
     return (N + 1) * alpha_test + alpha_test / W
-def p_second_trip(alpha_test, N, W=1024):      # retrip inside the W-sample restart
-    return W * alpha_block(alpha_test, N, W) + (N + 2) * alpha_test
+def p_second_trip(alpha_test, N, length, W=1024):
+    return ((N + 1) * length + math.ceil(length / W)) * alpha_test
 
 if __name__ == "__main__":
     print(f"Q_H0 = {Q_H0:.3e}   Q(0.75) = {Q_of_H(0.75):.3e}   H(M*Q_H0) = {H_of_Q(1.5 * Q_H0):.4f}")
     for bits in (30, 40, 43):
         print(f"alpha=2^-{bits}: " + "  ".join(f"H={H}: {c_rct(H, bits)}/{c_apt(H, bits)}" for H in (0.5, 0.75, 1.0)))
-    print("Table 2 check:", [c_apt(H, 20) for H in (0.2, 0.4, 0.6, 0.8, 1.0)])
+    table_2 = [c_apt(H, 20, count_reference=False)
+               for H in (0.2, 0.4, 0.6, 0.8, 1.0)]
+    assert table_2 == [941, 840, 748, 664, 589]
+    assert (c_rct(0.5, 40), c_apt(0.5, 40, count_reference=False)) == (81, 824)
+    print("Table 2 check:", table_2)
+    assert c_apt(1.0, 40, count_reference=False) == 625
+    assert c_apt(1.0, 40) == 626
+    print("Fair APT tails in units of 2^-40:", *(apt_tail(c, 1.0) * 2**40 for c in (625, 626)))
+    assert c_apt(0.5, 43) == 828
+    assert c_apt(1.0, 14) == 575
+    print("Fair APT expected trips over 1e6 windows:", 1e6 * apt_tail(575, 1.0))
+    word = crc32_word((octet >> i) & 1 for octet in range(16) for i in range(8))
+    assert word == 0x2275A9DD
+    print(f"CRC-32 known-answer word: 0x{word:08X}")
     for n_in, n_out, H in ((2, 1, 0.5), (128, 32, 0.5), (96, 32, 0.5), (256, 32, 0.5)):
         oe = output_entropy(n_in, n_out, n_out, H * n_in)[0]
         print(f"n_in={n_in} n_out={n_out} H={H}: Output_Entropy={oe:.4f} bit, h_out={min(oe, 0.999 * n_out):.4f} bit")
@@ -686,10 +735,13 @@ if __name__ == "__main__":
     print(f"40->32 H=1.0: omega binds: Output_Entropy={oe:.4f} bit (psi {psi_b:.4f}, omega {om_b:.4f})")
     # Health-test false alarms for the whole block, N = 6, per-test alpha 2^-43, f_s = 8 MHz.
     at, N, fs = 2.0 ** -43, 6, 8.0e6
-    ab, p2 = alpha_block(at, N), p_second_trip(at, N)
+    live = c_rct(0.04, 43)
+    length = max(1024, c_rct(0.5, 43), live)
+    assert length == live == 1076
+    print(f"Stopped-ring retrip at sample {live} of {length}; P(second|first) ≤ {p_second_trip(at, N, length):.3g}")
+    ab, p2 = alpha_block(at, N), p_second_trip(at, N, length=1024)
     print(f"N={N}: alpha_block={ab:.3e} (2^-40={2.0 ** -40:.3e}); first trip every {1 / (ab * fs) / 86400:.2f} d; "
           f"P(second|first)={p2:.2e}; latch every {1 / (ab * fs) / p2 / 3.156e7:.2e} yr")
-    print("zero trips in 1e9 samples, 95% one-sided upper limit:", 1 - 0.05 ** (1 / 1e9))
     M, V = 1.5, 1.2
     for Cs in (1.5e-15, 2.5e-15):
         for n in (3, 5, 11):
@@ -703,7 +755,7 @@ if __name__ == "__main__":
 The single-test false-alarm intervals are `1/(α·f_s)` for the RCT and
 `W/(α·f_s)` for the APT; at α = 2⁻⁴⁰ and `f_s` = 8 MHz, 1.59 days and 4.5
 years. The block's interval is `1/(α_block·f_s)` (§6): 1.8 days at α_test =
-2⁻⁴³, N = 6.
+2⁻⁴³, N = 6 under the healthy-source assumptions of §6.
 
 ## References
 
