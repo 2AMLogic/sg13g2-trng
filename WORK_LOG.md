@@ -10,6 +10,12 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-17
+
+- **PR #21**: test: inject a missing tool into the require-tools smoke CLI test
+- **PR #18**: Bump Repo Skills 0.29.15 -> 0.29.20
+- **Issue #19** (closed): Make the missing-tool CLI test deterministic without rerunning the digital bench
+
 ### 2026-12-16
 
 - **PR #16**: ci: run the digital smoke bench with pinned cocotb and Icarus
