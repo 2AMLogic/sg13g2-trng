@@ -138,24 +138,18 @@ class PrerequisiteTests(unittest.TestCase):
         return Path(tmp.name)
 
     def test_require_tools_turns_a_skip_into_a_failure(self):
+        saved = smoke.prerequisites
+        smoke.prerequisites = lambda **_: saved(
+            which=lambda name: None, cocotb=lambda: True
+        )
+        self.addCleanup(setattr, smoke, "prerequisites", saved)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = smoke.main(
-                [
-                    "--build-dir",
-                    str(PrerequisiteTests.scratch()),
-                    "--require-tools",
-                    "--json",
-                ]
-            )
-        if (
-            shutil.which("iverilog")
-            and shutil.which("vvp")
-            and smoke.cocotb_available()
-        ):
-            self.skipTest("cocotb and Icarus are installed here: nothing to skip")
+            code = smoke.main(["--require-tools", "--json"])
         self.assertEqual(code, 1)
-        self.assertIn("FAIL (--require-tools)", err.getvalue())
+        self.assertIn(
+            "FAIL (--require-tools): iverilog not found on PATH", err.getvalue()
+        )
         self.assertIn('"status": "skipped"', out.getvalue())
 
 
