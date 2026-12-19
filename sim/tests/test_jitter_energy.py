@@ -34,7 +34,7 @@ import harness.synthetic as synthetic  # noqa: E402
 from harness import klt_request  # noqa: E402
 
 BENCH_PATH = SIM_DIR / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
-S1 = 8.0e-25          # A^2/Hz, a synthetic target density
+S1 = 8.0e-25  # A^2/Hz, a synthetic target density
 NT = 2e-12
 VDD = 1.2
 
@@ -50,7 +50,9 @@ def _z2(f: float) -> float:
 
 def _noise_text(f1=1e6, f2=5e9) -> str:
     # ngspice-47 layout: scale, scale, scale, amplitude density (V/sqrt(Hz)).
-    return "".join(f"{f:.10e} {f:.10e} {f:.10e} {math.sqrt(S1 * _z2(f)):.10e}\n" for f in _grid(f1, f2))
+    return "".join(
+        f"{f:.10e} {f:.10e} {f:.10e} {math.sqrt(S1 * _z2(f)):.10e}\n" for f in _grid(f1, f2)
+    )
 
 
 def _ac_text(f1=1e6, f2=5e9) -> str:
@@ -58,7 +60,9 @@ def _ac_text(f1=1e6, f2=5e9) -> str:
     for k, f in enumerate(_grid(f1, f2)):
         # A slightly different grid, as the real .ac sweep lands.
         g = f * (1 + 4e-5 * k / 100)
-        out.append(f"{g:.10e} {g:.10e} 0.0000000000e+00 {g:.10e} {-math.sqrt(_z2(f)):.10e} 0.0000000000e+00\n")
+        out.append(
+            f"{g:.10e} {g:.10e} 0.0000000000e+00 {g:.10e} {-math.sqrt(_z2(f)):.10e} 0.0000000000e+00\n"
+        )
     return "".join(out)
 
 
@@ -69,8 +73,10 @@ def _wave_text(edges, period, vdd, ramp=2e-11) -> str:
     for e in edges:
         half = e + period / 2
         lines += [
-            f"{e - ramp:.9e} 0.0000000000e+00\n", f"{e + ramp:.9e} {vdd:.9e}\n",
-            f"{half - ramp:.9e} {vdd:.9e}\n", f"{half + ramp:.9e} 0.0000000000e+00\n",
+            f"{e - ramp:.9e} 0.0000000000e+00\n",
+            f"{e + ramp:.9e} {vdd:.9e}\n",
+            f"{half - ramp:.9e} {vdd:.9e}\n",
+            f"{half + ramp:.9e} 0.0000000000e+00\n",
         ]
     return "".join(lines)
 
@@ -81,7 +87,9 @@ def _sense_text(sigma, start, stop, step=0.5e-12, seed=5, nodes=5) -> str:
     while t <= stop:
         if i % 4 == 0:
             values = [rng.gauss(0.0, sigma) for _ in range(nodes)]
-        lines.append(f"{t:.9e} {values[0]:.9e}" + "".join(f" {t:.9e} {v:.9e}" for v in values[1:]) + "\n")
+        lines.append(
+            f"{t:.9e} {values[0]:.9e}" + "".join(f" {t:.9e} {v:.9e}" for v in values[1:]) + "\n"
+        )
         t += step
         i += 1
     return "".join(lines)
@@ -95,19 +103,29 @@ def _result(point, tb, workdir: Path, outputs: dict[str, str]) -> runner.PointRe
     log.write_text("fake log\n")
     for name, text in outputs.items():
         (Path(workdir) / name).write_text(text)
-    values = {"i_supply_a": 9.3e-6, "vout_max_v": 1.29 * point.vdd / VDD,
-              "vout_min_v": -0.05, "noise_total_v": 1.0e-2}
+    values = {
+        "i_supply_a": 9.3e-6,
+        "vout_max_v": 1.29 * point.vdd / VDD,
+        "vout_min_v": -0.05,
+        "noise_total_v": 1.0e-2,
+    }
     return runner.PointResult(
-        point=point, status="ok",
+        point=point,
+        status="ok",
         measurements={name: values[name] for name in tb.measure},
-        deck=deck.name, deck_path=deck, log=log.name, log_path=log,
+        deck=deck.name,
+        deck_path=deck,
+        log=log.name,
+        log_path=log,
     )
 
 
 def _fake_run_point(sigma_1, period=1.01e-9, sense_sigma=None):
     """A ``run_point`` that writes every declared output from a synthetic model."""
 
-    def run_point(tb, pdk, point, workdir, timeout_s=None, num_threads=None, extra_subckts=None, seed=None):
+    def run_point(
+        tb, pdk, point, workdir, timeout_s=None, num_threads=None, extra_subckts=None, seed=None
+    ):
         outputs = {}
         for analysis in tb.analyses:
             fields = analysis.split()
@@ -146,29 +164,50 @@ class FakeFleet:
             unit_id = deck["id"]
             unit_dir = outdir / unit_id
             unit_dir.mkdir()
-            measures = (["m_noise_total_v = 1.0e-02"] if "-noise_" in unit_id
-                        else ["m_i_supply_a = 9.3e-06", "m_vout_max_v = 1.26", "m_vout_min_v = -5.0e-02"]
-                        if "cal-" not in unit_id else [])
+            measures = (
+                ["m_noise_total_v = 1.0e-02"]
+                if "-noise_" in unit_id
+                else ["m_i_supply_a = 9.3e-06", "m_vout_max_v = 1.26", "m_vout_min_v = -5.0e-02"]
+                if "cal-" not in unit_id
+                else []
+            )
             (unit_dir / "stdout.bin").write_text("".join(m + "\n" for m in measures))
             (unit_dir / "stderr.bin").write_text("")
             present = [n for n in deck.get("outputs", []) if n not in self.drop]
             for name in present:
                 (unit_dir / name).write_text("0 0\n")
-            units.append({
-                "id": unit_id, "deck": deck["deck"], "duration_s": 1.0, "status": "pass",
-                "exit_code": 0, "timed_out": False,
-                "deck_sha256": hashlib.sha256((request_path.parent / deck["deck"]).read_bytes()).hexdigest(),
-                "stdout": f"{unit_id}/stdout.bin", "stderr": f"{unit_id}/stderr.bin",
-                "outputs": present,
-                "missing_outputs": [n for n in deck.get("outputs", []) if n not in present],
-                "diagnostics": [],
-            })
+            units.append(
+                {
+                    "id": unit_id,
+                    "deck": deck["deck"],
+                    "duration_s": 1.0,
+                    "status": "pass",
+                    "exit_code": 0,
+                    "timed_out": False,
+                    "deck_sha256": hashlib.sha256(
+                        (request_path.parent / deck["deck"]).read_bytes()
+                    ).hexdigest(),
+                    "stdout": f"{unit_id}/stdout.bin",
+                    "stderr": f"{unit_id}/stderr.bin",
+                    "outputs": present,
+                    "missing_outputs": [n for n in deck.get("outputs", []) if n not in present],
+                    "diagnostics": [],
+                }
+            )
         report = {
-            "status": "pass", "units": units,
-            "environment": {"engine_version": "47", "klt_version": "0.10.7.dev",
-                            "remote": {"job_id": "job-abc", "capacity_wait": {"requested_s": capacity_wait_s},
-                                       "worker_environment": {"pdk": {"variant": "ihp-sg13g2",
-                                                                       "install": {"version": "0.3.0"}}}}},
+            "status": "pass",
+            "units": units,
+            "environment": {
+                "engine_version": "47",
+                "klt_version": "0.10.7.dev",
+                "remote": {
+                    "job_id": "job-abc",
+                    "capacity_wait": {"requested_s": capacity_wait_s},
+                    "worker_environment": {
+                        "pdk": {"variant": "ihp-sg13g2", "install": {"version": "0.3.0"}}
+                    },
+                },
+            },
         }
         (outdir / klt_request.REPORT_FILENAME).write_text(json.dumps(report))
         return report
@@ -179,17 +218,23 @@ class EstimatorTests(unittest.TestCase):
         self.assertAlmostEqual(jit.band_integral([0, 1, 2], [1, 1, 1]), 2.0)
         xs = [0, 0.5, 1.0, 1.5, 2.0]
         # Trapezoid overestimates a convex function: (h^2/12)(b - a) f''.
-        self.assertAlmostEqual(jit.band_integral(xs, [x * x for x in xs]), 8 / 3 + 0.25 / 12 * 2 * 2)
+        self.assertAlmostEqual(
+            jit.band_integral(xs, [x * x for x in xs]), 8 / 3 + 0.25 / 12 * 2 * 2
+        )
         with self.assertRaises(jit.TraceError):
             jit.band_integral([0, 1], [1])
 
     def test_equivalent_density_recovers_a_known_shunt_density(self):
         f = _grid(1e6, 1e10, 10)
         sv = [S1 * _z2(x) for x in f]
-        self.assertAlmostEqual(jit.equivalent_density(sv, [_z2(x) for x in f], f) / S1, 1.0, places=12)
+        self.assertAlmostEqual(
+            jit.equivalent_density(sv, [_z2(x) for x in f], f) / S1, 1.0, places=12
+        )
         # A voltage spectrum from twice the density over half the impedance.
         self.assertAlmostEqual(
-            jit.equivalent_density([2 * S1 * _z2(x) for x in f], [2 * _z2(x) for x in f], f) / S1, 1.0, places=12
+            jit.equivalent_density([2 * S1 * _z2(x) for x in f], [2 * _z2(x) for x in f], f) / S1,
+            1.0,
+            places=12,
         )
         with self.assertRaises(jit.TraceError):
             jit.equivalent_density(sv, [0.0 for _ in f], f)
@@ -207,7 +252,11 @@ class EstimatorTests(unittest.TestCase):
         rng = random.Random(11)
         t, values = 0.0, []
         while t < 6e-6:
-            values.append(rng.gauss(0.0, sigma) if int(round(t / nt)) != int(round((t - step) / nt)) or not values else values[-1])
+            values.append(
+                rng.gauss(0.0, sigma)
+                if int(round(t / nt)) != int(round((t - step) / nt)) or not values
+                else values[-1]
+            )
             t += step
         times = [k * step for k in range(len(values))]
         got = jit.delivered_density(times, values, nt)
@@ -268,7 +317,9 @@ class IntervalAndCheckTests(unittest.TestCase):
         self.assertEqual((same["lo"], same["hi"]), (3.0, 3.0))
         two = jit.mean_interval([1.0, 3.0])
         self.assertAlmostEqual(two["mean"], 2.0)
-        self.assertAlmostEqual(two["hi"] - two["mean"], 12.7062 * math.sqrt(2) / math.sqrt(2), places=3)
+        self.assertAlmostEqual(
+            two["hi"] - two["mean"], 12.7062 * math.sqrt(2) / math.sqrt(2), places=3
+        )
         point = jit.mean_interval([7.0])
         self.assertEqual((point["mean"], point["lo"], point["hi"], point["n"]), (7.0, 7.0, 7.0, 1))
         with self.assertRaises(jit.TraceError):
@@ -307,7 +358,7 @@ class IntervalAndCheckTests(unittest.TestCase):
     def test_planning_window_reproduces_dr0001_first_cut_row(self):
         # 5 stages, 1.5 fF, a = 1.79: f_s,max 4.2 / 7.1 Mbit/s (cold / hot),
         # a needed 3.5 / 2.0 (DR-0001 "First-cut sizing").
-        e_cycle = 5 * 1.5e-15 * 1.2 ** 2
+        e_cycle = 5 * 1.5e-15 * 1.2**2
         cold = jit.planning_window(1.79, e_cycle, 233.15, 0.5e-3)
         hot = jit.planning_window(1.79, e_cycle, 398.15, 0.5e-3)
         self.assertLess(abs(cold["f_s_max_planning_hz"] / 4.2e6 - 1), 0.02)
@@ -329,7 +380,9 @@ class WrdataTests(unittest.TestCase):
             pairs.write_text("1.0 2.0\n3.0 4.0\n# comment\n")
             self.assertEqual(bench_mod.read_wrdata_pairs(pairs), [[1.0, 2.0], [3.0, 4.0]])
             reals.write_text("1.0 10 1.0 20 1.0 30\n2.0 11 2.0 21 2.0 31\n")
-            self.assertEqual(bench_mod.read_wrdata_real(reals, 3), [[1, 10, 20, 30], [2, 11, 21, 31]])
+            self.assertEqual(
+                bench_mod.read_wrdata_real(reals, 3), [[1, 10, 20, 30], [2, 11, 21, 31]]
+            )
             cx.write_text("5.0 5.0 0.0 5.0 -3.0 4.0\n")
             self.assertEqual(bench_mod.read_wrdata_complex(cx), [[5.0, -3.0, 4.0]])
             with self.assertRaises(jit.TraceError):
@@ -352,12 +405,20 @@ class WrdataTests(unittest.TestCase):
 class ConfigTests(unittest.TestCase):
     def test_committed_bench_loads(self):
         bench = bench_mod.load_bench(BENCH_PATH)
-        self.assertEqual([t.name for t in bench.tuples], ["nominal", "slow_hot_low", "fast_cold_high"])
-        self.assertEqual([(t.corner, t.temp_c, t.vdd) for t in bench.tuples],
-                         [("tt", 25.0, 1.2), ("ss", 125.0, 1.08), ("ff", -40.0, 1.32)])
+        self.assertEqual(
+            [t.name for t in bench.tuples], ["nominal", "slow_hot_low", "fast_cold_high"]
+        )
+        self.assertEqual(
+            [(t.corner, t.temp_c, t.vdd) for t in bench.tuples],
+            [("tt", 25.0, 1.2), ("ss", 125.0, 1.08), ("ff", -40.0, 1.32)],
+        )
         self.assertGreaterEqual(bench.trials, 8)
         self.assertLess(bench.f2_hz, 1 / (2 * bench.nt_s))  # the source is white across the band
-        self.assertTrue(bench.design.is_file() and bench.cell_fragment.is_file() and bench.ring_fragment.is_file())
+        self.assertTrue(
+            bench.design.is_file()
+            and bench.cell_fragment.is_file()
+            and bench.ring_fragment.is_file()
+        )
 
     def _copy(self, mutate):
         raw = json.loads(BENCH_PATH.read_text())
@@ -366,7 +427,10 @@ class ConfigTests(unittest.TestCase):
         self.addCleanup(holder.cleanup)
         if True:
             root = Path(holder.name)
-            shutil.copytree(SIM_DIR / bench_mod.EXPERIMENT / "testbench", root / "sim" / bench_mod.EXPERIMENT / "testbench")
+            shutil.copytree(
+                SIM_DIR / bench_mod.EXPERIMENT / "testbench",
+                root / "sim" / bench_mod.EXPERIMENT / "testbench",
+            )
             shutil.copytree(SIM_DIR.parent / "design", root / "design")
             path = root / "sim" / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
             path.write_text(json.dumps(raw))
@@ -411,9 +475,11 @@ class DeckTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_jobs_have_unique_ids_and_their_own_analyses(self):
-        jobs = [*bench_mod.calibration_jobs(self.bench, self.tup),
-                bench_mod.sense_job(self.bench, self.tup, 4e-7, "a"),
-                *bench_mod.transient_jobs(self.bench, self.tup, 4e-7)]
+        jobs = [
+            *bench_mod.calibration_jobs(self.bench, self.tup),
+            bench_mod.sense_job(self.bench, self.tup, 4e-7, "a"),
+            *bench_mod.transient_jobs(self.bench, self.tup, 4e-7),
+        ]
         ids = [j.point.corner_id for j in jobs]
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual([j.kind for j in jobs][:4], ["calibration-noise", "calibration-ac"] * 2)
@@ -424,9 +490,14 @@ class DeckTests(unittest.TestCase):
         self.assertTrue(all(j.tb.netlist.name == "cell.sp" for j in jobs[:4]))
         control, trials = jobs[5], jobs[6:]
         self.assertEqual(control.tb.params["na"], 0.0)
-        self.assertEqual([t.point.sample_seed for t in trials], list(range(1, self.bench.trials + 1)))
+        self.assertEqual(
+            [t.point.sample_seed for t in trials], list(range(1, self.bench.trials + 1))
+        )
         self.assertTrue(all(t.point.corner.sections == ("mos_ss",) for t in trials))
-        self.assertIn(f"tran {self.bench.tstep_s:g} {self.tup.tstop_s:g} {self.bench.startup_s:g}", control.tb.analyses[0])
+        self.assertIn(
+            f"tran {self.bench.tstep_s:g} {self.tup.tstop_s:g} {self.bench.startup_s:g}",
+            control.tb.analyses[0],
+        )
         self.assertIn("i(v.xr.vsen1)", jobs[4].tb.analyses[1])
         self.assertIn(f"i(v.xr.vsen{self.bench.nodes})", jobs[4].tb.analyses[1])
 
@@ -440,7 +511,9 @@ class DeckTests(unittest.TestCase):
         self.assertIn(f".temp {self.tup.temp_c!r}", deck)
         self.assertIn(".lib ", deck)
         self.assertNotIn(".control\ntran", deck.replace("pre_osdi", ""))
-        portable = runner.compose_deck(job.tb, self.pdk, job.point, extra_subckts=self.hook, portable=True)
+        portable = runner.compose_deck(
+            job.tb, self.pdk, job.point, extra_subckts=self.hook, portable=True
+        )
         self.assertIn(f"$PDK_ROOT/{self.pdk.variant}/", portable)
         self.assertIn("frozen/ring.sp", portable)
         self.assertNotIn(str(self.variant), portable)
@@ -454,15 +527,34 @@ class DeckTests(unittest.TestCase):
             calls.append(args[2].corner_id)
             return run_point(*args, **kwargs)
 
-        outcomes, dispatch = bench_mod.run_decks(jobs, self.pdk, self.root / "local", hook=self.hook,
-                                                 timeout_s=5, backend="local", run_point=spy)
+        outcomes, dispatch = bench_mod.run_decks(
+            jobs,
+            self.pdk,
+            self.root / "local",
+            hook=self.hook,
+            timeout_s=5,
+            backend="local",
+            run_point=spy,
+        )
         self.assertEqual(dispatch, {"resolved": "local", "source": "flag", "requested": "local"})
         self.assertEqual(calls, [j.point.corner_id for j in jobs])
         self.assertTrue(all(o.result.status == "ok" for o in outcomes))
-        self.assertTrue(all((o.files[bench_mod.NOISE_FILE] if "noise" in o.job.kind else o.files[bench_mod.AC_FILE]).is_file() for o in outcomes))
+        self.assertTrue(
+            all(
+                (
+                    o.files[bench_mod.NOISE_FILE]
+                    if "noise" in o.job.kind
+                    else o.files[bench_mod.AC_FILE]
+                ).is_file()
+                for o in outcomes
+            )
+        )
         cal = bench_mod.calibrate(self.bench, outcomes)
         self.assertLess(abs(cal["target_density_a2_hz"] / S1 - 1), 0.01)
-        self.assertAlmostEqual(cal["amplitude_a"], jit.amplitude_for_density(cal["target_density_a2_hz"], self.bench.nt_s))
+        self.assertAlmostEqual(
+            cal["amplitude_a"],
+            jit.amplitude_for_density(cal["target_density_a2_hz"], self.bench.nt_s),
+        )
         self.assertTrue(all(s["band_flatness_ratio"] < 1.01 for s in cal["states"].values()))
 
     def test_missing_output_is_an_error(self):
@@ -474,34 +566,68 @@ class DeckTests(unittest.TestCase):
             (Path(workdir) / bench_mod.NOISE_FILE).unlink()
             return result
 
-        (outcome,) = bench_mod.run_decks(jobs, self.pdk, self.root / "drop", hook=self.hook,
-                                         timeout_s=5, backend="local", run_point=drop)[0]
+        (outcome,) = bench_mod.run_decks(
+            jobs,
+            self.pdk,
+            self.root / "drop",
+            hook=self.hook,
+            timeout_s=5,
+            backend="local",
+            run_point=drop,
+        )[0]
         self.assertEqual(outcome.result.status, "error")
         self.assertIn("noise.txt", outcome.result.message)
 
     def test_multi_deck_phase_goes_to_the_fleet_as_one_request(self):
         fleet = FakeFleet()
-        jobs = [*bench_mod.calibration_jobs(self.bench, self.tup), bench_mod.sense_job(self.bench, self.tup, 4e-7, "a")]
-        outcomes, dispatch = bench_mod.run_decks(jobs, self.pdk, self.root / "fleet", hook=self.hook,
-                                                 timeout_s=7, submitter=fleet, which=lambda n: "/bin/klt")
+        jobs = [
+            *bench_mod.calibration_jobs(self.bench, self.tup),
+            bench_mod.sense_job(self.bench, self.tup, 4e-7, "a"),
+        ]
+        outcomes, dispatch = bench_mod.run_decks(
+            jobs,
+            self.pdk,
+            self.root / "fleet",
+            hook=self.hook,
+            timeout_s=7,
+            submitter=fleet,
+            which=lambda n: "/bin/klt",
+        )
         self.assertEqual(len(fleet.calls), 1)
-        self.assertEqual([d["id"] for d in fleet.calls[0]["decks"]], [j.point.corner_id for j in jobs])
+        self.assertEqual(
+            [d["id"] for d in fleet.calls[0]["decks"]], [j.point.corner_id for j in jobs]
+        )
         self.assertEqual(fleet.calls[0]["options"], {"timeout_s": 7})
-        self.assertEqual(fleet.calls[0]["batch"], {"capacity_wait_s": klt_request.DEFAULT_CAPACITY_WAIT_S})
+        self.assertEqual(
+            fleet.calls[0]["batch"], {"capacity_wait_s": klt_request.DEFAULT_CAPACITY_WAIT_S}
+        )
         self.assertEqual(dispatch["job_id"], "job-abc")
         self.assertEqual(dispatch["resolved"], "batch")
         self.assertTrue(all(o.result.status == "ok" for o in outcomes))
         # A one-deck phase stays local even with a fleet present.
-        (local,), single = bench_mod.run_decks(jobs[:1], self.pdk, self.root / "one", hook=self.hook,
-                                               timeout_s=5, run_point=_fake_run_point(1e-12),
-                                               submitter=fleet, which=lambda n: "/bin/klt")
+        (_,), single = bench_mod.run_decks(
+            jobs[:1],
+            self.pdk,
+            self.root / "one",
+            hook=self.hook,
+            timeout_s=5,
+            run_point=_fake_run_point(1e-12),
+            submitter=fleet,
+            which=lambda n: "/bin/klt",
+        )
         self.assertEqual(single["resolved"], "local")
         self.assertEqual(len(fleet.calls), 1)
 
     def test_no_klt_refuses_a_fleet_phase(self):
         with self.assertRaises(klt_request.KltMissing):
-            bench_mod.run_decks(bench_mod.calibration_jobs(self.bench, self.tup), self.pdk,
-                                self.root / "noklt", hook=self.hook, timeout_s=5, which=lambda n: None)
+            bench_mod.run_decks(
+                bench_mod.calibration_jobs(self.bench, self.tup),
+                self.pdk,
+                self.root / "noklt",
+                hook=self.hook,
+                timeout_s=5,
+                which=lambda n: None,
+            )
 
 
 class AnalysisTests(unittest.TestCase):
@@ -513,13 +639,42 @@ class AnalysisTests(unittest.TestCase):
         run_point = _fake_run_point(2e-12, sense_sigma=math.sqrt(S1 / (2 * self.bench.nt_s)))
         self.cal_jobs = bench_mod.calibration_jobs(self.bench, self.tup)
         hook = bench_mod.design_hook(self.bench.design.read_text())
-        pdk = dataclasses.replace(bench_mod.sg13g2.Sg13g2Pdk(name="sg13g2", path=self.root, variant="ihp-sg13g2", source="x", model_lib_rel="m", design_include_rel=None, release="0.3.0"))
-        cal, _ = bench_mod.run_decks(self.cal_jobs, pdk, self.root / "cal", hook=hook, timeout_s=5, backend="local", run_point=run_point)
+        pdk = dataclasses.replace(
+            bench_mod.sg13g2.Sg13g2Pdk(
+                name="sg13g2",
+                path=self.root,
+                variant="ihp-sg13g2",
+                source="x",
+                model_lib_rel="m",
+                design_include_rel=None,
+                release="0.3.0",
+            )
+        )
+        cal, _ = bench_mod.run_decks(
+            self.cal_jobs,
+            pdk,
+            self.root / "cal",
+            hook=hook,
+            timeout_s=5,
+            backend="local",
+            run_point=run_point,
+        )
         self.calibration = bench_mod.calibrate(self.bench, cal)
         na = self.calibration["amplitude_a"]
         self.calibration["amplitude_used_a"] = na
-        self.jobs = [*bench_mod.transient_jobs(self.bench, self.tup, na), bench_mod.sense_job(self.bench, self.tup, na, "b")]
-        self.outcomes, _ = bench_mod.run_decks(self.jobs, pdk, self.root / "tran", hook=hook, timeout_s=5, backend="local", run_point=run_point)
+        self.jobs = [
+            *bench_mod.transient_jobs(self.bench, self.tup, na),
+            bench_mod.sense_job(self.bench, self.tup, na, "b"),
+        ]
+        self.outcomes, _ = bench_mod.run_decks(
+            self.jobs,
+            pdk,
+            self.root / "tran",
+            hook=hook,
+            timeout_s=5,
+            backend="local",
+            run_point=run_point,
+        )
         self.after = bench_mod.delivered(self.bench, self.outcomes[-1])
 
     def tearDown(self):
@@ -528,7 +683,9 @@ class AnalysisTests(unittest.TestCase):
     def _analyse(self, control=None, trials=None):
         control = control or next(o for o in self.outcomes if o.job.kind == "control")
         trials = trials or [o for o in self.outcomes if o.job.kind == "trial"]
-        return bench_mod.analyse_tuple(self.bench, self.tup, self.calibration, self.after, control, trials, self.after)
+        return bench_mod.analyse_tuple(
+            self.bench, self.tup, self.calibration, self.after, control, trials, self.after
+        )
 
     def test_measured_a_matches_the_synthetic_ring(self):
         result = self._analyse()
@@ -546,18 +703,33 @@ class AnalysisTests(unittest.TestCase):
     def test_checks_pass_on_a_good_run(self):
         checks = self._analyse()["checks"]
         names = {c["name"] for c in checks}
-        self.assertEqual(names, {"oscillates_rail_to_rail", "noise_off_no_accumulated_jitter",
-                                 "trials_distinct", "white_jitter_accumulation",
-                                 "calibration_reproduces_noise_band", "pull_down_band_is_white",
-                                 "pull_up_band_is_white"} | {"trial_count"})
-        self.assertEqual([c["name"] for c in checks if not c["pass"]], ["trial_count"],
-                         "four trials are fewer than the eight the spec asks for")
+        self.assertEqual(
+            names,
+            {
+                "oscillates_rail_to_rail",
+                "noise_off_no_accumulated_jitter",
+                "trials_distinct",
+                "white_jitter_accumulation",
+                "calibration_reproduces_noise_band",
+                "pull_down_band_is_white",
+                "pull_up_band_is_white",
+            }
+            | {"trial_count"},
+        )
+        self.assertEqual(
+            [c["name"] for c in checks if not c["pass"]],
+            ["trial_count"],
+            "four trials are fewer than the eight the spec asks for",
+        )
 
     def test_a_jittery_control_fails_the_noise_off_check(self):
         jittery = next(o for o in self.outcomes if o.job.kind == "trial")
         control = dataclasses.replace(jittery, job=dataclasses.replace(jittery.job, kind="control"))
-        check = next(c for c in self._analyse(control=control)["checks"]
-                     if c["name"] == "noise_off_no_accumulated_jitter")
+        check = next(
+            c
+            for c in self._analyse(control=control)["checks"]
+            if c["name"] == "noise_off_no_accumulated_jitter"
+        )
         self.assertFalse(check["pass"])
         self.assertIn("exceeds", check["detail"])
 
@@ -565,17 +737,46 @@ class AnalysisTests(unittest.TestCase):
         after = {"by_node_a2_hz": [2 * S1 for _ in range(self.bench.nodes)], "median_a2_hz": 2 * S1}
         control = next(o for o in self.outcomes if o.job.kind == "control")
         trials = [o for o in self.outcomes if o.job.kind == "trial"]
-        check = next(c for c in bench_mod.analyse_tuple(self.bench, self.tup, self.calibration, after, control, trials, after)["checks"]
-                     if c["name"] == "calibration_reproduces_noise_band")
+        check = next(
+            c
+            for c in bench_mod.analyse_tuple(
+                self.bench, self.tup, self.calibration, after, control, trials, after
+            )["checks"]
+            if c["name"] == "calibration_reproduces_noise_band"
+        )
         self.assertFalse(check["pass"])
         self.assertIn("2.000", check["detail"])
 
     def test_planning_statement_names_the_tuple_and_the_floor(self):
         result = self._analyse()
-        lines = "\n".join(bench_mod.render_evidence("20261219-000000-abcdef0", "deadbeef", [result], self.bench.nt_s))
-        for needle in ("CHARACTERIZATION, not acceptance", "Transient-noise trials", "deadbeef",
-                       "`tt` / 25 C / 1.20 V", "8.0 MHz floor is", "trnoise exposes no seed",
-                       "| 4 |", "Noise-off control", "Planning window (DR-0001)"):
+        lines = "\n".join(
+            bench_mod.render_evidence(
+                "20261219-000000-abcdef0",
+                "deadbeef",
+                [result],
+                self.bench.nt_s,
+                [
+                    {"phase": "cal-nominal", "resolved": "batch", "job_id": "job-1"},
+                    {"phase": "sense-a-nominal", "resolved": "local"},
+                ],
+            )
+        )
+        self.assertIn(
+            "cal-nominal: batch job job-1; sense-a-nominal: local `ngspice -b` on the "
+            "submitting host",
+            lines,
+        )
+        for needle in (
+            "CHARACTERIZATION, not acceptance",
+            "Transient-noise trials",
+            "deadbeef",
+            "`tt` / 25 C / 1.20 V",
+            "8.0 MHz floor is",
+            "trnoise exposes no seed",
+            "| 4 |",
+            "Noise-off control",
+            "Planning window (DR-0001)",
+        ):
             self.assertIn(needle, lines)
         self.assertIn("outside" if not result["planning"]["floor_inside"] else "inside", lines)
 
@@ -589,7 +790,9 @@ class EndToEndTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         sim = self.root / "sim"
         (sim / bench_mod.EXPERIMENT).mkdir(parents=True)
-        shutil.copytree(SIM_DIR / bench_mod.EXPERIMENT / "testbench", sim / bench_mod.EXPERIMENT / "testbench")
+        shutil.copytree(
+            SIM_DIR / bench_mod.EXPERIMENT / "testbench", sim / bench_mod.EXPERIMENT / "testbench"
+        )
         shutil.copytree(SIM_DIR.parent / "design", self.root / "design")
         bench_path = sim / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
         raw = json.loads(bench_path.read_text())
@@ -608,12 +811,16 @@ class EndToEndTests(unittest.TestCase):
 
     def _run(self, **kwargs):
         injections = dict(
-            which=lambda name: f"/fake/bin/{name}", osdi_support=lambda: (True, "fake osdi"),
-            ngspice_version=lambda: "ngspice-47", run_point=_fake_run_point(2e-12, sense_sigma=math.sqrt(S1 / (2 * NT))),
+            which=lambda name: f"/fake/bin/{name}",
+            osdi_support=lambda: (True, "fake osdi"),
+            ngspice_version=lambda: "ngspice-47",
+            run_point=_fake_run_point(2e-12, sense_sigma=math.sqrt(S1 / (2 * NT))),
         )
         trials = kwargs.pop("trials", 8)
         injections.update(kwargs)
-        return bench_mod.run_bench(self.sim, self.root / "scratch", backend="local", trials=trials, **injections)
+        return bench_mod.run_bench(
+            self.sim, self.root / "scratch", backend="local", trials=trials, **injections
+        )
 
     def test_no_write_run_passes_and_records_nothing(self):
         report = self._run(no_write=True)
@@ -629,9 +836,17 @@ class EndToEndTests(unittest.TestCase):
         record = experiment / "records" / f"{report['record_id']}.md"
         self.assertTrue(record.is_file())
         text = record.read_text()
-        for needle in ("CHARACTERIZED", "Transient-noise trials", "CHARACTERIZATION, not acceptance",
-                       "`ss` / 125 C / 1.08 V", "`ff` / -40 C / 1.32 V", "trnoise exposes no seed",
-                       "Subset of the mandated PVT matrix", "ngspice-47", "sim/jitter-energy/testbench/bench.json"):
+        for needle in (
+            "CHARACTERIZED",
+            "Transient-noise trials",
+            "CHARACTERIZATION, not acceptance",
+            "`ss` / 125 C / 1.08 V",
+            "`ff` / -40 C / 1.32 V",
+            "trnoise exposes no seed",
+            "Subset of the mandated PVT matrix",
+            "ngspice-47",
+            "sim/jitter-energy/testbench/bench.json",
+        ):
             self.assertIn(needle, text)
         bundle = experiment / "corners" / report["record_id"]
         self.assertFalse((bundle / "INCOMPLETE").exists())
@@ -644,21 +859,29 @@ class EndToEndTests(unittest.TestCase):
         # Append-only: the same record is never rewritten.
         before = record.read_text()
         with self.assertRaises(report_mod.RecordExists):
-            report_mod.write_record({"record_id": report["record_id"], "experiment": bench_mod.EXPERIMENT}, experiment)
+            report_mod.write_record(
+                {"record_id": report["record_id"], "experiment": bench_mod.EXPERIMENT}, experiment
+            )
         self.assertEqual(record.read_text(), before)
-        self.assertTrue(all(r["a"]["lo"] <= r["a"]["mean"] <= r["a"]["hi"] for r in report["tuples"]))
+        self.assertTrue(
+            all(r["a"]["lo"] <= r["a"]["mean"] <= r["a"]["hi"] for r in report["tuples"])
+        )
 
     def test_a_failed_check_makes_the_record_fail(self):
         # A jittery "control" (the fake ignores na=0): the noise-off check fails.
         def jittery_control(tb, pdk, point, workdir, **kwargs):
             if tb.params.get("na") == 0.0:
                 tb = dataclasses.replace(tb, params={**tb.params, "na": 1e-7})
-            return _fake_run_point(2e-12, sense_sigma=math.sqrt(S1 / (2 * NT)))(tb, pdk, point, workdir, **kwargs)
+            return _fake_run_point(2e-12, sense_sigma=math.sqrt(S1 / (2 * NT)))(
+                tb, pdk, point, workdir, **kwargs
+            )
 
         report = self._run(trials=8, run_point=jittery_control)
         self.assertEqual(report["status"], "fail")
         self.assertEqual(report["exit"], bench_mod.EXIT_FAIL)
-        text = (self.sim / bench_mod.EXPERIMENT / "records" / f"{report['record_id']}.md").read_text()
+        text = (
+            self.sim / bench_mod.EXPERIMENT / "records" / f"{report['record_id']}.md"
+        ).read_text()
         self.assertIn("**FAIL**", text)
 
     def test_missing_pdk_skips_a_disposable_run_and_fails_a_recorded_one(self):
@@ -670,9 +893,10 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("not found on PATH", recorded["skipped"])
 
     def test_cli_reports_usage_errors_and_json(self):
-        with tempfile.TemporaryDirectory() as out:
+        with tempfile.TemporaryDirectory():
             import contextlib
             import io
+
             buffer, errors = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(errors):
                 code = bench_mod.main(["--sim-dir", str(self.root / "nowhere")])

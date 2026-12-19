@@ -1,0 +1,84 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 600
+  },
+  "options": {
+    "timeout_s": 1800
+  },
+  "decks": [
+    {
+      "id": "tt-control_25c_1.20v",
+      "deck": "tt-control_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed1",
+      "deck": "tt_25c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed2",
+      "deck": "tt_25c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed3",
+      "deck": "tt_25c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed4",
+      "deck": "tt_25c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed5",
+      "deck": "tt_25c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed6",
+      "deck": "tt_25c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed7",
+      "deck": "tt_25c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed8",
+      "deck": "tt_25c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-b_25c_1.20v",
+      "deck": "tt-sense-b_25c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    }
+  ]
+}
