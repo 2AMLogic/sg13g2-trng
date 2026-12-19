@@ -1,10 +1,21 @@
-"""Digital smoke: the cocotb + Icarus bench for ``rtl/trng_health_test.v``.
+"""Digital smoke: the cocotb + Icarus benches for the RTL under ``rtl/``.
 
-Compiles the RTL health-test fixture with Icarus Verilog, runs the cocotb
-bench in ``verification/health_test/`` and reports its JUnit results.  The
-bench drives the three fixture streams of
-``verification/health_test_fixture.json`` and requires the DUT's ``fault``
-timing to equal the independent reference model's on every cycle.
+Two benches, each compiled with Icarus Verilog and run by cocotb, then a
+negative control:
+
+* ``cocotb_bench`` -- ``rtl/trng_health_test.v`` from ``verification/health_test/``:
+  the three fixture streams of ``verification/health_test_fixture.json`` are
+  driven and the DUT's ``fault`` timing must equal the independent reference
+  model's on every cycle.
+* ``conditioner_bench`` -- ``rtl/trng_conditioner.v`` from
+  ``verification/conditioner/``: every conditioned word must equal the
+  normative behavioural model's (``verification/conditioner_model.py``) --
+  the DR-0001 known-answer vector, no fewer than 10**4 randomized blocks
+  read from a vector file this runner writes, backpressure and the restart
+  (flush) rule.
+* ``conditioner_negative_control`` -- the conditioner RTL is built twice
+  more with a planted fault, a wrong polynomial and a missing state clear,
+  and the bench must observe the expected readback mismatch for each.
 
 No PDK is involved.  When cocotb or Icarus (``iverilog`` and ``vvp``) is not
 installed the smoke SKIPS with a reason naming what is missing (exit 0);
@@ -19,22 +30,23 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import os
 import re
 import shutil
 import sys
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
+import conditioner_model as cm  # noqa: E402
 import health_model as hm  # noqa: E402
 
 RTL = REPO_ROOT / "rtl" / "trng_health_test.v"
-BENCH_DIR = HERE / "health_test"
-TEST_MODULE = "test_health_test"
 REQUIRED_CASES = frozenset(
     {
         "test_healthy_stream_completes_with_fault_clear",
@@ -43,15 +55,41 @@ REQUIRED_CASES = frozenset(
         "test_fault_is_sticky_until_reset",
     }
 )
-TOP = "trng_health_test"
+CONDITIONER_RANDOM_CASE = "test_random_blocks_match_the_model"
+CONDITIONER_CASES = frozenset(
+    {
+        "test_known_answer_block",
+        CONDITIONER_RANDOM_CASE,
+        "test_a_word_depends_only_on_its_own_block",
+        "test_backpressure_holds_the_head_word_and_valid",
+        "test_a_full_fifo_takes_no_sample_until_a_slot_frees",
+        "test_flush_on_a_ready_edge_transfers_no_word",
+        "test_flush_clears_a_partial_block",
+        "test_random_handshake_matches_the_model_cycle_by_cycle",
+    }
+)
 FIXTURE = HERE / "health_test_fixture.json"
 BUILD_PARENT = HERE / "_build"
 TOOLS: tuple[str, ...] = ("iverilog", "vvp")
+TIMESCALE = ("1ns", "1ps")
 DEFINE_KEYS: dict[str, str] = {
     "TRNG_HEALTH_C_RCT": "c_rct",
     "TRNG_HEALTH_C_APT": "c_apt",
     "TRNG_HEALTH_W": "window",
 }
+#: The conditioner bench's randomized blocks: SHA-256 counter-mode vectors
+#: from ``conditioner_model.uniform_blocks``, written to a file the bench
+#: reads in the simulator.
+CONDITIONER_SEED = 23
+CONDITIONER_BLOCKS = 10_000
+#: Textual edits that plant a fault in ``rtl/trng_conditioner.v``: the
+#: anchor, which must occur exactly once in the RTL, and its faulty form.
+PLANTED_FAULTS: dict[str, tuple[str, str]] = {
+    "wrong_polynomial": ("32'hEDB88320", "32'hEDB88321"),
+    "no_state_clear": ("last ? 32'b0 : crc_next", "crc_next"),
+}
+# The first mismatching block in the randomized test, numbered from zero.
+FAULT_MISMATCH_BLOCKS = {"wrong_polynomial": 0, "no_state_clear": 1}
 
 EXIT_PASS, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
 
@@ -68,11 +106,83 @@ class FixtureError(ValueError):
     """The fixture configuration is missing, malformed or inconsistent."""
 
 
+@dataclass(frozen=True)
+class Bench:
+    """One cocotb module run against one top, and the check it reports as."""
+
+    name: str
+    check: str
+    rtl: Path
+    hdl_sources: tuple[Path, ...]
+    top: str
+    module: str
+    bench_dir: Path
+    required_cases: frozenset[str]
+    define_keys: tuple[tuple[str, str], ...] = ()
+    vector_words: int = 0
+
+    def sources(self, rtl: Path | None = None) -> list[Path]:
+        """The build's sources, with the DUT replaced by ``rtl`` when given."""
+        if rtl is None:
+            return list(self.hdl_sources)
+        return [rtl if source == self.rtl else source for source in self.hdl_sources]
+
+    def defines(self, fixture: dict) -> dict[str, int]:
+        """The ``TRNG_HEALTH_*`` defines the fixture hands this bench (none
+        for a bench whose RTL carries no fixture values).
+
+        The values are ``int`` on purpose (``load_fixture`` has already
+        checked that).  cocotb 1.9's runner interpolates a define as
+        ``-DNAME=<value>``, but cocotb 2.x's renders it as a SystemVerilog
+        literal and quotes a ``str``: ``"41"`` then reaches the RTL as the
+        *string* ``"41"``, the packed ASCII constant 13361, not the cutoff
+        41 -- and no fault case can trip against it.
+        """
+        return {name: fixture[key] for name, key in self.define_keys}
+
+
+@dataclass(frozen=True)
+class Run:
+    """One build-and-simulate of a bench: on the committed RTL, or on a
+    planted-fault copy of it when ``fault`` is set."""
+
+    bench: Bench
+    build: Path
+    fault: str | None = None
+    defines: dict[str, int] | None = None
+
+
+HEALTH_TEST = Bench(
+    name="health_test",
+    check="cocotb_bench",
+    rtl=RTL,
+    hdl_sources=(RTL,),
+    top="trng_health_test",
+    module="test_health_test",
+    bench_dir=HERE / "health_test",
+    required_cases=REQUIRED_CASES,
+    define_keys=tuple(DEFINE_KEYS.items()),
+)
+CONDITIONER = Bench(
+    name="conditioner",
+    check="conditioner_bench",
+    rtl=REPO_ROOT / "rtl" / "trng_conditioner.v",
+    hdl_sources=(
+        HERE / "conditioner" / "trng_conditioner_bench.v",
+        REPO_ROOT / "rtl" / "trng_conditioner.v",
+    ),
+    top="trng_conditioner_bench",
+    module="test_conditioner",
+    bench_dir=HERE / "conditioner",
+    required_cases=CONDITIONER_CASES,
+    vector_words=4 * CONDITIONER_BLOCKS,
+)
+BENCHES = (HEALTH_TEST, CONDITIONER)
+
+
 def load_fixture(path: Path = FIXTURE) -> dict:
     """Load ``health_test_fixture.json`` and check its cutoffs against the
     reference formulas (``health_model.c_rct`` / ``c_apt``)."""
-    import json
-
     try:
         fixture = json.loads(Path(path).read_text())
     except (OSError, ValueError) as exc:
@@ -136,6 +246,39 @@ def rtl_defaults_match(fixture: dict) -> list[str]:
     ]
 
 
+def defines(fixture: dict) -> dict[str, int]:
+    """The fixture's cutoffs and window as ``TRNG_HEALTH_*`` define values."""
+    return HEALTH_TEST.defines(fixture)
+
+
+def write_conditioner_vectors(path: Path) -> int:
+    """Write the conditioner bench's randomized blocks to ``path`` for the
+    simulator to read: one 32-bit word of samples per line, least-significant
+    bit first.  Returns the word count."""
+    blocks = cm.uniform_blocks(CONDITIONER_SEED, CONDITIONER_BLOCKS)
+    words = cm.pack_words(bit for block in blocks for bit in block)
+    path.write_text("".join(f"{word:08x}\n" for word in words))
+    return len(words)
+
+
+def plant_fault(text: str, fault: str) -> str:
+    """``text`` (the conditioner RTL) with ``fault`` planted: a copy the
+    bench must fail on.  The anchor has to occur exactly once, so the edit
+    is a real single-site change and never a silent no-op."""
+    try:
+        anchor, replacement = PLANTED_FAULTS[fault]
+    except KeyError as exc:
+        raise ValueError(
+            f"unknown planted fault {fault!r}: choose from {sorted(PLANTED_FAULTS)}"
+        ) from exc
+    if text.count(anchor) != 1:
+        raise FixtureError(
+            f"cannot plant {fault!r}: {anchor!r} occurs {text.count(anchor)} times "
+            "in rtl/trng_conditioner.v, expected exactly once"
+        )
+    return text.replace(anchor, replacement)
+
+
 def cocotb_available() -> bool:
     """Is the cocotb Python package importable?  Its runner is
     ``cocotb_tools.runner`` on 2.x and ``cocotb.runner`` on 1.9; both are
@@ -152,19 +295,6 @@ def prerequisites(*, which=shutil.which, cocotb=cocotb_available) -> None:
         )
     if missing:
         raise SmokeSkipped("; ".join(missing))
-
-
-def defines(fixture: dict) -> dict[str, int]:
-    """The fixture's cutoffs and window as ``TRNG_HEALTH_*`` define values.
-
-    The values are ``int`` on purpose (``load_fixture`` has already checked
-    that).  cocotb 1.9's runner interpolates a define as ``-DNAME=<value>``,
-    but cocotb 2.x's renders it as a SystemVerilog literal and quotes a
-    ``str``: ``"41"`` then reaches the RTL as the *string* ``"41"``, the
-    packed ASCII constant 13361, not the cutoff 41 -- and no fault case can
-    trip against it.
-    """
-    return {name: fixture[key] for name, key in DEFINE_KEYS.items()}
 
 
 def parse_results(xml_path: Path) -> dict:
@@ -190,24 +320,33 @@ def run_smoke(
     fixture_path: Path = FIXTURE,
     which=shutil.which,
     cocotb=cocotb_available,
-    run_tests=None,
+    run_bench=None,
 ) -> dict:
-    """Run the bench and return its report; ``status`` is ``pass``, ``fail`` or ``skipped``."""
-    report: dict = {"status": "fail", "exit": EXIT_FAIL, "rtl": str(RTL), "checks": []}
+    """Run both benches and the negative control; ``status`` is ``pass``,
+    ``fail`` or ``skipped``.  ``run_bench`` replaces the simulator (it
+    receives each :class:`Run` and returns a JUnit-style result dict)."""
+    run_bench = run_bench or _run_cocotb
+    report: dict = {
+        "status": "fail",
+        "exit": EXIT_FAIL,
+        "benches": {},
+        "planted_faults": {},
+        "checks": [],
+    }
     try:
         fixture = load_fixture(fixture_path)
-        report["fixture"] = {
-            "window": fixture["window"],
-            "assumed_h": fixture["assumed_h"],
-            "alpha": fixture["alpha"],
-            "c_rct": fixture["c_rct"],
-            "c_apt": fixture["c_apt"],
-        }
     except FixtureError as exc:
         report["checks"].append(
             {"name": "fixture_consistent", "pass": False, "detail": str(exc)}
         )
         return report
+    report["fixture"] = {
+        "window": fixture["window"],
+        "assumed_h": fixture["assumed_h"],
+        "alpha": fixture["alpha"],
+        "c_rct": fixture["c_rct"],
+        "c_apt": fixture["c_apt"],
+    }
     report["checks"].append(
         {
             "name": "fixture_consistent",
@@ -236,14 +375,32 @@ def run_smoke(
         report["skip_reason"] = exc.reason
         return report
 
-    build = _allocate_build_dir(build_dir)
-    report["build_dir"] = str(build)
-    if run_tests is None:
-        results = _run_cocotb(fixture, build)
-    else:
-        results = run_tests(fixture, build)
-    report.update(results)
-    missing = sorted(REQUIRED_CASES.difference(results["names"]))
+    for bench in BENCHES:
+        run = Run(bench, _allocate_build_dir(build_dir), defines=bench.defines(fixture))
+        results = run_bench(run)
+        report["benches"][bench.name] = {
+            "rtl": str(bench.rtl),
+            "build_dir": str(run.build),
+            **results,
+        }
+        report["checks"].append(_bench_check(bench, results))
+
+    for fault in PLANTED_FAULTS:
+        run = Run(CONDITIONER, _allocate_build_dir(build_dir), fault=fault)
+        results = run_bench(run)
+        report["planted_faults"][fault] = {"build_dir": str(run.build), **results}
+    report["checks"].append(_negative_control_check(report["planted_faults"]))
+
+    ok = all(c["pass"] for c in report["checks"])
+    report["status"] = "pass" if ok else "fail"
+    report["exit"] = EXIT_PASS if ok else EXIT_FAIL
+    return report
+
+
+def _bench_check(bench: Bench, results: dict) -> dict:
+    """The check entry for one bench: every required case present and
+    passed, nothing failed, errored or skipped."""
+    missing = sorted(bench.required_cases.difference(results["names"]))
     failed_count = results["failures"] + results["errors"]
     passed_count = max(0, results["tests"] - failed_count - results["skipped"])
     details = [f"{passed_count}/{results['tests']} cocotb tests passed"]
@@ -253,17 +410,51 @@ def run_smoke(
         details.append(f"skipped: {results['skipped']}")
     if missing:
         details.append(f"missing required cases: {', '.join(missing)}")
-    report["checks"].append(
-        {
-            "name": "cocotb_bench",
-            "pass": not (missing or failed_count or results["skipped"]),
-            "detail": "; ".join(details),
-        }
+    return {
+        "name": bench.check,
+        "pass": not (missing or failed_count or results["skipped"]),
+        "detail": "; ".join(details),
+    }
+
+
+def _caught(fault: str, results: dict) -> bool:
+    """Did the randomized test fail on the expected word comparison?"""
+    ran_all = CONDITIONER_CASES <= set(results["names"])
+    mismatch = results.get("word_mismatch")
+    return (
+        ran_all
+        and results["errors"] == 0
+        and results["skipped"] == 0
+        and CONDITIONER_RANDOM_CASE in results["failed"]
+        and mismatch is not None
+        and mismatch["block"] == FAULT_MISMATCH_BLOCKS.get(fault)
+        and mismatch["actual"] != mismatch["expected"]
     )
-    ok = all(c["pass"] for c in report["checks"])
-    report["status"] = "pass" if ok else "fail"
-    report["exit"] = EXIT_PASS if ok else EXIT_FAIL
-    return report
+
+
+def _negative_control_check(runs: dict[str, dict]) -> dict:
+    """The check entry for the expected mismatch on each planted fault."""
+    ok = set(runs) == set(PLANTED_FAULTS)
+    details = []
+    for fault, results in runs.items():
+        if _caught(fault, results):
+            mismatch = results["word_mismatch"]
+            details.append(
+                f"{fault}: mismatch at randomized block {mismatch['block']} "
+                f"(RTL 0x{mismatch['actual']:08X}, model 0x{mismatch['expected']:08X})"
+            )
+        else:
+            ok = False
+            details.append(
+                f"{fault}: NOT caught ({results['failures']} failures, "
+                f"{results['errors']} errors, {results['skipped']} skipped in "
+                f"{results['tests']} cases)"
+            )
+    return {
+        "name": "conditioner_negative_control",
+        "pass": ok,
+        "detail": "; ".join(details),
+    }
 
 
 def _allocate_build_dir(build_dir: Path | None) -> Path:
@@ -301,59 +492,86 @@ def _find_results(build: Path) -> Path | None:
     return max(candidates, key=lambda p: p.stat().st_mtime) if candidates else None
 
 
-def _run_cocotb(fixture: dict, build: Path) -> dict:
-    """Build with Icarus, run the bench in ``build``, and turn cocotb's JUnit
-    report into counts.  The bench module is found through ``sys.path``
+_NO_RESULTS = {
+    "tests": 0,
+    "failures": 0,
+    "errors": 1,
+    "skipped": 0,
+    "failed": ["cocotb wrote no JUnit report"],
+    "names": [],
+}
+
+
+def _run_cocotb(run: Run) -> dict:
+    """Build with Icarus, run the bench in ``run.build``, and turn cocotb's
+    JUnit report into counts.  The bench module is found through ``sys.path``
     (cocotb 1.x forwards it as the simulator's ``PYTHONPATH``) and through
     ``extra_env`` (cocotb 2.x); ``results_xml`` is deliberately not passed
     because cocotb 1.x refuses it under pytest."""
+    bench = run.bench
     runner = _get_runner()("icarus")
-    if str(BENCH_DIR) not in sys.path:
-        sys.path.insert(0, str(BENCH_DIR))
+    if str(bench.bench_dir) not in sys.path:
+        sys.path.insert(0, str(bench.bench_dir))
+    rtl: Path | None = None
+    extra_env = {}
+    plusargs: list[str] = []
+    mismatch_file = run.build / "word-mismatch.json"
+    if run.fault is not None:
+        rtl = run.build / f"{bench.top}-{run.fault}.v"
+        rtl.write_text(plant_fault(bench.rtl.read_text(), run.fault))
+    if bench.vector_words:
+        vectors = run.build / "samples.hex"
+        written = write_conditioner_vectors(vectors)
+        if written > bench.vector_words:
+            raise FixtureError(
+                f"{vectors}: {written} words, the bench expects at most "
+                f"{bench.vector_words}"
+            )
+        # Icarus reads the plusarg into a fixed-width Verilog register.
+        # Both readers run in the build directory, so pass the basename.
+        plusargs = [f"+samples={vectors.name}"]
+        extra_env["TRNG_COND_SAMPLES"] = vectors.name
+        extra_env["TRNG_COND_MISMATCH"] = mismatch_file.name
+        mismatch_file.unlink(missing_ok=True)
     try:
         runner.build(
-            sources=[RTL],
-            hdl_toplevel=TOP,
-            build_dir=build,
-            defines=defines(fixture),
-            timescale=("1ns", "1ps"),
+            sources=bench.sources(rtl),
+            hdl_toplevel=bench.top,
+            build_dir=run.build,
+            defines=run.defines or {},
+            timescale=TIMESCALE,
             always=True,
         )
         runner.test(
-            test_module=TEST_MODULE,
-            hdl_toplevel=TOP,
-            test_dir=build,
-            build_dir=build,
-            timescale=("1ns", "1ps"),
+            test_module=bench.module,
+            hdl_toplevel=bench.top,
+            test_dir=run.build,
+            build_dir=run.build,
+            timescale=TIMESCALE,
+            plusargs=plusargs,
             extra_env={
                 "PYTHONPATH": os.pathsep.join(
-                    [str(BENCH_DIR), os.environ.get("PYTHONPATH", "")]
-                )
+                    [str(bench.bench_dir), os.environ.get("PYTHONPATH", "")]
+                ),
+                **extra_env,
             },
         )
     except Exception as exc:  # cocotb raises on a failed run; the XML still says why
-        if _find_results(build) is None:
-            return {
-                "tests": 0,
-                "failures": 0,
-                "errors": 1,
-                "skipped": 0,
-                "failed": [f"cocotb: {type(exc).__name__}: {exc}"],
-                "names": [],
-            }
-    results_xml = _find_results(build)
+        if _find_results(run.build) is None:
+            return dict(_NO_RESULTS, failed=[f"cocotb: {type(exc).__name__}: {exc}"])
+    results_xml = _find_results(run.build)
     if results_xml is None:
-        return {
-            "tests": 0,
-            "failures": 0,
-            "errors": 1,
-            "skipped": 0,
-            "failed": [
-                f"cocotb wrote no JUnit report into {build} (see the simulator output above)"
+        return dict(
+            _NO_RESULTS,
+            failed=[
+                f"cocotb wrote no JUnit report into {run.build} "
+                "(see the simulator output above)"
             ],
-            "names": [],
-        }
-    return parse_results(results_xml)
+        )
+    results = parse_results(results_xml)
+    if bench.vector_words and mismatch_file.is_file():
+        results["word_mismatch"] = json.loads(mismatch_file.read_text())
+    return results
 
 
 def format_report(report: dict) -> str:
@@ -368,10 +586,12 @@ def format_report(report: dict) -> str:
         lines.append(
             f"  {'PASS' if check['pass'] else 'FAIL'}  {check['name']}: {check['detail']}"
         )
+    for name, run in report.get("benches", {}).items():
+        lines.append(f"bench {name}: rtl {run['rtl']}, build dir: {run['build_dir']}")
+    for fault, run in report.get("planted_faults", {}).items():
+        lines.append(f"planted fault {fault}: build dir: {run['build_dir']}")
     if report["status"] == "skipped":
         lines.append(f"SKIP: cocotb bench -- {report['skip_reason']}")
-    elif "build_dir" in report:
-        lines.append(f"build dir: {report['build_dir']}")
     lines.append(f"RESULT: {report['status'].upper()}")
     return "\n".join(lines)
 
@@ -379,7 +599,10 @@ def format_report(report: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python3 verification/smoke.py",
-        description="sg13g2-trng digital smoke: cocotb + Icarus bench of the RCT/APT health-test fixture.",
+        description=(
+            "sg13g2-trng digital smoke: the cocotb + Icarus benches of the "
+            "RCT/APT health-test fixture and the CRC-32 conditioner."
+        ),
     )
     parser.add_argument(
         "--build-dir",
@@ -397,8 +620,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     report = run_smoke(args.build_dir)
     if args.json:
-        import json
-
         print(json.dumps(report, indent=2))
     else:
         print(format_report(report))

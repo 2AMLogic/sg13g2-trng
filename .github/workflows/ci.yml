@@ -38,7 +38,7 @@ jobs:
             ':(exclude).loom/**' ':(exclude).claude/**' ':(exclude).codex/**' ':(exclude).agents/**' \
             | xargs -0 -r python3 -m compileall -q
 
-      - name: Digital smoke (cocotb bench of the RCT/APT health tests; --require-tools fails on a missing tool or a failing case)
+      - name: Digital smoke (cocotb + Icarus benches of the RCT/APT health tests and the CRC-32 conditioner, with the conditioner's planted-fault negative control; --require-tools fails on a missing tool or a failing case)
         run: python3 verification/smoke.py --require-tools
 
       - name: Unit tests (sim/tests, verification/tests and views/tests, at any depth)
