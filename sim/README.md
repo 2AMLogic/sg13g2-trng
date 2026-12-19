@@ -7,9 +7,10 @@ Testbenches and PVT corner results (ngspice). `harness/` carries the generic sim
 | `pdk.json` | The harness's PDK config: IHP-Open-PDK `ihp-sg13g2`, the `sg13_lv` corner library and the OSDI models its Verilog-A devices load from. `pdk.local.json` (git-ignored) overrides it per machine. |
 | `toolchain.json` | The checked pins: PDK release `0.3.0`, ngspice ≥ 46 (the first release that loads the PDK's OSDI models), Python ≥ 3.9. |
 | `ro-smoke/` | The smoke fixture: a five-stage `sg13_lv` inverter ring (`deck/`), run at `tt`, `ss` and `tt_mismatch`, with its fixture limits and its seed in `fixture.json`; the `tt_mismatch` point is replayed under that seed and must measure the same period twice. **Fixture values, not ratified spec rows.** |
-| `tests/` | Unit tests for the estimators, SG13G2 binding, smoke runner, the seeding path, the `klt sim` batch dispatch, repository hygiene and signoff checks. |
+| `jitter-energy/` | The jitter-energy bench: `testbench/bench.json` (the three fixed tuples, the noise settings and the checks) with two stimulus fragments (`cell.sp`, `ring.sp`); the design netlist it measures is `design/starved-ring/sro_ring.sp`. Each run appends a record to `records/` with its bundle under `corners/<record-id>/` (decks and logs in `units/`, edge times and the structured results in `evidence/`). **Characterization only: no spec row is checked or claimed.** |
+| `tests/` | Unit tests for the estimators, SG13G2 binding, smoke runner, the seeding path, the `klt sim` batch dispatch, the jitter-energy estimators and bench, repository hygiene and signoff checks. |
 
-Run `python3 -m harness.smoke` from this directory to exercise the ring with the pinned PDK and an OSDI-capable ngspice.
+Run `python3 -m harness.smoke` from this directory to exercise the ring with the pinned PDK and an OSDI-capable ngspice. Run `python3 -m harness.jitter_energy` to characterize the starved ring's jitter-energy constant `a` and per-cycle energy `E_cycle` at the three fixed tuples (a multi-deck phase goes to the batch fleet as one `klt sim` request; `--no-write` records nothing).
 
 ## Checks
 
