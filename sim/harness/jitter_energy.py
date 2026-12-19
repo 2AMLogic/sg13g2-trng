@@ -1,0 +1,1264 @@
+"""Jitter-energy bench: the starved delay cell's ``a`` and ``E_cycle``.
+
+BLOCK-SPECIFIC runner on top of the generic core (issue #24, first slice).
+It characterizes and accepts nothing: no spec row is checked and no row is
+claimed met.  Per fixed PVT tuple it
+
+1. **calibrates** one shunt-current ``trnoise`` source per ring node against
+   the ``.noise`` band integral of the delay cell on the same design netlist
+   at the same tuple.  The cell is stood at its slewing operating point
+   (``testbench/cell.sp``): input at a rail, output held at mid-supply by an
+   ideal inductor.  The target is the cell's output-referred ``.noise`` band
+   integral over ``[f1, f2]`` divided by the band integral of its output
+   impedance squared from ``.ac`` on the same deck -- the current density a
+   shunt source needs to reproduce that integral.  ``f1`` sits above the
+   flicker corner, so the target is the white part: flicker stays excluded
+   as the spec states.
+2. **measures what the sources deliver** in a transient of the ring deck
+   itself: each source is in series with a 0 V sense source, and the recorded
+   sense current gives the delivered density (``jitter.delivered_density``).
+   The amplitude is corrected once so the delivered density meets the
+   target, and a second sense run after the correction is the recorded
+   calibration check: the injected equivalent must reproduce the ``.noise``
+   band integral within ``checks.calibration_tolerance`` on the deck that
+   runs.
+3. **runs the trial protocol**: ``trials`` fresh ngspice processes with the
+   sources on, plus the same deck with the sources off (``na=0``).  Each run
+   gives period jitter ``sigma_1``, the random-walk rate ``kappa**2``, the
+   ring power and ``E_cycle``; the tuple gives ``a`` with a 95 % Student-t
+   interval across its trials, placed against the DR-0001 planning window.
+
+Every deck is composed by the core (``runner.compose_deck``) with the design
+netlist inlined through the ``extra_subckts`` hook, so a fleet-bound deck is
+self-contained.  A phase of two or more decks goes to the batch fleet as one
+``klt sim`` request (``harness.klt_request``); an explicit ``--backend
+local`` keeps everything on this host.  The record is append-only under
+``sim/jitter-energy/records/`` with its bundle under ``corners/<id>/``.
+
+ngspice-47 notes this bench relies on (measured 2026-12-19): ``wrdata``
+writes a scale column before every vector; ``onoise_spectrum`` and
+``onoise_total`` are amplitude densities (V/sqrt(Hz), V), not V^2/Hz and V^2;
+``.noise`` needs an input source with an AC value; ``trnoise na nt`` breaks
+the timestep at every ``nt`` and is smooth in between, delivering a white
+one-sided density of ``2 na^2 nt`` well below ``1/(2 nt)``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import hashlib
+import json
+import math
+import shutil
+import sys
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+from . import corners, jitter, klt_request, runner, sg13g2
+from . import entropy as entropy_mod
+from . import pdk as pdk_mod
+from . import report as report_mod
+from . import testbench as testbench_mod
+from . import toolchain as toolchain_mod
+from .evidence import BaseExtensions
+from .strict_json import no_duplicate_keys
+
+SIM_DIR = pdk_mod.SIM_DIR
+EXPERIMENT = "jitter-energy"
+BENCH_FILENAME = "bench.json"
+EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_DRIFT = 0, 1, 2, 3
+DEFAULT_TIMEOUT_S = 1800
+KS = (1, 2, 4, 8)
+STATES = ("pull_down", "pull_up")
+NOISE_FILE = "noise.txt"
+AC_FILE = "ac.txt"
+WAVE_FILE = "wave.txt"
+SENSE_FILE = "sense.txt"
+TRAN_MEASURE = {
+    "i_supply_a": "-mean(i(vvdd))",
+    "vout_max_v": "vecmax(v(out))",
+    "vout_min_v": "vecmin(v(out))",
+}
+
+REPLAY_NOTE = (
+    "trnoise exposes no seed on this ngspice build: its generator is initialised "
+    "from the process id (WaGauss), so no trial can be replayed and every trial is "
+    "a fresh process. Distinct waveforms are checked; cross-run statistical "
+    "independence is unverified (spec open item 5). This is characterization."
+)
+STATISTICAL_CONVENTION = (
+    "one shunt-current ngspice trnoise source per ring node, white, interval nt from "
+    "bench.json, amplitude calibrated per tuple against the cell's .noise band "
+    "integral; flicker excluded by band and by source; no seed exists for trnoise"
+)
+SUBSET_REASON = (
+    "the three fixed tuples of spec/target-spec.md (Mismatch corner selection) are "
+    "the scope of issue #24's first slice; the full 45-point grid, mismatch Monte "
+    "Carlo and the sampler aperture are out of scope"
+)
+CLAIM = (
+    "CHARACTERIZATION: jitter-energy constant a and per-cycle energy E_cycle of the "
+    "candidate starved ring at three fixed tuples; no spec row is accepted or claimed"
+)
+
+
+class BenchError(ValueError):
+    """The bench configuration or its inputs are malformed."""
+
+
+class BenchSkipped(Exception):
+    """The bench cannot run here; ``reason`` says what is absent."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+# --------------------------------------------------------------------------
+# wrdata readers
+# --------------------------------------------------------------------------
+
+
+def _rows(path) -> list[list[str]]:
+    return [
+        line.split()
+        for line in Path(path).read_text().splitlines()
+        if line.split() and not line.split()[0].startswith("#")
+    ]
+
+
+def read_wrdata_pairs(path) -> list[list[float]]:
+    """``wrdata f v`` for one real vector: ``[scale, value]`` per row."""
+    out = []
+    for fields in _rows(path):
+        if len(fields) < 2:
+            raise jitter.TraceError(f"{path}: malformed wrdata row {' '.join(fields)!r}")
+        out.append([float(fields[0]), float(fields[-1])])
+    return out
+
+
+def read_wrdata_real(path, count: int) -> list[list[float]]:
+    """``wrdata f v1 .. vn`` for ``count`` real vectors: ``2 * count``
+    columns, a scale column preceding every vector after the first; the
+    values are the odd columns."""
+    out = []
+    for fields in _rows(path):
+        if len(fields) < 2 * count:
+            raise jitter.TraceError(
+                f"{path}: expected {2 * count} columns, got {' '.join(fields)!r}"
+            )
+        out.append([float(fields[0])] + [float(fields[2 * i + 1]) for i in range(count)])
+    return out
+
+
+def read_wrdata_complex(path) -> list[list[float]]:
+    """``wrdata f v`` for a complex vector: ``[scale, real, imag]`` per row."""
+    out = []
+    for fields in _rows(path):
+        if len(fields) < 3:
+            raise jitter.TraceError(f"{path}: malformed wrdata row {' '.join(fields)!r}")
+        out.append([float(fields[0]), float(fields[-2]), float(fields[-1])])
+    return out
+
+
+# --------------------------------------------------------------------------
+# configuration
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Tuple:
+    name: str
+    corner: str
+    temp_c: float
+    vdd: float
+    tstop_s: float
+
+
+@dataclass(frozen=True)
+class Bench:
+    design: Path
+    cell_fragment: Path
+    ring_fragment: Path
+    tuples: tuple[Tuple, ...]
+    trials: int
+    nodes: int
+    nt_s: float
+    states: dict[str, float]
+    f1_hz: float
+    f2_hz: float
+    sweep_f1_hz: float
+    points_per_decade: int
+    tstep_s: float
+    tmax_s: float
+    startup_s: float
+    sense_tstart_s: float
+    sense_tstop_s: float
+    checks: dict[str, float]
+    options: tuple[str, ...]
+    source: Path
+
+
+_ANY = object()
+
+
+def _number(value, where: str, source: Path, *, positive: bool = True) -> float:
+    # positive: > 0; False: >= 0; jitter.ANY... use _ANY for any finite value.
+    if positive is _ANY:
+        ok = not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+    else:
+        ok = (
+            not isinstance(value, bool)
+            and isinstance(value, (int, float))
+            and math.isfinite(value)
+            and (value > 0 if positive else value >= 0)
+        )
+    if not ok:
+        kind = "positive" if positive is True and positive is not _ANY else "finite"
+        raise BenchError(f"{source}: {where} must be a finite {kind} number, got {value!r}")
+    return float(value)
+
+
+def _object(value, where: str, source: Path) -> dict:
+    if not isinstance(value, dict):
+        raise BenchError(f"{source}: {where} must be an object, got {type(value).__name__}")
+    return value
+
+
+def _exact(obj: dict, keys: tuple[str, ...], where: str, source: Path) -> None:
+    # A `_`-prefixed key is commentary and is never a setting.
+    obj = {k: v for k, v in obj.items() if not k.startswith("_")}
+    unknown = sorted(set(obj) - set(keys))
+    missing = sorted(set(keys) - set(obj))
+    if unknown or missing:
+        raise BenchError(
+            f"{source}: {where} must hold exactly {', '.join(keys)} "
+            f"(unknown: {unknown or 'none'}; missing: {missing or 'none'})"
+        )
+
+
+def _int(value, where: str, source: Path, minimum: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise BenchError(f"{source}: {where} must be an integer >= {minimum}, got {value!r}")
+    return value
+
+
+def load_bench(path: Path) -> Bench:
+    """Load and validate ``sim/jitter-energy/testbench/bench.json``."""
+    path = Path(path)
+    try:
+        raw = json.loads(path.read_text(), object_pairs_hook=no_duplicate_keys)
+    except (OSError, ValueError) as exc:
+        raise BenchError(f"{path}: {exc}") from exc
+    raw = _object(raw, "the bench file", path)
+    _exact(
+        raw,
+        ("design_netlist", "cell_fragment", "ring_fragment", "tuples", "trials", "nodes",
+         "noise", "transient", "checks", "options"),
+        "top level", path,
+    )
+    base = path.parent.parent  # paths in bench.json are relative to sim/jitter-energy/
+    design = (base / raw["design_netlist"]).resolve()
+    cell = (base / raw["cell_fragment"]).resolve()
+    ring = (base / raw["ring_fragment"]).resolve()
+    for p in (design, cell, ring):
+        if not p.is_file():
+            raise BenchError(f"{path}: {p} is not a file")
+    tuples_raw = raw["tuples"]
+    if not isinstance(tuples_raw, list) or not tuples_raw:
+        raise BenchError(f"{path}: 'tuples' must be a non-empty array")
+    names: set[str] = set()
+    tuples = []
+    for i, t in enumerate(tuples_raw):
+        t = _object(t, f"tuples[{i}]", path)
+        _exact(t, ("name", "corner", "temp_c", "vdd", "tstop_s"), f"tuples[{i}]", path)
+        if not isinstance(t["name"], str) or not t["name"].strip() or t["name"] in names:
+            raise BenchError(f"{path}: tuples[{i}].name must be a unique non-blank string")
+        names.add(t["name"])
+        if not isinstance(t["corner"], str) or not t["corner"].strip():
+            raise BenchError(f"{path}: tuples[{i}].corner must be a non-blank string")
+        tuples.append(
+            Tuple(
+                name=t["name"], corner=t["corner"],
+                temp_c=_number(t["temp_c"], f"tuples[{i}].temp_c", path, positive=_ANY),
+                vdd=_number(t["vdd"], f"tuples[{i}].vdd", path),
+                tstop_s=_number(t["tstop_s"], f"tuples[{i}].tstop_s", path),
+            )
+        )
+    noise = _object(raw["noise"], "'noise'", path)
+    _exact(noise, ("nt_s", "states", "f1_hz", "f2_hz", "sweep_f1_hz", "points_per_decade"),
+           "'noise'", path)
+    states = _object(noise["states"], "'noise'.states", path)
+    if set(states) != set(STATES):
+        raise BenchError(f"{path}: 'noise'.states must hold exactly {', '.join(STATES)}")
+    for key, value in states.items():
+        if isinstance(value, bool) or value not in (0, 1):
+            raise BenchError(f"{path}: noise.states.{key} must be 0 or 1, got {value!r}")
+    f1 = _number(noise["f1_hz"], "noise.f1_hz", path)
+    f2 = _number(noise["f2_hz"], "noise.f2_hz", path)
+    fs1 = _number(noise["sweep_f1_hz"], "noise.sweep_f1_hz", path)
+    if not fs1 < f1 < f2:
+        raise BenchError(f"{path}: need sweep_f1_hz < f1_hz < f2_hz")
+    transient = _object(raw["transient"], "'transient'", path)
+    _exact(transient, ("tstep_s", "tmax_s", "startup_s", "sense_tstart_s", "sense_tstop_s"),
+           "'transient'", path)
+    tr = {k: _number(transient[k], f"transient.{k}", path) for k in transient}
+    checks_raw = _object(raw["checks"], "'checks'", path)
+    _exact(
+        checks_raw,
+        ("min_periods", "control_max_fraction", "calibration_tolerance", "white_band_max_ratio",
+         "max_linearity_residual", "min_high_fraction", "max_low_fraction"),
+        "'checks'", path,
+    )
+    checks = {k: _number(v, f"checks.{k}", path, positive=False) for k, v in checks_raw.items()}
+    if not 0.0 < checks["control_max_fraction"] < 1.0:
+        raise BenchError(f"{path}: checks.control_max_fraction must lie in (0, 1)")
+    options = raw["options"]
+    if not isinstance(options, list) or not all(isinstance(o, str) and o.strip() for o in options):
+        raise BenchError(f"{path}: 'options' must be an array of non-blank strings")
+    return Bench(
+        design=design, cell_fragment=cell, ring_fragment=ring, tuples=tuple(tuples),
+        trials=_int(raw["trials"], "'trials'", path, 1),
+        nodes=_int(raw["nodes"], "'nodes'", path, 1),
+        nt_s=_number(noise["nt_s"], "noise.nt_s", path),
+        states={k: float(v) for k, v in states.items()},
+        f1_hz=f1, f2_hz=f2, sweep_f1_hz=fs1,
+        points_per_decade=_int(noise["points_per_decade"], "noise.points_per_decade", path, 10),
+        tstep_s=tr["tstep_s"], tmax_s=tr["tmax_s"], startup_s=tr["startup_s"],
+        sense_tstart_s=tr["sense_tstart_s"], sense_tstop_s=tr["sense_tstop_s"],
+        checks=checks, options=tuple(options), source=path,
+    )
+
+
+# --------------------------------------------------------------------------
+# decks
+# --------------------------------------------------------------------------
+
+
+def design_hook(design_text: str):
+    """``extra_subckts`` hook: the OSDI prelude, then the design netlist's
+    own lines, so every deck is self-contained and fleet-portable."""
+
+    def hook(pdk) -> list[str]:
+        return [*sg13g2.osdi_prelude(pdk), *design_text.splitlines()]
+
+    return hook
+
+
+@dataclass(frozen=True)
+class DeckJob:
+    """One deck the bench composes, runs and reads back."""
+
+    kind: str          # calibration-noise | calibration-ac | sense | control | trial
+    tb: testbench_mod.Testbench
+    point: corners.PvtPoint
+    outputs: tuple[str, ...]
+    tup: Tuple
+    label: str = ""
+
+
+def _corner(name: str) -> corners.Corner:
+    sg13g2.register_corners()
+    try:
+        return corners.resolve_corners([name])[0]
+    except corners.CornerSelectionError as exc:
+        raise BenchError(f"{EXPERIMENT}: {exc}") from exc
+
+
+def _testbench(bench: Bench, netlist: Path, name: str, analyses, measure, params):
+    return testbench_mod.Testbench(
+        directory=bench.source.parent, name=name,
+        # bench.json stands in for the core's tb.json: its bytes are what the
+        # record's manifest hash names.
+        manifest_bytes=bench.source.read_bytes(),
+        netlist=netlist,
+        description="jitter-energy characterization deck (issue #24): a measured value "
+                    "with provenance, not a spec check",
+        claim=CLAIM, netlist_provenance="schematic", analyses=tuple(analyses),
+        measure=dict(measure), params=dict(params), options=bench.options,
+        evidence=BaseExtensions(
+            record_kind="characterization",
+            data_provenance="simulated: ngspice transient noise calibrated against .noise",
+        ),
+    )
+
+
+def calibration_jobs(bench: Bench, tup: Tuple) -> list[DeckJob]:
+    """``.noise`` and ``.ac`` decks of the cell, one pair per transition state."""
+    corner = _corner(tup.corner)
+    sweep = f"dec {bench.points_per_decade} {bench.sweep_f1_hz:g} {bench.f2_hz:g}"
+    jobs = []
+    for state in STATES:
+        for short, analyses, outputs, measure in (
+            ("noise",
+             (f"noise v(out) Ical {sweep}", "setplot noise1",
+              f"wrdata {NOISE_FILE} frequency onoise_spectrum", "setplot noise2"),
+             (NOISE_FILE,), {"noise_total_v": "onoise_total"}),
+            ("ac", (f"ac {sweep}", f"wrdata {AC_FILE} frequency v(out)"), (AC_FILE,), {}),
+        ):
+            tb = _testbench(
+                bench, bench.cell_fragment, f"{EXPERIMENT}-calibration-{short}", analyses,
+                measure, {"vin_frac": bench.states[state]},
+            )
+            point = corners.PvtPoint(
+                corner=replace(corner, name=f"{corner.name}-cal-{state}-{short}"),
+                temp_c=tup.temp_c, vdd=tup.vdd,
+            )
+            jobs.append(DeckJob(f"calibration-{short}", tb, point, outputs, tup, label=state))
+    return jobs
+
+
+def _tran_analyses(bench: Bench, tstop_s: float, tstart_s: float, *, sense: bool) -> list[str]:
+    lines = [f"tran {bench.tstep_s:g} {tstop_s:g} {tstart_s:g} {bench.tmax_s:g}"]
+    if sense:
+        # The sources sit inside the ring instance ``Xr`` (ring.sp), so their
+        # expanded names are ``v.xr.vsen<n>``.
+        lines.append(
+            f"wrdata {SENSE_FILE} " + " ".join(f"i(v.xr.vsen{i})" for i in range(1, bench.nodes + 1))
+        )
+    else:
+        lines.append(f"wrdata {WAVE_FILE} v(out)")
+    return lines
+
+
+def sense_job(bench: Bench, tup: Tuple, na: float, tag: str) -> DeckJob:
+    corner = _corner(tup.corner)
+    tb = _testbench(
+        bench, bench.ring_fragment, f"{EXPERIMENT}-sense",
+        _tran_analyses(bench, bench.sense_tstop_s, bench.sense_tstart_s, sense=True),
+        {"i_supply_a": TRAN_MEASURE["i_supply_a"]}, {"na": na, "nt": bench.nt_s},
+    )
+    point = corners.PvtPoint(
+        corner=replace(corner, name=f"{corner.name}-sense-{tag}"), temp_c=tup.temp_c, vdd=tup.vdd
+    )
+    return DeckJob("sense", tb, point, (SENSE_FILE,), tup, label=tag)
+
+
+def transient_jobs(bench: Bench, tup: Tuple, na: float) -> list[DeckJob]:
+    """The noise-off control and ``trials`` noise-on runs of the ring."""
+    corner = _corner(tup.corner)
+    analyses = _tran_analyses(bench, tup.tstop_s, bench.startup_s, sense=False)
+    control = DeckJob(
+        "control",
+        _testbench(bench, bench.ring_fragment, f"{EXPERIMENT}-control", analyses,
+                   TRAN_MEASURE, {"na": 0.0, "nt": bench.nt_s}),
+        corners.PvtPoint(
+            corner=replace(corner, name=f"{corner.name}-control"), temp_c=tup.temp_c, vdd=tup.vdd
+        ),
+        (WAVE_FILE,), tup,
+    )
+    trial_tb = _testbench(bench, bench.ring_fragment, f"{EXPERIMENT}-trial", analyses,
+                          TRAN_MEASURE, {"na": na, "nt": bench.nt_s})
+    trials = [
+        DeckJob(
+            "trial", trial_tb,
+            corners.PvtPoint(corner=corner, temp_c=tup.temp_c, vdd=tup.vdd, sample_seed=i),
+            (WAVE_FILE,), tup, label=f"trial {i}",
+        )
+        for i in range(1, bench.trials + 1)
+    ]
+    return [control, *trials]
+
+
+# --------------------------------------------------------------------------
+# running a list of decks
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class DeckOutcome:
+    job: DeckJob
+    result: runner.PointResult
+    #: collected outputs, name -> path
+    files: dict[str, Path] = field(default_factory=dict)
+
+
+def _collect(job: DeckJob, result: runner.PointResult, directory: Path) -> DeckOutcome:
+    files = {}
+    missing = []
+    for name in job.outputs:
+        path = Path(directory) / name
+        if path.is_file():
+            files[name] = path
+        else:
+            missing.append(name)
+    if missing:
+        result.status = "error"
+        result.message = "; ".join(
+            filter(None, [result.message, "missing output(s): " + ", ".join(missing)])
+        )
+    return DeckOutcome(job, result, files)
+
+
+def run_local(jobs, pdk, workdir, *, hook, timeout_s, run_point=runner.run_point):
+    """One ``ngspice -b`` per deck, each in its own directory."""
+    out = []
+    for job in jobs:
+        directory = Path(workdir) / job.point.corner_id
+        result = run_point(job.tb, pdk, job.point, directory, timeout_s=timeout_s,
+                           num_threads=1, extra_subckts=hook)
+        out.append(_collect(job, result, directory))
+    return out
+
+
+def run_fleet(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None):
+    """Every deck as one ``klt sim`` deck-list request; each unit is graded
+    from the streams the fleet captured."""
+    workdir = Path(workdir)
+    staged = [
+        runner.stage_point(job.tb, pdk, job.point, workdir, portable=True, extra_subckts=hook)
+        for job in jobs
+    ]
+    units = [
+        klt_request.DeckUnit(job.point.corner_id, Path(deck.deck_path.name), job.outputs)
+        for job, deck in zip(jobs, staged)
+    ]
+    request = klt_request.build_request(units, pdk=pdk, timeout_s=timeout_s)
+    request_path = workdir / klt_request.REQUEST_FILENAME
+    request_path.write_text(klt_request.request_text(request))
+    outdir = workdir / klt_request.ARTIFACTS_DIRNAME
+    submit = klt_request.submit if submitter is None else submitter
+    report = submit(request_path, backend=klt_request.BATCH, outdir=outdir,
+                    capacity_wait_s=klt_request.DEFAULT_CAPACITY_WAIT_S)
+    dispatch = klt_request.dispatch_record(
+        routing, report, capacity_wait_s=klt_request.DEFAULT_CAPACITY_WAIT_S
+    )
+    out = []
+    for job, deck, unit in zip(jobs, staged, units):
+        outcome = klt_request.read_unit(report, outdir, unit.id)
+        if outcome is None:
+            result = runner.PointResult(
+                point=job.point, status="error", **deck.refs,
+                message=f"klt sim report has no unit for {unit.id}")
+        elif outcome.deck_sha256 and outcome.deck_sha256 != deck.deck_sha256:
+            deck.log_path.write_text(outcome.output)
+            result = runner.PointResult(
+                point=job.point, status="error", **deck.refs,
+                message=f"the fleet ran a different deck for {unit.id}: report deck_sha256 "
+                        f"{outcome.deck_sha256}, retained deck {deck.deck_sha256}")
+        elif outcome.timed_out or outcome.exit_code is None:
+            deck.log_path.write_text(outcome.output)
+            result = runner.PointResult(
+                point=job.point, status="error", seconds=outcome.seconds, **deck.refs,
+                message=(f"ngspice timed out after {timeout_s}s" if outcome.timed_out
+                         else f"klt sim did not run {unit.id}: "
+                              f"{outcome.message or 'engine never launched'}"))
+        else:
+            result = runner.result_from_output(
+                deck, outcome.output, outcome.exit_code, outcome.seconds
+            )
+        directory = workdir / unit.id
+        for name in unit.outputs:
+            if name in outcome.outputs and name not in outcome.missing_outputs:
+                directory.mkdir(parents=True, exist_ok=True)
+                try:
+                    shutil.copyfile(outcome.outputs[name], directory / name)
+                except OSError:
+                    pass
+        result.dispatch = dict(dispatch)
+        out.append(_collect(job, result, directory))
+    return out, dispatch
+
+
+def run_decks(jobs, pdk, workdir, *, hook, timeout_s, backend=None, run_point=runner.run_point,
+              submitter=None, which=shutil.which):
+    """Route and run one phase: a single deck stays on this host, two or more
+    go to the fleet as one request unless ``backend`` says otherwise."""
+    routing = klt_request.route(len(jobs), backend)
+    if routing.backend == klt_request.BATCH:
+        if which(klt_request.KLT) is None:
+            raise klt_request.KltMissing(
+                klt_request.KLT, "klt not found on PATH: a multi-deck phase goes to the fleet"
+            )
+        return run_fleet(jobs, pdk, Path(workdir) / "klt", hook=hook, timeout_s=timeout_s,
+                         routing=routing, submitter=submitter)
+    return (run_local(jobs, pdk, workdir, hook=hook, timeout_s=timeout_s, run_point=run_point),
+            klt_request.dispatch_record(routing))
+
+
+# --------------------------------------------------------------------------
+# calibration and trials
+# --------------------------------------------------------------------------
+
+
+def _interp_loglog(x, xs, ys) -> list[float]:
+    """``ys`` at ``xs`` interpolated (linear in log-log) onto ``x``."""
+    if len(xs) != len(ys) or len(xs) < 2:
+        raise jitter.TraceError("need at least two points to interpolate")
+    if any(b <= a for a, b in zip(xs, xs[1:])) or min(ys) <= 0 or min(xs) <= 0:
+        raise jitter.TraceError("interpolation needs increasing positive abscissae and positive values")
+    if x[0] < xs[0] * (1 - 1e-6) or x[-1] > xs[-1] * (1 + 1e-6):
+        raise jitter.TraceError("the target grid leaves the source sweep")
+    out, j = [], 0
+    for value in x:
+        while j + 2 < len(xs) and xs[j + 1] < value:
+            j += 1
+        t = (math.log(value) - math.log(xs[j])) / (math.log(xs[j + 1]) - math.log(xs[j]))
+        out.append(math.exp(math.log(ys[j]) + t * (math.log(ys[j + 1]) - math.log(ys[j]))))
+    return out
+
+
+def calibrate(bench: Bench, outcomes: list[DeckOutcome]) -> dict:
+    """The target density and the ``trnoise`` amplitude for one tuple, from
+    its ``.noise`` and ``.ac`` decks."""
+    by = {(o.job.label, o.job.kind): o for o in outcomes}
+    states = {}
+    for state in STATES:
+        noise, ac = by[(state, "calibration-noise")], by[(state, "calibration-ac")]
+        for o in (noise, ac):
+            if o.result.status != "ok":
+                raise jitter.TraceError(f"{o.job.point.corner_id} is not ok: {o.result.message}")
+        n_rows, a_rows = read_wrdata_pairs(noise.files[NOISE_FILE]), read_wrdata_complex(ac.files[AC_FILE])
+        f = [r[0] for r in n_rows]
+        # ngspice-47 prints the spectrum as an amplitude density (V/sqrt(Hz)).
+        sv = [r[1] ** 2 for r in n_rows]
+        # The .ac and .noise sweeps of the same `dec` line differ by a small
+        # fraction of a point in frequency; interpolate the impedance onto the
+        # noise grid (log-log; the grids agree to better than 0.1 %).
+        z2 = _interp_loglog(f, [r[0] for r in a_rows], [r[1] ** 2 + r[2] ** 2 for r in a_rows])
+        band = [i for i, x in enumerate(f) if bench.f1_hz <= x <= bench.f2_hz]
+        if len(band) < 4:
+            raise jitter.TraceError("fewer than four sweep points fall in the calibration band")
+        density = jitter.equivalent_density([sv[i] for i in band], [z2[i] for i in band],
+                                            [f[i] for i in band])
+        spots = {}
+        for target in (bench.sweep_f1_hz, 1e7, bench.f1_hz, 1e9, 1e10, bench.f2_hz):
+            i = min(range(len(f)), key=lambda k: abs(f[k] - target))
+            spots[f"{f[i]:.3e}"] = sv[i] / z2[i] if z2[i] > 0 else float("nan")
+        in_band = [v for key, v in spots.items() if bench.f1_hz <= float(key) <= bench.f2_hz]
+        flat = max(in_band) / min(in_band) if in_band and min(in_band) > 0 else float("inf")
+        states[state] = {
+            "noise_band_integral_v2": jitter.band_integral([f[i] for i in band], [sv[i] for i in band]),
+            "impedance_band_integral_ohm2_hz": jitter.band_integral(
+                [f[i] for i in band], [z2[i] for i in band]),
+            "ngspice_onoise_total_v": noise.result.measurements.get("noise_total_v"),
+            "equivalent_density_a2_hz": density,
+            "density_by_frequency_a2_hz": spots,
+            "band_flatness_ratio": flat,
+        }
+    target = math.fsum(s["equivalent_density_a2_hz"] for s in states.values()) / len(states)
+    return {"band_hz": [bench.f1_hz, bench.f2_hz], "states": states,
+            "target_density_a2_hz": target,
+            "amplitude_a": jitter.amplitude_for_density(target, bench.nt_s)}
+
+
+def delivered(bench: Bench, outcome: DeckOutcome) -> dict:
+    """The one-sided density each node's source actually delivered."""
+    if outcome.result.status != "ok":
+        raise jitter.TraceError(f"{outcome.job.point.corner_id} is not ok: {outcome.result.message}")
+    rows = read_wrdata_real(outcome.files[SENSE_FILE], bench.nodes)
+    time_s = [r[0] for r in rows]
+    densities = [jitter.delivered_density(time_s, [r[i + 1] for r in rows], bench.nt_s)
+                 for i in range(bench.nodes)]
+    ordered = sorted(densities)
+    mid = len(ordered) // 2
+    median = ordered[mid] if len(ordered) % 2 else 0.5 * (ordered[mid - 1] + ordered[mid])
+    return {"by_node_a2_hz": densities, "median_a2_hz": median}
+
+
+def trial_stats(edges, vdd: float, supply_a: float, temp_c: float, ks=KS) -> dict:
+    """``sigma_1``, ``kappa**2``, power, ``E_cycle`` and ``a`` of one run."""
+    stats = entropy_mod.jitter_variance(edges, ks)
+    period, sigma1 = stats.mean_period_s, stats.sigma_1_fit_s
+    power = vdd * supply_a
+    kappa2 = jitter.random_walk_rate(sigma1, period)
+    return {
+        "period_s": period, "n_periods": stats.n_edges - 1, "sigma_1_s": sigma1,
+        "sigma_period_s": stats.sigma_period_s,
+        "sigma_k_s": {str(k): v for k, v in stats.sigma_k_s.items()},
+        "linearity_residual": stats.linearity_residual, "power_w": power,
+        "kappa2_s": kappa2, "e_cycle_j": jitter.ring_energy(power, period),
+        "a": jitter.jitter_energy_constant(kappa2, power, temp_c + 273.15),
+    }
+
+
+def edges_digest(edges) -> str:
+    """Digest of a run's edge times (replay detection across trials)."""
+    return hashlib.sha256("\n".join(f"{t:.6e}" for t in edges).encode()).hexdigest()
+
+
+def _ring_run(outcome: DeckOutcome, tup: Tuple) -> tuple[dict, list[float]]:
+    if outcome.result.status != "ok":
+        raise jitter.TraceError(f"{outcome.job.point.corner_id} is not ok: {outcome.result.message}")
+    rows = read_wrdata_pairs(outcome.files[WAVE_FILE])
+    edges = entropy_mod.crossing_times([r[0] for r in rows], [r[1] for r in rows], tup.vdd / 2)
+    m = outcome.result.measurements
+    st = trial_stats(edges, tup.vdd, m["i_supply_a"], tup.temp_c)
+    st["high_fraction"], st["low_fraction"] = m["vout_max_v"] / tup.vdd, m["vout_min_v"] / tup.vdd
+    return st, edges
+
+
+def _deck_sha(outcome: DeckOutcome) -> str:
+    path = outcome.result.deck_path
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest() if path and Path(path).is_file() else ""
+
+
+def analyse_tuple(bench: Bench, tup: Tuple, calibration: dict, before: dict, control: DeckOutcome,
+                  trials: list[DeckOutcome], after: DeckOutcome) -> dict:
+    """Everything the record states for one tuple, with its checks."""
+    c_stats, _ = _ring_run(control, tup)
+    runs = []
+    for outcome in trials:
+        st, edges = _ring_run(outcome, tup)
+        runs.append({"run": outcome.job.point.sample_seed, "corner_id": outcome.job.point.corner_id,
+                     "deck_sha256": _deck_sha(outcome), "edges": edges,
+                     "edges_sha256": edges_digest(edges), "seconds": outcome.result.seconds,
+                     "stats": st})
+    sigmas = [r["stats"]["sigma_1_s"] for r in runs]
+    a_interval = jitter.mean_interval([r["stats"]["a"] for r in runs])
+    pooled_sigma1_sq = math.fsum(s * s for s in sigmas) / len(sigmas)
+    pooled = {k: math.fsum(r["stats"]["sigma_k_s"][k] ** 2 for r in runs) / len(runs) for k in map(str, KS)}
+    residual = max(abs(pooled[str(k)] - k * pooled_sigma1_sq) / (k * pooled_sigma1_sq) for k in KS)
+    xs = [math.log(k) for k in KS]
+    ys = [math.log(pooled[str(k)]) for k in KS]
+    xbar, ybar = math.fsum(xs) / len(xs), math.fsum(ys) / len(ys)
+    exponent = math.fsum((x - xbar) * (y - ybar) for x, y in zip(xs, ys)) / math.fsum(
+        (x - xbar) ** 2 for x in xs)
+    period = math.fsum(r["stats"]["period_s"] for r in runs) / len(runs)
+    power = math.fsum(r["stats"]["power_w"] for r in runs) / len(runs)
+    energy = jitter.ring_energy(power, period)
+    target = calibration["target_density_a2_hz"]
+    ratios = [jitter.density_ratio(d, target) for d in after["by_node_a2_hz"]]
+    worst = max(abs(r - 1.0) for r in ratios)
+    before_ratio = jitter.density_ratio(before["median_a2_hz"], target)
+    c = bench.checks
+    checks = [
+        {"name": "oscillates_rail_to_rail", "pass": (
+            c_stats["high_fraction"] >= c["min_high_fraction"] and c_stats["low_fraction"] <= c["max_low_fraction"]
+            and c_stats["n_periods"] >= c["min_periods"]
+            and all(r["stats"]["high_fraction"] >= c["min_high_fraction"]
+                    and r["stats"]["low_fraction"] <= c["max_low_fraction"]
+                    and r["stats"]["n_periods"] >= c["min_periods"] for r in runs)),
+         "detail": (f"control high {c_stats['high_fraction']:.3f} / low {c_stats['low_fraction']:.3f} of VDD, "
+                    f"{c_stats['n_periods']} periods; trials high "
+                    f"{min(r['stats']['high_fraction'] for r in runs):.3f} / low "
+                    f"{max(r['stats']['low_fraction'] for r in runs):.3f}, at least "
+                    f"{min(r['stats']['n_periods'] for r in runs)} periods")},
+        jitter.noise_off_control(c_stats["sigma_1_s"], sigmas, c["control_max_fraction"]),
+        {"name": "trials_distinct", "pass": len({r["edges_sha256"] for r in runs}) == len(runs),
+         "detail": f"{len({r['edges_sha256'] for r in runs})} distinct edge-time digests in {len(runs)} trials"},
+        {"name": "trial_count", "pass": len(runs) >= 8,
+         "detail": f"{len(runs)} noise-on trials (the spec asks for at least 8)"},
+        {"name": "white_jitter_accumulation", "pass": residual <= c["max_linearity_residual"],
+         "detail": f"pooled sigma_k^2 = k sigma_1^2 residual {residual:.3f} "
+                   f"(<= {c['max_linearity_residual']:g}); accumulation exponent {exponent:.2f}"},
+        {"name": "calibration_reproduces_noise_band",
+         "pass": worst <= c["calibration_tolerance"],
+         "detail": (f"delivered/target per node {', '.join(f'{r:.3f}' for r in ratios)}; worst "
+                    f"|ratio - 1| {worst:.3f} (<= {c['calibration_tolerance']:g}); before the "
+                    f"amplitude correction the ratio was {before_ratio:.3f}")},
+    ]
+    for state in STATES:
+        flat = calibration["states"][state]["band_flatness_ratio"]
+        checks.append({"name": f"{state}_band_is_white", "pass": flat <= c["white_band_max_ratio"],
+                       "detail": f"equivalent density max/min over the band {flat:.3f} "
+                                 f"(<= {c['white_band_max_ratio']:g})"})
+    return {
+        "tuple": tup.name, "corner": tup.corner, "temp_c": tup.temp_c, "vdd": tup.vdd,
+        "calibration": calibration, "delivered_before_correction": before, "delivered": after,
+        "calibration_ratios": ratios,
+        "control": {"stats": c_stats, "deck_sha256": _deck_sha(control),
+                    "seconds": control.result.seconds},
+        "runs": runs, "a": a_interval,
+        "pooled": {"sigma_1_s": math.sqrt(pooled_sigma1_sq), "sigma_k_sq_s2": pooled,
+                   "linearity_residual": residual, "accumulation_exponent": exponent,
+                   "period_s": period, "power_w": power, "e_cycle_j": energy,
+                   "kappa2_s": jitter.random_walk_rate(math.sqrt(pooled_sigma1_sq), period)},
+        "planning": jitter.planning_window(a_interval["mean"], energy, tup.temp_c + 273.15, power),
+        "checks": checks,
+    }
+
+
+# --------------------------------------------------------------------------
+# the bench
+# --------------------------------------------------------------------------
+
+
+def prerequisites(sim_dir: Path, *, which=shutil.which, pdk_finder=sg13g2.find_sg13g2_pdk,
+                  osdi_support=None):
+    """Resolve everything the bench needs, or raise :class:`BenchSkipped`."""
+    missing = []
+    if not which(runner.NGSPICE):
+        missing.append(f"{runner.NGSPICE} not found on PATH")
+    try:
+        pdk = pdk_finder(sim_dir)
+    except pdk_mod.PdkNotFound as exc:
+        missing.append(f"the IHP-Open-PDK sg13g2 install was not located: {exc}")
+    if missing:
+        raise BenchSkipped("; ".join(missing))
+    support = osdi_support() if osdi_support is not None else sg13g2.ngspice_osdi_support()
+    problems = sg13g2.osdi_status(pdk, support)
+    if problems:
+        raise BenchSkipped("; ".join(problems))
+    return {"pdk": pdk, "osdi_support": support}
+
+
+def _allocate_workspace(parent: Path) -> Path:
+    parent = Path(parent)
+    parent.mkdir(parents=True, exist_ok=True)
+    stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    import tempfile
+    return Path(tempfile.mkdtemp(prefix=f"bench-{stamp}-", dir=parent))
+
+
+def _retain(directory: Path, name: str, text: str) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / name
+    path.write_text(text)
+    return path
+
+
+def _toolchain(pdk, ngspice: str, allow_drift: bool):
+    pins = toolchain_mod.load_pins(SIM_DIR)
+    drifts = toolchain_mod.check(pdk.version, ngspice, sys.version.split()[0], pins)
+    return drifts, toolchain_mod.summary(drifts, pins, allowed=allow_drift)
+
+
+def _worker_drift(tc_summary: dict, dispatch: dict, allow_drift: bool) -> list:
+    """Fleet-worker pin drift for one dispatch (the core's own rule)."""
+    if dispatch.get("resolved") != klt_request.BATCH:
+        return []
+    worker_pins = {k: v for k, v in tc_summary["pins"].items() if k != "python_min"}
+    engine = str(dispatch.get("engine_version") or "")
+    if engine.split(".", 1)[0].isdigit():
+        engine = f"ngspice-{engine}"
+    return toolchain_mod.check(klt_request.worker_pdk_release(dispatch), engine, "", worker_pins)
+
+
+def run_bench(sim_dir: Path | None = None, workdir: Path | None = None, *, backend=None,
+              trials=None, tuples=None, no_write=False, allow_toolchain_drift=False,
+              timeout_s=DEFAULT_TIMEOUT_S, which=shutil.which, pdk_finder=sg13g2.find_sg13g2_pdk,
+              osdi_support=None, run_point=runner.run_point, submitter=None,
+              ngspice_version=runner.ngspice_version, supersedes="") -> dict:
+    """Run the three phases and return the bench report (see :func:`main`)."""
+    sim_dir = Path(sim_dir or SIM_DIR)
+    experiment_dir = sim_dir / EXPERIMENT
+    report: dict = {"experiment": EXPERIMENT, "status": "fail", "exit": EXIT_FAIL}
+    try:
+        bench = load_bench(experiment_dir / testbench_mod.TESTBENCH_DIRNAME / BENCH_FILENAME)
+    except BenchError as exc:
+        report["reason"] = str(exc)
+        report["exit"] = EXIT_USAGE
+        return report
+    if trials is not None:
+        if isinstance(trials, bool) or not isinstance(trials, int) or trials < 1:
+            raise BenchError(f"trials must be a positive integer, got {trials!r}")
+        bench = replace(bench, trials=trials)
+    if tuples:
+        wanted = tuples if isinstance(tuples, (list, tuple)) else [t.strip() for t in str(tuples).split(",")]
+        unknown = [t for t in wanted if t not in {x.name for x in bench.tuples}]
+        if unknown or not wanted:
+            raise BenchError(f"unknown tuple(s) {', '.join(unknown)}; known: "
+                             f"{', '.join(x.name for x in bench.tuples)}")
+        bench = replace(bench, tuples=tuple(x for x in bench.tuples if x.name in wanted))
+    report["bench"] = str(bench.source)
+    report["tuples"] = [t.name for t in bench.tuples]
+
+    try:
+        pre = prerequisites(sim_dir, which=which, pdk_finder=pdk_finder, osdi_support=osdi_support)
+        pdk = pre["pdk"]
+        ngspice = ngspice_version()
+        drifts, tc_summary = _toolchain(pdk, ngspice, allow_toolchain_drift)
+    except (pdk_mod.PdkConfigError, toolchain_mod.PinsError, runner.NgspiceMissing) as exc:
+        report["reason"] = str(exc)
+        report["exit"] = EXIT_USAGE
+        return report
+    except BenchSkipped as exc:
+        report["skipped"] = exc.reason
+        report["exit"] = EXIT_OK if no_write else EXIT_FAIL
+        return report
+    if drifts and not allow_toolchain_drift:
+        report["reason"] = toolchain_mod.format_drifts(drifts)
+        report["exit"] = EXIT_DRIFT
+        return report
+    report["pdk"] = pdk.provenance()
+    report["ngspice"] = ngspice
+    report["toolchain"] = tc_summary
+
+    design_text = bench.design.read_text()
+    design_sha = hashlib.sha256(design_text.encode()).hexdigest()
+    hook = design_hook(design_text)
+    started = _dt.datetime.now(_dt.timezone.utc)
+    git = report_mod.git_provenance(sim_dir.parent)
+    parent = workdir or experiment_dir / "_build"
+
+    if no_write:
+        workspace = _allocate_workspace(parent)
+        report["scratch_workspace"] = str(workspace)
+        record_id, bundle = None, None
+    else:
+        record_id, bundle = report_mod.reserve_record_id(sim_dir.parent, experiment_dir, started, git)
+        workspace = _allocate_workspace(parent)
+        report["record_id"] = record_id
+        report["scratch_workspace"] = str(workspace)
+    report["started_utc"] = started.isoformat()
+    dispatches = []
+
+    def phase(name: str, jobs: list[DeckJob]):
+        outcomes, dispatch = run_decks(
+            jobs, pdk, workspace / name, hook=hook, timeout_s=timeout_s, backend=backend,
+            run_point=run_point, submitter=submitter, which=which,
+        )
+        dispatches.append(dispatch)
+        if bundle is not None:
+            for o, job in zip(outcomes, jobs):
+                text = Path(o.result.deck_path or "").read_text() if o.result.deck_path and Path(o.result.deck_path).is_file() else ""
+                if text:
+                    o.result.deck_path = _retain(bundle / "units", job.point.corner_id + ".spice", text)
+                    o.result.deck = o.result.deck_path.name
+                log = Path(o.result.log_path or "").read_text() if o.result.log_path and Path(o.result.log_path).is_file() else ""
+                if log:
+                    o.result.log_path = _retain(bundle / "units", job.point.corner_id + ".log", log)
+                    o.result.log = o.result.log_path.name
+            request = workspace / name / "klt" / klt_request.REQUEST_FILENAME
+            klt_dir = workspace / name / "klt" / klt_request.ARTIFACTS_DIRNAME
+            if request.is_file():
+                shutil.copyfile(request, bundle / "units" / f"{name}-{klt_request.REQUEST_FILENAME}")
+                fleet_report = klt_dir / klt_request.REPORT_FILENAME
+                if fleet_report.is_file():
+                    shutil.copyfile(fleet_report, bundle / "units" / f"{name}-{klt_request.REPORT_FILENAME}")
+        return outcomes
+
+    try:
+        results = []
+        for tup in bench.tuples:
+            cal = phase("cal-" + tup.name, calibration_jobs(bench, tup))
+            calibration = calibrate(bench, cal)
+            na0 = calibration["amplitude_a"]
+            sense0 = phase("sense-a-" + tup.name, [sense_job(bench, tup, na0, "a")])[0]
+            before = delivered(bench, sense0)
+            na = na0 * math.sqrt(min(4.0, max(0.25, 1.0 / jitter.density_ratio(before["median_a2_hz"], calibration["target_density_a2_hz"]))))
+            calibration["amplitude_used_a"] = na
+            jobs = transient_jobs(bench, tup, na)
+            outcomes = phase("tran-" + tup.name, [*jobs, sense_job(bench, tup, na, "b")])
+            after = delivered(bench, outcomes[-1])
+            control = next(o for o in outcomes if o.job.kind == "control")
+            trials_ok = [o for o in outcomes if o.job.kind == "trial"]
+            results.append(analyse_tuple(bench, tup, calibration, before, control, trials_ok, after))
+            results[-1]["_outcomes"] = outcomes
+        report["tuples"] = results
+    except (jitter.TraceError, klt_request.KltSimError) as exc:
+        report["reason"] = f"{type(exc).__name__}: {exc}"
+        if bundle is not None:
+            report_mod.mark_incomplete(bundle, report["reason"])
+        return report
+
+    dispatch = dispatches[-1]
+    drift = _worker_drift(tc_summary, dispatch, allow_toolchain_drift)
+    if drift and not allow_toolchain_drift:
+        report["reason"] = "fleet worker toolchain drift: " + toolchain_mod.format_drifts(drift)
+        report["exit"] = EXIT_DRIFT
+        if bundle is not None:
+            report_mod.mark_incomplete(bundle, report["reason"])
+        return report
+    if drift:
+        tc_summary = {**tc_summary, "conforms": tc_summary["conforms"] and not drift,
+                      "worker": toolchain_mod.summary(drift, tc_summary["pins"], allowed=True)}
+    checks = [c for r in results for c in r["checks"]]
+    ok = all(c["pass"] for c in checks)
+    report["checks"] = checks
+    report["status"] = "pass" if ok else "fail"
+    report["exit"] = EXIT_OK if ok else EXIT_FAIL
+    if no_write:
+        for r in results:
+            r.pop("_outcomes", None)
+        return report
+
+    # The record: the trials as the grid, everything else as evidence lines.
+    trial_tb = results[0]["_outcomes"][1].job.tb
+    points = [o.job.point for r in results for o in r["_outcomes"] if o.job.kind == "trial"]
+    trial_results = [o.result for r in results for o in r["_outcomes"] if o.job.kind == "trial"]
+    extensions = trial_tb.evidence
+    record = report_mod.build_record(
+        trial_tb, pdk, points, trial_results, ngspice, sim_dir.parent, record_id,
+        started.isoformat(), (_dt.datetime.now(_dt.timezone.utc) - started).total_seconds(),
+        statistical_convention=STATISTICAL_CONVENTION, subset_reason=SUBSET_REASON,
+        supersedes=supersedes, git=git, extensions=extensions, allow_unswept_axes=True,
+        toolchain=tc_summary, evidence_dir=bundle,
+    )
+    summary = summarise(results)
+    for r in results:
+        r.pop("_outcomes", None)
+    evidence_dir = bundle / "evidence"
+    _retain(evidence_dir, "jitter-energy.json", json.dumps(
+        {"record_id": record_id, "design_sha256": design_sha, "dispatches": dispatches,
+         "replay_note": REPLAY_NOTE, "tuples": _jsonable(results)}, indent=2, default=str))
+    for r in results:
+        for run in r["runs"]:
+            _retain(evidence_dir / "edges", f"{run['corner_id']}.txt",
+                    "".join(f"{t:.9e}\n" for t in run.pop("edges")))
+    record["status"] = "characterized" if (ok and record["status"] != "error") else "fail"
+    record["_evidence_lines"] = render_evidence(record_id, design_sha, results, bench.nt_s)
+    report["record"] = record["record_id"]
+    report["status"] = record["status"]
+    report["exit"] = EXIT_OK if record["status"] == "characterized" else EXIT_FAIL
+    try:
+        report_mod.write_record(record, experiment_dir)
+    except report_mod.RecordExists as exc:
+        report["reason"] = str(exc)
+        report["exit"] = EXIT_FAIL
+        return report
+    _retain(bundle, "design-snapshot.sp", design_text)
+    report_mod.finalize_bundle(bundle)
+    return report
+
+
+def _jsonable(value):
+    out = []
+    for r in value:
+        item = dict(r)
+        item["runs"] = [{k: v for k, v in run.items() if k != "edges"} for run in r["runs"]]
+        out.append(item)
+    return out
+
+
+def summarise(results: list[dict]) -> dict:
+    return {
+        "a": {r["tuple"]: r["a"]["mean"] for r in results},
+        "e_cycle_j": {r["tuple"]: r["pooled"]["e_cycle_j"] for r in results},
+        "floor_inside": {r["tuple"]: r["planning"]["floor_inside"] for r in results},
+    }
+
+
+# --------------------------------------------------------------------------
+# the record
+# --------------------------------------------------------------------------
+
+
+def _sci(value: float, digits: int = 3) -> str:
+    if value is None or not math.isfinite(float(value)):
+        return "n/a"
+    if value == 0.0:
+        return "0"
+    return f"{value:.{digits}e}"
+
+
+def _ps(value: float) -> str:
+    return f"{value * 1e12:.3f} ps" if value else "0"
+
+
+def _fj(value: float) -> str:
+    return f"{value * 1e15:.3f} fJ"
+
+
+def _uw(value: float) -> str:
+    return f"{value * 1e6:.3f} uW"
+
+
+def render_evidence(record_id: str, design_sha: str, results, nt_s: float) -> list[str]:
+    """The record's evidence as Markdown lines for the core's renderer."""
+    from . import HARNESS_VERSION
+
+    lines = [
+        "**CHARACTERIZATION, not acceptance.** Measured values with provenance for the "
+        "jitter-energy gate (spec open item 1). No spec row is checked, edited or claimed "
+        "met; `Q_H0`, `f_s,max` and the rate table they feed stay planning estimates (spec "
+        "open item 8).",
+        "",
+        "- **Design**: `design/starved-ring/sro_ring.sp`, sha256 `" + design_sha + "` -- "
+        "five series-starved `sg13_lv` inverters (the delay cell `sro_cell`), one "
+        "shunt-current `trnoise` source per node",
+        f"- **Harness**: v{HARNESS_VERSION}; bench `sim/jitter-energy/testbench/bench.json`",
+        f"- **Noise-source settings**: one `trnoise` current source per node "
+        f"({len(results[0]['delivered']['by_node_a2_hz'])} nodes), white, interval "
+        f"`nt` = {nt_s:g} s, amplitude per tuple below; flicker excluded by band (the "
+        "target is the `.noise` integral above the flicker corner) and by source (a "
+        "two-argument `trnoise` has no 1/f term)",
+        "- **Calibration**: the cell stood at its slewing operating point (input at a rail, "
+        "output held at mid-supply); target = `.noise` output band integral / `.ac` output-"
+        "impedance-squared band integral, mean of the pull-down and pull-up states; the "
+        "delivered density is measured from 0 V sense sources in a transient of the ring "
+        "deck itself, the amplitude corrected once, and checked again",
+        f"- **Replay and independence**: {REPLAY_NOTE}",
+        "- **Scope**: the three fixed tuples of the spec; the full 45-point grid, mismatch "
+        "Monte Carlo, the sampler aperture and any entropy or rate claim are out of scope. "
+        "No passive family is instantiated (MOS-only decks).",
+        "",
+        "### Summary per tuple",
+        "",
+        "| Tuple | `a` (mean) | `a` 95 % interval | `E_cycle` | ring power | period | "
+        "`sigma_1` | `kappa^2` (s) | trials | calibration (worst) | control `sigma_1` (s) | "
+        "8.0 MHz floor vs planning window | `f_s,max` at 0.5 mW | `a` needed for 8.0 Mbit/s | "
+        "rings needed at measured power |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for r in results:
+        p, a, pl = r["pooled"], r["a"], r["planning"]
+        worst = max(abs(x - 1.0) for x in r["calibration_ratios"])
+        inside = "**inside**" if pl["floor_inside"] else "**outside**"
+        lines.append(
+            f"| `{r['corner']}` / {r['temp_c']:g} C / {r['vdd']:.2f} V | {a['mean']:.2f} | "
+            f"[{a['lo']:.2f}, {a['hi']:.2f}] | {_fj(p['e_cycle_j'])} | {_uw(p['power_w'])} | "
+            f"{_ps(p['period_s'])} | {_ps(p['sigma_1_s'])} | {_sci(p['kappa2_s'], 2)} | "
+            f"{a['n']} | {worst:.3f} | {_sci(r['control']['stats']['sigma_1_s'], 2)} | "
+            f"{inside} (`f_s,max` {pl['f_s_max_planning_hz'] / 1e6:.2f} MHz vs 8.0) | "
+            f"{pl['f_s_max_planning_hz'] / 1e6:.2f} MHz | {pl['a_needed']:.2f} | "
+            f"{pl['rings_needed']} |"
+        )
+    lines += [
+        "",
+        "`a` intervals are 95 % Student-t intervals across the trials of a tuple (statistical "
+        "only: they do not carry the calibration tolerance or the switched-vs-static "
+        "calibration error, spec open item 12). The planning window is DR-0001 \"First-cut "
+        "sizing\": `f_s,max = a k_B T P / (M Q_H0 E_cycle^2)` at P = 0.5 mW, `M = 1.5`, "
+        "`Q_H0 = 3.96e-3`; \"a needed\" is the constant the 8.0 Mbit/s raw floor asks for at "
+        "the measured `E_cycle` and that power. The DR's window is 2-3.5 at 1.5 fF per stage "
+        "in five stages and 5.6-9.6 at 2.5 fF; the measured `E_cycle` says which row applies.",
+        "",
+    ]
+    for r in results:
+        lines += _tuple_lines(r)
+    lines += ["### Checks", ""]
+    for c in (y for x in results for y in x["checks"]):
+        lines.append(f"- {'PASS' if c['pass'] else '**FAIL**'} `{c['name']}`: {c['detail']}")
+    lines.append("")
+    return lines
+
+
+def _tuple_lines(r: dict) -> list[str]:
+    p, cal = r["pooled"], r["calibration"]
+    out = [
+        f"### Tuple `{r['tuple']}`: `{r['corner']}` / {r['temp_c']:g} C / {r['vdd']:.2f} V",
+        "",
+        f"- **Calibration**: band [{cal['band_hz'][0]:.0e}, {cal['band_hz'][1]:.0e}] Hz",
+    ]
+    for state, s in cal["states"].items():
+        out.append(
+            f"  - {state}: `.noise` band integral {_sci(s['noise_band_integral_v2'])} V^2 "
+            f"(ngspice `onoise_total` {s['ngspice_onoise_total_v']:.3e} V rms), impedance "
+            f"band integral {_sci(s['impedance_band_integral_ohm2_hz'])} ohm^2 Hz, equivalent "
+            f"density {_sci(s['equivalent_density_a2_hz'])} A^2/Hz, band max/min "
+            f"{s['band_flatness_ratio']:.3f}; density by frequency (A^2/Hz): "
+            + ", ".join(f"{k}: {_sci(v, 2)}" for k, v in s["density_by_frequency_a2_hz"].items())
+        )
+    out.append(
+        f"  - target density {_sci(cal['target_density_a2_hz'])} A^2/Hz; ideal amplitude "
+        f"{_sci(cal['amplitude_a'])} A; delivered before the correction "
+        f"{_sci(r['delivered_before_correction']['median_a2_hz'])} A^2/Hz; amplitude used "
+        f"{_sci(cal['amplitude_used_a'])} A; delivered after the correction per node "
+        + ", ".join(_sci(x, 2) for x in r["delivered"]["by_node_a2_hz"])
+        + " A^2/Hz (ratio to target: "
+        + ", ".join(f"{x:.3f}" for x in r["calibration_ratios"]) + ")"
+    )
+    out.append(
+        f"- **Result**: `a` = {r['a']['mean']:.2f}, 95 % interval [{r['a']['lo']:.2f}, "
+        f"{r['a']['hi']:.2f}] over {r['a']['n']} trials; `E_cycle` = {_fj(p['e_cycle_j'])}; "
+        f"ring power {_uw(p['power_w'])}; period {_ps(p['period_s'])}; `sigma_1` "
+        f"{_ps(p['sigma_1_s'])}; `kappa^2` {_sci(p['kappa2_s'])} s; pooled `sigma_k` "
+        + ", ".join(f"k={k}: {_ps(math.sqrt(v))}" for k, v in p["sigma_k_sq_s2"].items())
+        + f"; accumulation exponent {p['accumulation_exponent']:.2f} (1 = white)"
+    )
+    pl = r["planning"]
+    out.append(
+        f"- **Planning window (DR-0001)**: measured `a` {r['a']['mean']:.2f} against "
+        f"`a` needed {pl['a_needed']:.2f} at the measured `E_cycle` and 0.5 mW; `f_s,max` "
+        f"{pl['f_s_max_planning_hz'] / 1e6:.2f} MHz at 0.5 mW, "
+        f"{pl['f_s_max_ring_hz'] / 1e6:.2f} MHz for one ring at its measured power "
+        f"({pl['rings_needed']} rings for the floor). The 8.0 MHz floor is "
+        + ("**inside** the window at this tuple." if pl["floor_inside"]
+           else "**outside** the window at this tuple.")
+        + " Characterization, not acceptance."
+    )
+    c = r["control"]["stats"]
+    out.append(
+        f"- **Noise-off control**: `sigma_1` {_sci(c['sigma_1_s'])} s over {c['n_periods']} "
+        f"periods, swing high {c['high_fraction']:.3f} / low {c['low_fraction']:.3f} of VDD, "
+        f"deck sha256 `{r['control']['deck_sha256']}`"
+    )
+    out += [
+        "- **Transient-noise trials** (each a fresh ngspice process; the process id is not "
+        "reported by the fleet runner; simulator build, runner version and PDK revision are "
+        "in Environment, the design revision in its git line; sample clock: none, the ring "
+        "is free-running and no sampler is in this slice; analog tuple: the corner's `mos_*` "
+        "section with the temperature and supply in the heading, no passive section "
+        "instantiated):",
+        "",
+        "| run | deck sha256 | edges | period | `sigma_1` | `sigma_k` (ps) | residual | power | "
+        "`E_cycle` | `a` | edges sha256 |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for run in r["runs"]:
+        s = run["stats"]
+        out.append(
+            f"| {run['run']} | `{run['deck_sha256'][:16]}` | {s['n_periods']} | "
+            f"{_ps(s['period_s'])} | {_ps(s['sigma_1_s'])} | "
+            + ", ".join(f"{k}: {_ps(v)}" for k, v in s["sigma_k_s"].items())
+            + f" | {s['linearity_residual']:.3f} | {_uw(s['power_w'])} | {_fj(s['e_cycle_j'])} | "
+            f"{s['a']:.2f} | `{run['edges_sha256'][:16]}` |"
+        )
+    out += ["", "Edge times of every run: `evidence/edges/<run>.txt` in the bundle; every "
+               "deck and log under `units/`.", ""]
+    return out
+
+
+def format_report(report: dict) -> str:
+    lines = [f"== sg13g2-trng jitter-energy bench ({report['experiment']}) =="]
+    if "reason" in report:
+        lines.append(f"ERROR: {report['reason']}")
+    elif "skipped" in report:
+        lines.append(f"SKIP: {report['skipped']}")
+    else:
+        lines.append(f"PDK: {report['pdk']['variant']} {report['pdk']['version']}")
+        lines.append(f"ngspice: {report['ngspice']}")
+        if "scratch_workspace" in report:
+            lines.append(f"scratch workspace: {report['scratch_workspace']}")
+        for r in report.get("tuples", []):
+            if "checks" not in r:
+                continue
+            p = r["pooled"]
+            lines.append(
+                f"  {r['tuple']:<16} a={r['a']['mean']:.2f} [{r['a']['lo']:.2f}, {r['a']['hi']:.2f}] "
+                f"E_cycle={_fj(p['e_cycle_j'])} P={_uw(p['power_w'])} T0={_ps(p['period_s'])} "
+                f"sigma1={_ps(p['sigma_1_s'])} floor "
+                f"{'inside' if r['planning']['floor_inside'] else 'outside'}"
+            )
+        for c in report.get("checks", []):
+            lines.append(f"  {'PASS' if c['pass'] else 'FAIL'}  {c['name']}: {c['detail']}")
+        if report.get("record"):
+            lines.append(f"record: {report['record']} ({report['status']})")
+    lines.append(f"RESULT: {report['status'].upper()}")
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python3 -m harness.jitter_energy",
+        description="jitter-energy bench: calibrate the noise equivalent, run the "
+                    "transient-noise trials and characterize a and E_cycle at the fixed tuples.",
+    )
+    parser.add_argument("--sim-dir", default=None, help="simulate a different sim/ tree")
+    parser.add_argument("--workdir", default=None, help="parent for the scratch workspace")
+    parser.add_argument("--backend", choices=("auto", "local", "batch"), default="auto",
+                        help="where each phase runs: auto keeps one deck local and sends a "
+                             "multi-deck phase to the fleet (default)")
+    parser.add_argument("--trials", type=int, default=None, help="noise-on trials per tuple")
+    parser.add_argument("--tuples", default=None, help="comma-separated tuple names to run")
+    parser.add_argument("--no-write", action="store_true", help="record nothing")
+    parser.add_argument("--allow-toolchain-drift", action="store_true")
+    parser.add_argument("--timeout-s", type=int, default=DEFAULT_TIMEOUT_S)
+    parser.add_argument("--supersedes", default="", help="record id this run replaces")
+    parser.add_argument("--json", action="store_true", help="print the full report as JSON")
+    args = parser.parse_args(argv)
+    try:
+        report = run_bench(
+            args.sim_dir, args.workdir, backend=None if args.backend == "auto" else args.backend,
+            trials=args.trials, tuples=args.tuples, no_write=args.no_write,
+            allow_toolchain_drift=args.allow_toolchain_drift, timeout_s=args.timeout_s,
+            supersedes=args.supersedes,
+        )
+    except (BenchError, FileNotFoundError, OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    if args.json:
+        print(json.dumps(report, indent=2, default=str))
+    else:
+        if report["exit"] == EXIT_USAGE and "reason" in report:
+            print(f"error: {report['reason']}", file=sys.stderr)
+        else:
+            print(format_report(report))
+    return report["exit"]
+
+
+if __name__ == "__main__":
+    sys.exit(main())
