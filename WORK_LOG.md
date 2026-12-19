@@ -10,6 +10,13 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-19
+
+- **PR #27**: feat: characterize starved-ring jitter energy at three PVT tuples
+- **PR #26**: feat: add CRC-32 conditioner RTL, normative model and cocotb bench
+- **Issue #24** (closed): Jitter-energy bench, first slice: candidate starved delay cell, calibrated transient-noise deck, and a and E_cycle at the three fixed tuples
+- **Issue #23** (closed): Conditioner: CRC-32 128:32 RTL, normative model and cocotb bench with the DR-0001 known-answer vector (row COND)
+
 ### 2026-12-17
 
 - **PR #21**: test: inject a missing tool into the require-tools smoke CLI test
