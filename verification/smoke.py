@@ -15,7 +15,7 @@ negative control:
   (flush) rule.
 * ``conditioner_negative_control`` -- the conditioner RTL is built twice
   more with a planted fault, a wrong polynomial and a missing state clear,
-  and the bench must FAIL on each: a bench that cannot fail is not evidence.
+  and the bench must observe the expected readback mismatch for each.
 
 No PDK is involved.  When cocotb or Icarus (``iverilog`` and ``vvp``) is not
 installed the smoke SKIPS with a reason naming what is missing (exit 0);
@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -54,10 +55,11 @@ REQUIRED_CASES = frozenset(
         "test_fault_is_sticky_until_reset",
     }
 )
+CONDITIONER_RANDOM_CASE = "test_random_blocks_match_the_model"
 CONDITIONER_CASES = frozenset(
     {
         "test_known_answer_block",
-        "test_random_blocks_match_the_model",
+        CONDITIONER_RANDOM_CASE,
         "test_a_word_depends_only_on_its_own_block",
         "test_backpressure_holds_the_head_word_and_valid",
         "test_a_full_fifo_takes_no_sample_until_a_slot_frees",
@@ -86,6 +88,8 @@ PLANTED_FAULTS: dict[str, tuple[str, str]] = {
     "wrong_polynomial": ("32'hEDB88320", "32'hEDB88321"),
     "no_state_clear": ("last ? 32'b0 : crc_next", "crc_next"),
 }
+# The first mismatching block in the randomized test, numbered from zero.
+FAULT_MISMATCH_BLOCKS = {"wrong_polynomial": 0, "no_state_clear": 1}
 
 EXIT_PASS, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
 
@@ -179,8 +183,6 @@ BENCHES = (HEALTH_TEST, CONDITIONER)
 def load_fixture(path: Path = FIXTURE) -> dict:
     """Load ``health_test_fixture.json`` and check its cutoffs against the
     reference formulas (``health_model.c_rct`` / ``c_apt``)."""
-    import json
-
     try:
         fixture = json.loads(Path(path).read_text())
     except (OSError, ValueError) as exc:
@@ -415,28 +417,31 @@ def _bench_check(bench: Bench, results: dict) -> dict:
     }
 
 
-def _caught(results: dict) -> bool:
-    """Did a planted-fault run fail through its assertions: every required
-    case ran, at least one failed, and none errored or skipped?"""
+def _caught(fault: str, results: dict) -> bool:
+    """Did the randomized test fail on the expected word comparison?"""
     ran_all = CONDITIONER_CASES <= set(results["names"])
+    mismatch = results.get("word_mismatch")
     return (
         ran_all
-        and results["failures"] >= 1
         and results["errors"] == 0
         and results["skipped"] == 0
+        and CONDITIONER_RANDOM_CASE in results["failed"]
+        and mismatch is not None
+        and mismatch["block"] == FAULT_MISMATCH_BLOCKS.get(fault)
+        and mismatch["actual"] != mismatch["expected"]
     )
 
 
 def _negative_control_check(runs: dict[str, dict]) -> dict:
-    """The check entry for the negative control: the bench must fail on
-    each planted fault."""
+    """The check entry for the expected mismatch on each planted fault."""
     ok = set(runs) == set(PLANTED_FAULTS)
     details = []
     for fault, results in runs.items():
-        if _caught(results):
+        if _caught(fault, results):
+            mismatch = results["word_mismatch"]
             details.append(
-                f"{fault}: {results['failures']} of {results['tests']} cases "
-                "failed as required"
+                f"{fault}: mismatch at randomized block {mismatch['block']} "
+                f"(RTL 0x{mismatch['actual']:08X}, model 0x{mismatch['expected']:08X})"
             )
         else:
             ok = False
@@ -510,6 +515,7 @@ def _run_cocotb(run: Run) -> dict:
     rtl: Path | None = None
     extra_env = {}
     plusargs: list[str] = []
+    mismatch_file = run.build / "word-mismatch.json"
     if run.fault is not None:
         rtl = run.build / f"{bench.top}-{run.fault}.v"
         rtl.write_text(plant_fault(bench.rtl.read_text(), run.fault))
@@ -521,8 +527,12 @@ def _run_cocotb(run: Run) -> dict:
                 f"{vectors}: {written} words, the bench expects at most "
                 f"{bench.vector_words}"
             )
-        plusargs = [f"+samples={vectors}"]
-        extra_env["TRNG_COND_SAMPLES"] = str(vectors)
+        # Icarus reads the plusarg into a fixed-width Verilog register.
+        # Both readers run in the build directory, so pass the basename.
+        plusargs = [f"+samples={vectors.name}"]
+        extra_env["TRNG_COND_SAMPLES"] = vectors.name
+        extra_env["TRNG_COND_MISMATCH"] = mismatch_file.name
+        mismatch_file.unlink(missing_ok=True)
     try:
         runner.build(
             sources=bench.sources(rtl),
@@ -558,7 +568,10 @@ def _run_cocotb(run: Run) -> dict:
                 "(see the simulator output above)"
             ],
         )
-    return parse_results(results_xml)
+    results = parse_results(results_xml)
+    if bench.vector_words and mismatch_file.is_file():
+        results["word_mismatch"] = json.loads(mismatch_file.read_text())
+    return results
 
 
 def format_report(report: dict) -> str:
@@ -607,8 +620,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     report = run_smoke(args.build_dir)
     if args.json:
-        import json
-
         print(json.dumps(report, indent=2))
     else:
         print(format_report(report))

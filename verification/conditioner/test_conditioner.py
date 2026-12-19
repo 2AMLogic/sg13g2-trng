@@ -40,6 +40,7 @@ and skips with a reason when cocotb or Icarus is absent.
 
 from __future__ import annotations
 
+import json
 import os
 import random
 import sys
@@ -221,10 +222,18 @@ async def test_random_blocks_match_the_model(dut):
     await Timer((32 * K - 1) * CLK_NS + CLK_NS // 2 + 3, "ns")
     for index, want in enumerate(expected):
         valid, got = _pins(dut)
-        assert valid == 1 and got == want, (
-            f"block {index}: data_valid {valid}, RTL word "
-            f"0x{(got or 0):08X}, model 0x{want:08X}"
-        )
+        assert valid == 1, f"block {index}: data_valid {valid}, expected 1"
+        if got != want:
+            # cocotb 1.9 reports any test exception as a JUnit failure.
+            # Record the comparison separately for the negative control.
+            mismatch_path = os.environ.get("TRNG_COND_MISMATCH")
+            if mismatch_path:
+                Path(mismatch_path).write_text(
+                    json.dumps({"block": index, "actual": got, "expected": want})
+                )
+            raise AssertionError(
+                f"block {index}: RTL word 0x{got:08X}, model 0x{want:08X}"
+            )
         if index + 1 < len(expected):
             await Timer(32 * K * CLK_NS, "ns")
     dut.feed.value = 0

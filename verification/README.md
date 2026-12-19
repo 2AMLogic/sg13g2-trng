@@ -84,9 +84,10 @@ from Python costs about 57 µs under cocotb 1.9 (the scheduler, not the
 signal reads), which made that one case take 84 s. The bench top,
 `conditioner/trng_conditioner_bench.v`, therefore generates the clock in
 the simulator and holds the samples in a memory loaded from a vector file
-the runner writes from `conditioner_model.uniform_blocks`; the bench reads
-each word from the DUT pins once per block and compares it with the
-model's. The whole case now takes about 3 s.
+the runner writes from `conditioner_model.uniform_blocks`. Both readers
+open the vector file by basename from the simulator's build directory.
+The bench samples the DUT pins once per block and compares each word
+with the model. The whole case takes about 3 s.
 
 **Negative control.** A bench that cannot fail is not evidence, so the
 smoke builds the conditioner RTL twice more with a planted fault and
@@ -99,11 +100,12 @@ exactly once, so an edit can never be a silent no-op):
 | wrong polynomial | `0xEDB88320` → `0xEDB88321` | all 8 cases fail; the known-answer block reads `0x8222E6FD` |
 | missing state clear | the CRC state is not cleared at a block boundary | 5 of 8 cases fail from the second block on; the known-answer and the two flush cases still pass, since a fresh or just-flushed DUT starts from zero |
 
-The run passes only when a planted-fault build makes at least one case
-fail through an assertion, with every required case run and none errored
-or skipped: a crash, a short run or a skipped case is reported as
-`NOT caught`, not as a detection. The control's own logic is graded
-hermetically in `tests/test_digital_smoke.py`.
+The randomized case must report a valid RTL word that differs from the
+model on the first block for the wrong polynomial and on the second block
+for the missing state clear. The runner checks this readback evidence
+alongside the JUnit report, which must include every required case and
+show no errors or skips. `tests/test_digital_smoke.py` verifies that a
+missing vector setup produces a JUnit failure and fails the control.
 
 ## Test entry points
 

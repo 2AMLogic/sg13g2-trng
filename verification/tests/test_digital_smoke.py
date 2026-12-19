@@ -6,8 +6,8 @@ and tool availability by injected lookups, so every verdict path is
 exercised -- a clean run of both benches, a failing or erroring cocotb
 test, a skipped test, an inconsistent fixture, missing tools with and
 without ``--require-tools``, and a planted fault the bench does or does not
-catch.  One tool-gated test runs the real cocotb + Icarus benches and
-skips, never silently passes, when either tool is absent.
+catch. The tool-gated tests run cocotb + Icarus in a long build path
+and exercise a real setup failure.
 """
 
 from __future__ import annotations
@@ -21,7 +21,9 @@ import shutil
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 VERIFICATION_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = VERIFICATION_DIR.parent
@@ -33,6 +35,7 @@ import smoke  # noqa: E402
 FOUND = lambda name: f"/usr/bin/{name}"  # noqa: E731
 HEALTH_CASES = sorted(smoke.REQUIRED_CASES)
 CONDITIONER_CASES = sorted(smoke.CONDITIONER_CASES)
+RANDOMIZED_CASE = "test_random_blocks_match_the_model"
 
 
 def clean(names: list[str]) -> dict:
@@ -47,17 +50,14 @@ def clean(names: list[str]) -> dict:
     }
 
 
-def caught(names: list[str]) -> dict:
-    """A cocotb run of a planted-fault build in which the bench failed on
-    every case but one, as the negative control requires."""
-    return {
-        "tests": len(names),
-        "failures": len(names) - 1,
-        "errors": 0,
-        "skipped": 0,
-        "failed": names[:-1],
-        "names": list(names),
-    }
+def caught(block: int) -> dict:
+    """A planted-fault run with a readback mismatch in the randomized case."""
+    return dict(
+        clean(CONDITIONER_CASES),
+        failures=1,
+        failed=[RANDOMIZED_CASE],
+        word_mismatch={"block": block, "actual": 0, "expected": 1},
+    )
 
 
 CLEAN = clean(HEALTH_CASES)
@@ -81,10 +81,8 @@ class FakeSimulator:
         self.conditioner = (
             conditioner if conditioner is not None else clean(CONDITIONER_CASES)
         )
-        self.faults = {
-            fault: faults.get(fault, caught(CONDITIONER_CASES))
-            for fault in smoke.PLANTED_FAULTS
-        }
+        self.faults = dict(wrong_polynomial=caught(0), no_state_clear=caught(1))
+        self.faults.update(faults)
         self.runs: list[smoke.Run] = []
 
     def __call__(self, run: smoke.Run) -> dict:
@@ -262,7 +260,8 @@ class VerdictTests(unittest.TestCase):
             check(report, "conditioner_bench")["detail"],
         )
         self.assertIn(
-            "as required", check(report, "conditioner_negative_control")["detail"]
+            "mismatch at randomized block 0",
+            check(report, "conditioner_negative_control")["detail"],
         )
 
     def test_each_bench_and_each_planted_fault_is_run_once_in_its_own_build(self):
@@ -444,14 +443,25 @@ class NegativeControlTests(unittest.TestCase):
     def test_a_crash_is_not_a_caught_fault(self):
         """An errored run, a skipped case or a short run did not detect anything."""
         for results in (
-            dict(CLEAN, errors=1, failed=CONDITIONER_CASES[0]),
-            dict(CLEAN, skipped=1),
-            dict(caught(CONDITIONER_CASES[:1]), names=CONDITIONER_CASES[:1]),
+            dict(caught(1), errors=1),
+            dict(caught(1), skipped=1),
+            dict(caught(1), names=CONDITIONER_CASES[:1]),
             dict(CLEAN, tests=0, names=[]),
         ):
             with self.subTest(results=results):
                 report = self.run_planted(results)
             self.assertFalse(checks(report)["conditioner_negative_control"])
+
+    def test_a_detection_requires_the_expected_readback_mismatch(self):
+        for results in (
+            dict(caught(1), word_mismatch=None),
+            caught(0),
+            dict(caught(1), word_mismatch={"block": 1, "actual": 1, "expected": 1}),
+            dict(caught(1), failed=["test_known_answer_block"]),
+        ):
+            with self.subTest(results=results):
+                report = self.run_planted(results)
+                self.assertFalse(checks(report)["conditioner_negative_control"])
 
     def test_every_planted_fault_changes_the_committed_rtl_at_one_site(self):
         """The anchors keep the control honest: each fault is a real edit of
@@ -508,33 +518,57 @@ class ConditionerVectorTests(unittest.TestCase):
 
 
 class RealBenchTests(unittest.TestCase):
-    def test_the_real_cocotb_icarus_benches_pass_and_the_planted_faults_fail(self):
+    def setUp(self) -> None:
         if not (shutil.which("iverilog") and shutil.which("vvp")):
             self.skipTest(
                 "Icarus Verilog not installed: the cocotb benches were not compiled or run"
             )
         if not smoke.cocotb_available():
             self.skipTest("cocotb not installed: the cocotb benches were not run")
-        saved = os.environ.pop("PYTEST_CURRENT_TEST", None)
-        self.addCleanup(
-            lambda: os.environ.update({"PYTEST_CURRENT_TEST": saved}) if saved else None
-        )
-        with (
-            tempfile.TemporaryDirectory() as scratch,
-            contextlib.redirect_stderr(io.StringIO()),
-        ):
-            report = smoke.run_smoke(Path(scratch))
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("PYTEST_CURRENT_TEST", None)
+        os.environ.pop("TRNG_COND_SAMPLES", None)
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.build = Path(scratch.name)
+
+    def test_the_real_benches_and_planted_faults_work_in_a_long_build_path(self):
+        build = self.build / ("long-build-" + "x" * 128)
+        with contextlib.redirect_stderr(io.StringIO()):
+            report = smoke.run_smoke(build)
         self.assertEqual(report["exit"], 0, json.dumps(report, indent=1))
         for name, cases in (
             ("health_test", HEALTH_CASES),
             ("conditioner", CONDITIONER_CASES),
         ):
             self.assertEqual(sorted(report["benches"][name]["names"]), cases)
-        for fault in smoke.PLANTED_FAULTS:
-            self.assertGreaterEqual(
-                report["planted_faults"][fault]["failures"], 1, fault
-            )
+        for fault, block in (("wrong_polynomial", 0), ("no_state_clear", 1)):
+            mismatch = report["planted_faults"][fault]["word_mismatch"]
+            self.assertEqual(mismatch["block"], block)
         self.assertNotIn("skip_reason", report)
+
+    def test_a_real_vector_setup_failure_does_not_count_as_a_detection(self):
+        fake = FakeSimulator()
+
+        def run_bench(run: smoke.Run) -> dict:
+            if run.fault == "no_state_clear":
+                # Run the committed RTL without setting up the sample vectors.
+                bench = replace(run.bench, vector_words=0)
+                return smoke._run_cocotb(replace(run, bench=bench, fault=None))
+            return fake(run)
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            report = smoke.run_smoke(self.build, run_bench=run_bench)
+        setup_failure = report["planted_faults"]["no_state_clear"]
+        self.assertEqual(sorted(setup_failure["names"]), CONDITIONER_CASES)
+        self.assertEqual(setup_failure["failed"], [RANDOMIZED_CASE])
+        self.assertEqual((setup_failure["failures"], setup_failure["errors"]), (1, 0))
+        self.assertEqual(report["exit"], 1)
+        control = check(report, "conditioner_negative_control")
+        self.assertFalse(control["pass"])
+        self.assertIn("no_state_clear: NOT caught", control["detail"])
 
 
 if __name__ == "__main__":
