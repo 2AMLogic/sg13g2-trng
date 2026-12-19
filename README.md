@@ -12,7 +12,7 @@ It harvests thermal jitter/metastability noise on IHP SG13G2 into conditioned ra
 
 ```
 Area (measured, post-layout): not yet measured
-Design stage: spec
+Design stage: schematic-sim
 ```
 
 <!-- The two fields above are correct as they stand for a repo where nothing is
@@ -31,13 +31,24 @@ Design stage: spec
      — describing what this repo has produced and recorded evidence for, never
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
-**Specification phase.** The target specification is ratified by
-[`DR-0001`](spec/decision-records/DR-0001-target-spec.md) (issue #1).
-Nothing is designed yet, nothing has been taped out, and nothing has been
-measured: the architecture and verification scope are ratified, the
-performance rows are Proposed targets, and none is met. The
-conditioned-throughput row is flagged high-risk until the ring-jitter
-constant has been measured on this PDK.
+**Design stage: a candidate cell in simulation.** The target specification
+is ratified by [`DR-0001`](spec/decision-records/DR-0001-target-spec.md)
+(issue #1); no performance row is met, and nothing has been taped out or
+measured in silicon. A candidate series-starved delay cell and a five-stage
+ring built from it are committed as a SPICE netlist
+([`design/starved-ring/`](design/starved-ring/README.md)), and the
+jitter-energy bench ([`sim/jitter-energy/`](sim/jitter-energy/)) has
+characterized the cell's jitter-energy constant `a` and per-cycle energy
+`E_cycle` in simulation at the spec's three fixed tuples, with calibrated
+transient noise and a noise-off control — the first slice of the gate
+measurement behind `ENT-SRC`, `RAW-TAP` and `RATE` (issue #24). Its
+append-only record places the measured `a` against the `DR-0001` planning
+window and states, per tuple, whether the 8.0 MHz floor is inside it: `a`
+measures 11.1–11.5 across the three tuples (95 % intervals 9.4–13.7) with
+`E_cycle` 8.8–14.6 fJ, so the floor lies inside the window at each tuple by
+this characterization. It
+accepts nothing: the conditioned-throughput row stays flagged until the
+full analog grid, mismatch and sampler evidence exist.
 
 **Not being built yet:**
 - **Full cryptographic DRBG / AES-CTR post-expander.** The integrator supplies the DRBG. This block provides the seed source, a raw-entropy tap for SP 800-90B assessment, continuous health tests, and lightweight conditioning.
@@ -56,8 +67,8 @@ using IHP SG13G2, not just this repo.
 
 ## Target specification (architecture and verification scope ratified; performance rows proposed — `spec/decision-records/DR-0001-target-spec.md`, issue #1)
 
-The rows are Proposed targets except the seven marked `RATIFIED (scope)` in `spec/target-spec.md` "Row status"; none is met, because nothing has been designed
-or measured yet. The full specification — the test condition, load model,
+The rows are Proposed targets except the seven marked `RATIFIED (scope)` in `spec/target-spec.md` "Row status"; none is met: the candidate cell's simulation
+characterization is a gate measurement, not evidence against any row's test condition. The full specification — the test condition, load model,
 corner matrix, entropy model and health-test formulas behind each row — is
 [`spec/target-spec.md`](spec/target-spec.md), and this table is kept
 identical to it row for row.

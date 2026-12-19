@@ -35,11 +35,11 @@ K_B = 1.380649e-23
 
 #: One-sided 97.5 % Student-t critical values by degrees of freedom 1..30.
 T_975 = (
-    12.7062, 4.3027, 3.1824, 2.7764, 2.5706, 2.4469, 2.3646, 2.3060, 2.2622,
-    2.2281, 2.2010, 2.1788, 2.1604, 2.1448, 2.1314, 2.1199, 2.1098, 2.1009,
-    2.0930, 2.0860, 2.0796, 2.0739, 2.0687, 2.0639, 2.0595, 2.0555, 2.0518,
-    2.0484, 2.0452, 2.0423,
+    12.7062, 4.3027, 3.1824, 2.7764, 2.5706, 2.4469, 2.3646, 2.3060, 2.2622, 2.2281,
+    2.2010, 2.1788, 2.1604, 2.1448, 2.1314, 2.1199, 2.1098, 2.1009, 2.0930, 2.0860,
+    2.0796, 2.0739, 2.0687, 2.0639, 2.0595, 2.0555, 2.0518, 2.0484, 2.0452, 2.0423
 )
+
 T_975_40 = 2.0211
 
 
@@ -76,9 +76,7 @@ def band_integral(x: Sequence[float], y: Sequence[float]) -> float:
     y = _finite(y, "y")
     if len(x) != len(y) or len(x) < 2:
         raise TraceError(f"need two equal columns of >= 2 points, got {len(x)} and {len(y)}")
-    return math.fsum(
-        (y[i] + y[i + 1]) * 0.5 * (x[i + 1] - x[i]) for i in range(len(x) - 1)
-    )
+    return math.fsum((y[i] + y[i + 1]) * 0.5 * (x[i + 1] - x[i]) for i in range(len(x) - 1))
 
 
 def equivalent_density(
@@ -138,9 +136,7 @@ def _resample(time_s: Sequence[float], value: Sequence[float], step_s: float):
     return out_t, out_v
 
 
-def delivered_density(
-    time_s: Sequence[float], current_a: Sequence[float], nt_s: float
-) -> float:
+def delivered_density(time_s: Sequence[float], current_a: Sequence[float], nt_s: float) -> float:
     """One-sided density (A^2/Hz) of a recorded noise-current waveform.
 
     Wiener-Khinchin: a one-sided spectrum is four times the integral of the
@@ -165,10 +161,7 @@ def delivered_density(
     centred = [x - mean for x in v]
     n = len(centred)
     lags = range(0, 25)
-    acf = [
-        math.fsum(centred[i] * centred[i + k] for i in range(n - k)) / (n - k)
-        for k in lags
-    ]
+    acf = [math.fsum(centred[i] * centred[i + k] for i in range(n - k)) / (n - k) for k in lags]
     return 4.0 * band_integral([k * step for k in lags], acf)
 
 
@@ -205,13 +198,27 @@ def mean_interval(values: Sequence[float]) -> dict:
         raise TraceError(f"need at least one value for an interval, got {n}")
     mean = statistics.fmean(values)
     if n == 1:  # a single sample: a point with no width (not an interval)
-        return {"n": 1, "mean": mean, "sd": 0.0, "se": 0.0, "t": float("nan"),
-                "lo": mean, "hi": mean}
+        return {
+            "n": 1,
+            "mean": mean,
+            "sd": 0.0,
+            "se": 0.0,
+            "t": float("nan"),
+            "lo": mean,
+            "hi": mean,
+        }
     sd = statistics.stdev(values)
     se = sd / math.sqrt(n)
     t = student_t_975(n - 1)
-    return {"n": n, "mean": mean, "sd": sd, "se": se, "t": t,
-            "lo": mean - t * se, "hi": mean + t * se}
+    return {
+        "n": n,
+        "mean": mean,
+        "sd": sd,
+        "se": se,
+        "t": t,
+        "lo": mean - t * se,
+        "hi": mean + t * se,
+    }
 
 
 def scaled_interval(interval: dict, scale: float) -> dict:

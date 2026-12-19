@@ -545,7 +545,7 @@ still share an id is rejected up front (`run` exits 2; `run_grid` raises
 
 ## Block-specific layer (sg13g2-trng)
 
-Everything above is the generic core. This block adds four modules beside it
+Everything above is the generic core. This block adds six modules beside it
 and changes nothing in the core:
 
 | Module | What it adds | Core extension point it uses |
@@ -554,6 +554,8 @@ and changes nothing in the core:
 | `entropy.py` | The measurement helpers this block's spec rows are stated in: `crossing_times` / `edge_times_from_wrdata` (edge times from a deck's exported waveform), `jitter_variance` (per-period and accumulated `sigma_k` jitter, with a white-jitter linearity residual), `q_ring` / `h_from_q` (conditional min-entropy under the Gaussian phase model), `mcv_min_entropy` (SP 800-90B §6.3.1 over a bitstream), and the graders `grade_jitter` / `grade_bits`. | None needed: pure post-processing of a run's output. |
 | `smoke.py` | The analog smoke: a PDK-free estimator self-check, then the `ro-smoke` deck at the fixture points through the core's `load` / seeded `run_point` / `analyze_results`, with the mismatch point replayed under the fixture's seed; on the `local` backend only (`--backend local`, stated in its report). | `runner.compose_deck`'s `extra_subckts` hook carries the OSDI prelude (`sg13g2.osdi_prelude`); `toolchain.load_pins` / `check` is the pin preflight. |
 | `synthetic.py` | Deterministic synthetic traces (white-jitter ring, zero-noise ring, injection-locked ring, biased / stuck bitstreams) for the estimator tests and the self-check. | None. |
+| `jitter.py` | The jitter-energy arithmetic, simulator-free: the `.noise`-band-integral equivalent density, the `trnoise` amplitude and the delivered density of a recorded sense current, the random-walk rate `kappa**2`, `E_cycle`, the jitter-energy constant `a` with a Student-t interval, the noise-off control grade and the DR-0001 planning window. | None needed: pure arithmetic with closed-form known answers. |
+| `jitter_energy.py` | The jitter-energy bench (`sim/jitter-energy/`): calibrates one shunt-current `trnoise` source per ring node against the delay cell's `.noise` band integral, measures what the sources deliver on the deck that runs, runs the transient-noise trials with a noise-off control and writes an append-only characterization record. | `runner.compose_deck`'s `extra_subckts` hook inlines the design netlist after the OSDI prelude; `klt_request` carries a multi-deck phase to the fleet as one request; `report.build_record` / `write_record` keep the record append-only. |
 
 **SG13G2 specifics the core could not know.** The PDK's `sg13_lv` devices are
 subcircuits called with the `X` prefix, and their PSP 103.6 models are
@@ -595,14 +597,91 @@ IHP-Open-PDK 0.3.0, 2026-12-16). `--json` prints each point's seed and
 `draw_set_sha256` beside the replay. `sim/tests/test_seeding.py` makes the
 same check hermetically, against the fake PDK.
 
+## The jitter-energy bench (`sim/jitter-energy/`)
+
+The first consumer of the gate measurement behind `ENT-SRC`, `RAW-TAP` and
+`RATE` (issue #24, first slice): it measures the jitter-energy constant `a`
+and the per-cycle energy `E_cycle` of the candidate starved ring
+(`design/starved-ring/`) at the three fixed tuples of the spec and places
+them against the DR-0001 planning window. It characterizes and accepts
+nothing; no spec row is edited or claimed met.
+
+```
+python3 -m harness.jitter_energy                     # recorded run, fleet
+python3 -m harness.jitter_energy --no-write          # nothing recorded
+python3 -m harness.jitter_energy --backend local     # every deck on this host
+python3 -m harness.jitter_energy --tuples nominal --trials 1 --no-write
+```
+
+Per tuple it runs three phases, each a `klt sim` deck-list request on the
+fleet (two or more decks) or one local `ngspice -b`:
+
+1. **Calibration.** The delay cell stood at its slewing operating point
+   (`testbench/cell.sp`: input at a rail, output held at mid-supply by an
+   ideal inductor), once per transition direction. `.noise` gives the cell's
+   output noise band integral over `[f1, f2]` and `.ac` the band integral of
+   its output impedance squared; their ratio is the one-sided current
+   density a shunt source at the node needs to reproduce that integral.
+   `f1` = 100 MHz sits above the devices' flicker corner, so the target is
+   the white part (flicker stays excluded, as the spec states), and the
+   record shows the density at each spot frequency and the band's flatness.
+2. **Delivered density, on the deck that runs.** A short transient of the
+   ring with the sources at the ideal amplitude (`na = sqrt(S / 2 nt)`) is
+   read back through the 0 V sense source in series with each source:
+   `jitter.delivered_density` turns the recorded current into a density.
+   The amplitude is corrected once and checked again after the trials'
+   phase: the injected equivalent must reproduce the `.noise` band
+   integral within `checks.calibration_tolerance`.
+3. **Trials.** Eight fresh ngspice processes with the sources on and the
+   same deck with them off (`na=0`). Each run exports `v(out)`; the rising
+   edges at `VDD/2` give `sigma_1` (`entropy.jitter_variance`), the
+   random-walk rate, the ring power from the supply current and `E_cycle`;
+   the tuple gives `a` with a 95 % Student-t interval across its trials.
+   The noise-off control must show no accumulated jitter (a stated fraction
+   of the trials' median) or the bench fails.
+
+The record (`sim/jitter-energy/records/<id>.md`) is written by the core's
+`build_record` / `write_record` over the trial grid, so it is append-only
+and carries the environment (ngspice build, PDK release, fleet job, git
+revision); its Evidence section states the calibration, every trial's deck
+hash and jitter statistics, the control, the checks and the planning-window
+verdict per tuple. The bundle keeps every deck and log (`units/`), the edge
+times of every run and the structured results (`evidence/`) and the design
+netlist as run (`design-snapshot.sp`). The exported waveforms themselves are
+not retained (tens of megabytes per run); the edge times are their recorded
+form.
+
+**ngspice-47 facts the bench relies on** (measured 2026-12-19):
+
+- `trnoise na nt` breaks the timestep at every `nt` and is smooth in
+  between; its low-frequency one-sided density is `2 na² nt` A²/Hz, white
+  to about `1/(2 nt)`. Measured on the ring deck: delivered/target
+  0.97–1.04 per node before any correction. The series-voltage form is not
+  used.
+- `.noise` needs an input source with an AC value; after it runs the current
+  plot is the integrated noise (`onoise_total`, in volts rms, not V²) and
+  the spectrum is one plot back (`setplot noise1`, `onoise_spectrum` in
+  V/sqrt(Hz), not V²/Hz). The bench squares the spectrum and integrates it
+  itself (trapezoid), and reports ngspice's own integral beside it.
+- The `.ac` and `.noise` sweeps of one `dec` line land on slightly different
+  frequency grids; the impedance is interpolated log-log onto the noise grid.
+- `wrdata` writes a scale column before every vector after the first (a
+  complex vector as `scale re im`); the readers in `jitter_energy.py` follow
+  that layout. A source inside a subcircuit instance is `v.xr.vsen1` to
+  `i(...)`.
+- `trnoise` exposes no seed (generator initialised from the process id), so
+  no trial can be replayed: the record says so and checks that the trials'
+  edge times are distinct. Cross-run independence is unverified.
+
 ## Test entry points
 
 All commands from the repository root unless stated. Nothing here needs a
 PDK except the analog smoke's SPICE stage.
 
+
 | Command | Needs | What it covers |
 |---|---|---|
-| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms, the seeding path (deck lines, acknowledgement, draw-set capture, the `run` seed guard and record) against a stand-in simulator, and the `klt sim` batch dispatch — routing, request composition, the portable deck, the submit command line, the fleet report read back, the record's backend block and the CLI's refusal paths — with the one subprocess call patched and an injected submitter (`test_klt_request.py`). Tool-gated tests run the real deck against a fake level-1 PDK under the installed ngspice -- among them the same-seed replay of the mismatch point -- and skip, with a reason, without it. |
+| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms, the seeding path (deck lines, acknowledgement, draw-set capture, the `run` seed guard and record) against a stand-in simulator, and the `klt sim` batch dispatch — routing, request composition, the portable deck, the submit command line, the fleet report read back, the record's backend block and the CLI's refusal paths — with the one subprocess call patched and an injected submitter (`test_klt_request.py`). The jitter-energy estimators and bench are covered the same way (`test_jitter_energy.py`): densities, the `a` interval, the noise-off control and the DR-0001 planning window against closed-form answers; deck composition, calibration, routing and the record on synthetic data with an injected simulator, fleet and fake PDK. Tool-gated tests run the real deck against a fake level-1 PDK under the installed ngspice -- among them the same-seed replay of the mismatch point -- and skip, with a reason, without it. |
 | `python3 -m unittest discover -s verification/tests -t verification/tests` | Python only | Reference RCT / APT models, cutoff formulas, fixture streams, RTL default parameters, digital smoke's verdict paths. One tool-gated test runs the real cocotb + Icarus bench and skips, with a reason, without them. |
 | `python3 -m pytest sim/tests verification/tests` | pytest | The same tests. `verification/conftest.py` keeps pytest out of the cocotb bench directory, which only runs inside a simulator. |
 | `cd sim && python3 -m harness.smoke --backend local` | pinned PDK + OSDI-capable ngspice; no `klt` | Analog smoke: estimator self-check, then `ro-smoke` at `tt`, `ss` and `tt_mismatch`, one local `ngspice -b` per point (`--backend local` is the smoke's only backend and the default). `--require-pdk` fails a skip; `--allow-toolchain-drift` runs despite a pin drift; `--json` prints the full report. |

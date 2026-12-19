@@ -1,0 +1,75 @@
+# Starved delay cell and ring
+
+Candidate delay cell for the XOR-combined starved-ring array of
+[`DR-0001`](../../spec/decision-records/DR-0001-target-spec.md), committed
+as a hand-written SPICE netlist fragment so the jitter-energy bench
+(`sim/jitter-energy/`, issue #24) has a cell to measure. It is a
+**characterization target, not a ratified design**: no xschem schematic, no
+layout and no spec row stands behind it yet.
+
+`[sro_ring.sp`](sro_ring.sp) defines two subcircuits:
+
+| Subcircuit | What it is |
+|---|---|
+| `sro_cell in out vdd` | The delay cell: one `sg13_lv` inverter with a weak nMOS in series with its pull-down and a weak pMOS in series with its pull-up |
+| `sro_ring out vdd PARAMS: na=0 nt=2p` | Five `sro_cell` in a loop, one noise source per node |
+
+## Device sizes and the reason for each
+
+| Device | Size (W / L) | Reason |
+|---|---|---|
+| `XMN`, `sg13_lv_nmos`, the inverter's nMOS | 0.15 µm / 0.15 µm | Minimum drawn width and length. The energy switched per cycle enters the sizing law squared (`Q_array ∝ 1 / E_cycle²`), and the switched capacitance is what sets `E_cycle`, so the switching devices are as small as the PDK draws. |
+| `XMP`, `sg13_lv_pmos`, the inverter's pMOS | 0.30 µm / 0.15 µm | Twice the nMOS width: at roughly half the electron mobility this balances the rise and the fall, so both transitions cross the threshold at about the same slew and one noise amplitude per node serves both. |
+| `XMSN`, `sg13_lv_nmos`, the pull-down starve | 0.15 µm / 0.50 µm, gate at `VDD` | The series starve. Minimum width and a 0.5 µm channel cut the pull-down current to about a fifth of the plain inverter's, which slows the edge. At fixed switched capacitance and supply a slower edge raises the jitter-energy constant `a` (more timing jitter for the same energy per cycle), and `a` is the constant the RATE row needs. The gate sits at the rail: the block has no bias generator, so the starve ratio is set by geometry alone. |
+| `XMSP`, `sg13_lv_pmos`, the pull-up starve | 0.15 µm / 0.50 µm, gate at `VSS` | The same starve on the pull-up side, for the same reason and with the same size so the cell stays symmetric. |
+
+A 1.0 µm starve was tried and set aside: at `mos_ss` / 125 °C / 1.08 V the
+ring then runs slower than 2.7 ns per period, further from any sampler than
+the design needs.
+
+## Stage count: five
+
+- **Five** is the stage count of `DR-0001` "First-cut sizing", the row the
+  planning window is stated for. It is odd, so the ring has no stable state.
+- **Not three.** A three-stage starved ring only oscillates if the cell's
+  small-signal gain sustains it; gf180-trng's did not (its first-cut sizing
+  in `DR-0001` records why it shipped eleven stages). Five keeps the loop
+  gain margin that a starved cell gives up, and was checked to start and
+  run at all three fixed tuples.
+- **Not more.** Extra stages, like added load, buy period at the same
+  `E_cycle` per cycle and each ring must still be slow enough for its
+  sampler (sizing-law constraint 2). A slower ring period is bought with
+  ring count, not with stage count.
+
+## What it does
+
+Measured in bring-up on ngspice-47 with IHP-Open-PDK 0.3.0 (2026-12-19),
+noise-free, started with `.ic v(out)=0`; the recorded evidence is under
+`sim/jitter-energy/records/`.
+
+| Tuple | Period | Output high / low |
+|---|---|---|
+| `mos_tt` / 25 °C / 1.20 V | 1.01 ns | reaches both rails |
+| `mos_ss` / 125 °C / 1.08 V | 1.79 ns | reaches both rails |
+| `mos_ff` / −40 °C / 1.32 V | 0.64 ns | reaches both rails |
+
+For comparison the smoke fixture's plain five-stage `sg13_lv` ring runs at
+0.32 ns at the nominal point.
+
+## The noise sources are the bench's, not the design's
+
+A plain ngspice transient of the PSP models carries no device noise, so the
+bench injects its own calibrated equivalent: one shunt-current `trnoise`
+source per node, each in series with a 0 V sense source the bench reads the
+delivered noise current from. `na` is that amplitude and `nt` its interval.
+With `na=0`, the default, the sources are off and this netlist is the
+physical, noise-free ring. The sources are part of the fragment because
+they must sit on the ring's own nodes; they are documented in
+`sim/harness/jitter_energy.py` and everything about them is recorded with
+each run.
+
+## Not decided here
+
+`N`, the sampler cell, the final starve ratio (this is one candidate point
+on that ratio, not an optimum) and the layout. The bench characterizes the
+cell; it accepts nothing.
