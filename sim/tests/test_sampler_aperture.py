@@ -183,7 +183,7 @@ def synthetic(kind, params, tran, vdd, direction="", t_data_s=None):
             ],
         )
         put("v(xs.sa)", sa)
-        put("v(q)", sa)
+        put("v(q)", [old * vdd] * len(t) if offset >= b_ho else sa)
         put(
             "i(vvq)",
             [
@@ -298,8 +298,9 @@ def fake_run_point():
 class FakeFleet:
     """Answers like ``klt sim`` on the fleet: keeps each unit's outputs and a report."""
 
-    def __init__(self, drop=()):
+    def __init__(self, drop=(), pdk_versions=()):
         self.drop = drop
+        self.pdk_versions = iter(pdk_versions)
         self.calls = []
 
     def __call__(self, request_path, *, backend, outdir, capacity_wait_s):
@@ -347,7 +348,10 @@ class FakeFleet:
                     "job_id": "job-abc",
                     "capacity_wait": {"requested_s": capacity_wait_s},
                     "worker_environment": {
-                        "pdk": {"variant": "ihp-sg13g2", "install": {"version": "0.3.0"}}
+                        "pdk": {
+                            "variant": "ihp-sg13g2",
+                            "install": {"version": next(self.pdk_versions, "0.3.0")},
+                        }
                     },
                 },
             },
@@ -476,6 +480,7 @@ class WaveformTests(unittest.TestCase):
         self.assertEqual(r["captured_bit"], 1)
         self.assertAlmostEqual(r["clk_to_q_s"], 381e-12, places=13)
         self.assertAlmostEqual(r["q_delay_s"], 345e-12, places=13)
+        self.assertTrue(r["q_valid"])
         self.assertIsNone(r["disturbance_v"])
         r = bench_mod.sample_point(t, out, clk, sa, sa, vdd, direction="down", t_data_s=500e-12)
         self.assertAlmostEqual(r["offset_s"], 200e-12, places=15)
@@ -490,7 +495,20 @@ class WaveformTests(unittest.TestCase):
         self.assertEqual(r["captured_bit"], 1)
         self.assertAlmostEqual(r["clk_to_q_s"], 131e-12, places=12)
         self.assertAlmostEqual(r["disturbance_v"], 0.36, places=12)
+        self.assertEqual(r["q_disturbance_v"], 0.0)
+        self.assertTrue(r["q_valid"])
         self.assertIsNone(r["q_delay_s"])
+        r = bench_mod.sample_point(
+            t, out, clk, rail_v, held, vdd, direction="down", t_data_s=500e-12
+        )
+        self.assertAlmostEqual(r["q_disturbance_v"], 0.36, places=12)
+        self.assertFalse(r["q_valid"])
+        # Q crosses halfway but fails to reach the final rail.
+        r = bench_mod.sample_point(
+            t, out, clk, sa, [0.8 * v for v in sa], vdd, direction="up", t_data_s=400e-12
+        )
+        self.assertIsNotNone(r["q_delay_s"])
+        self.assertFalse(r["q_valid"])
         r = bench_mod.sample_point(
             t, out, clk, rail_v, rail_v, vdd, direction="down", t_data_s=500e-12
         )
@@ -548,6 +566,24 @@ def coarse(step=10 * PS, lo=-60 * PS, hi=60 * PS):
 
 
 class ExtractorTests(unittest.TestCase):
+    def test_unresolved_gaps_on_either_plateau_are_refused(self):
+        for bits, plateau in (
+            ([1, 1, None, 1, 0, 0, 0], "capture"),
+            ([1, 1, 1, 0, None, 0, 0], "hold"),
+        ):
+            with self.subTest(plateau=plateau):
+                points = [
+                    bench_mod.Point(offset * PS, bit, 100 * PS if bit is not None else None)
+                    for offset, bit in zip(range(-3, 4), bits)
+                ]
+                with self.assertRaisesRegex(bench_mod.ApertureError, f"on the clean {plateau} plateau"):
+                    bench_mod.extract_aperture(points, new_bit=1)
+
+    def test_adjacent_capture_and_hold_have_zero_lower_bound(self):
+        points = [bench_mod.Point(i * PS, bit, 100 * PS) for i, bit in enumerate((1, 1, 0))]
+        aperture = bench_mod.extract_aperture(points, new_bit=1)
+        self.assertEqual(aperture["aperture_inner_s"], 0.0)
+
     def test_coarse_sweep_brackets_the_window_within_one_step(self):
         for direction, (b_su, b_ho), (last, first) in (
             ("up", (B_UP, H_UP), (-50 * PS, -10 * PS)),
@@ -1072,9 +1108,8 @@ class EndToEndTests(unittest.TestCase):
                 self.assertAlmostEqual(r["energy"]["p_static_w"], -I_STATIC * r["vdd"], places=20)
                 self.assertAlmostEqual(
                     r["energy"]["e_per_sample_at_fs_j"],
-                    0.5 * (I_TOGGLE + I_HOLD) * T_PULSE * r["vdd"]
-                    + (-I_TRACK * r["vdd"] - I_STATIC * r["vdd"]) / 8e6,
-                    delta=2 * sample,
+                    r["energy"]["e_sample_balanced_j"] - I_TRACK * r["vdd"] / 8e6,
+                    delta=1e-23,
                 )
                 # A trapezoid over the ramp's two corners loses about a sample's worth.
                 self.assertAlmostEqual(r["load"]["c_up_f"] / C_PIN, 1.0, delta=0.01)
@@ -1134,6 +1169,10 @@ class EndToEndTests(unittest.TestCase):
         ):
             self.assertIn(needle, text)
         self.assertNotIn("**FAIL**", text)
+        self.assertIn("Process: tt, ss, ff", text)
+        self.assertIn("42 of 45 combinations absent", text)
+        self.assertNotIn("ff/-40 C/1.32 V", text)
+        self.assertIn("3 PVT tuples, with 186 offset-sweep decks", text)
         bundle = experiment / "corners" / report["record_id"]
         self.assertFalse((bundle / "INCOMPLETE").exists())
         evidence = json.loads((bundle / "evidence" / "sampler-aperture.json").read_text())
@@ -1179,6 +1218,44 @@ class EndToEndTests(unittest.TestCase):
         bundle = self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"]
         # No fine pass runs for a tuple whose window is not bracketed.
         self.assertEqual(len(list((bundle / "units").glob("tt-f-*.spice"))), 0)
+
+    def test_a_stuck_output_fails_even_when_the_slave_node_captures(self):
+        def output_stuck_low(tb, pdk, point, workdir, **kwargs):
+            result = fake_run_point()(tb, pdk, point, workdir, **kwargs)
+            if kind_of(tb) == "sweep":
+                path = Path(workdir) / bench_mod.WAVE_FILE
+                rows = [line.split() for line in path.read_text().splitlines()]
+                for row in rows:
+                    row[9] = "0.000000000e+00"  # loaded Q
+                path.write_text("\n".join(" ".join(row) for row in rows) + "\n")
+            return result
+
+        report = self._run(tuples="nominal", no_write=True, run_point=output_stuck_low)
+        self.assertEqual(report["exit"], bench_mod.EXIT_FAIL)
+        up = report["tuples"][0]["directions"]["up"]
+        self.assertIn("no capture of the new value verified at Q", up["error"])
+        self.assertTrue(any(p["captured_bit"] == 1 and not p["q_valid"] for p in up["points"]))
+
+    def test_worker_drift_in_an_earlier_phase_is_refused_or_recorded(self):
+        for allow in (False, True):
+            with self.subTest(allow=allow):
+                fleet = FakeFleet(pdk_versions=("0.2.0", "0.3.0", "0.3.0"))
+                report = self._run(
+                    tuples="nominal", backend=None, submitter=fleet, allow_toolchain_drift=allow
+                )
+                if allow:
+                    self.assertEqual(report["status"], "characterized", report.get("reason"))
+                    self.assertFalse(report["toolchain"]["conforms"])
+                    self.assertIn("Fleet worker (ring) pdk: pinned 0.3.0, found 0.2.0",
+                                  self._record_text(report))
+                else:
+                    self.assertEqual(report["exit"], bench_mod.EXIT_DRIFT)
+                    self.assertIn("fleet worker toolchain drift: ring:", report["reason"])
+                    self.assertIn("0.2.0", report["reason"])
+                    self.assertTrue(
+                        (self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"]
+                         / "INCOMPLETE").is_file()
+                    )
 
     def test_a_dropped_waveform_fails_the_bench_without_a_record(self):
         fleet = FakeFleet(drop=("wave.txt",))
@@ -1247,6 +1324,19 @@ class EndToEndTests(unittest.TestCase):
         self.assertTrue((bundle / "units" / "coarse-nominal-klt-request.json").is_file())
         self.assertTrue((bundle / "units" / "fine-nominal-klt-report.json").is_file())
         self.assertIn("klt sim job job-abc", text)
+        units = bundle / "units"
+        self.assertEqual(len(list(units.glob("*-klt-request.json"))), 7)
+        for request in units.glob("*-klt-request.json"):
+            for deck in json.loads(request.read_text())["decks"]:
+                source = (units / deck["deck"]).read_text()
+                includes = [line.split('"')[1] for line in source.splitlines()
+                            if line.startswith('.include "frozen/')]
+                self.assertEqual(len(includes), 1)
+                fragment = units / includes[0]
+                self.assertEqual(
+                    fragment.read_bytes(),
+                    (self.sim / bench_mod.EXPERIMENT / "testbench" / fragment.name).read_bytes(),
+                )
 
 
 # ---------------------------------------------------------------------------

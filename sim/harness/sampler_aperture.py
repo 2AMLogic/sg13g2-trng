@@ -23,14 +23,17 @@ claimed met.  Per fixed PVT tuple it
    new data (setup side) or the old data (hold side) and its clock-to-Q is
    at most :data:`CLK_TO_Q_DEGRADATION` times the sweep's nominal clock-to-Q
    (the median clock-to-Q of the setup plateau, :data:`PLATEAU_TOLERANCE`).
-   The resolution window lies between the last clean capture and the first
-   clean hold; its width is ``A_s`` for that data direction, and the union
+   The loaded Q pin must also toggle to the new rail or stay in the old
+   rail's band. The resolution window lies between the last clean capture
+   and the first clean hold, with no unresolved points on either plateau.
+   Its width is ``A_s`` for that data direction, and the union
    of the rising- and falling-data windows is the aperture a ring output
    (which carries both edge directions) presents.
 
 Every deck is composed by the core (``runner.compose_deck``) with the design
-netlists inlined through the ``extra_subckts`` hook, so a fleet-bound deck is
-self-contained.  A phase of two or more decks goes to the batch fleet as one
+netlists inlined through the ``extra_subckts`` hook. Fleet-bound decks refer
+to the staged stimulus fragments under ``frozen/``. A phase of two or more
+decks goes to the batch fleet as one
 ``klt sim`` request (``harness.klt_request``); an explicit ``--backend
 local`` keeps everything on this host.  The record is append-only under
 ``sim/sampler-aperture/records/`` with its bundle under ``corners/<id>/``.
@@ -159,8 +162,10 @@ CRITERION = (
     f"pin's 50 % crossing to that entry) is at most {CLK_TO_Q_DEGRADATION:g} x the "
     "sweep's nominal clock-to-Q (the median clock-to-Q of the setup plateau: the "
     "new-value captures in the lowest quarter of the sweep within "
-    f"{PLATEAU_TOLERANCE:g} x of the fastest); anything slower or never resolved is "
-    "inside the window (harness.sampler_aperture: VALID_BAND, CLK_TO_Q_DEGRADATION, "
+    f"{PLATEAU_TOLERANCE:g} x of the fastest). The loaded Q pin must toggle from the "
+    "old rail to the new rail or remain in the old rail's band throughout the hold. "
+    "Every point that fails these criteria must lie inside the window "
+    "(harness.sampler_aperture: VALID_BAND, CLK_TO_Q_DEGRADATION, "
     "PLATEAU_TOLERANCE)"
 )
 
@@ -305,7 +310,8 @@ def sample_point(
     cannot be misread.  ``clk_to_q_s`` is :func:`settle_time` on the slave
     storage node from the clock pin's rising 50 % crossing; a node that
     ends between the rails captures no bit and has no clock-to-Q.
-    ``disturbance_v`` is how far a held node left its rail after the edge.
+    For an internal hold, report the maximum deviation from the old rail
+    at both nodes. For a toggle, require a Q crossing and a valid final rail.
     """
     new = NEW_BIT[direction]
     rising = direction == "up"
@@ -324,21 +330,31 @@ def sample_point(
         "clk_to_q_s": None,
         "q_delay_s": None,
         "disturbance_v": None,
+        "q_disturbance_v": None,
+        "q_valid": False,
+        "q_final_v": q_v[-1],
         "t_clk_s": tc,
         "t_data_s": t_data,
     }
     if bit is None:
         return out
     rail = vdd if bit == 1 else 0.0
-    out["clk_to_q_s"] = settle_time(time_s, sa_v, rail, VALID_BAND * vdd, tc)
+    band_v = VALID_BAND * vdd
+    out["clk_to_q_s"] = settle_time(time_s, sa_v, rail, band_v, tc)
     if bit == 1 - new:
         out["disturbance_v"] = max(
             (abs(v - rail) for t, v in zip(time_s, sa_v) if t >= tc), default=0.0
         )
+        out["q_disturbance_v"] = max(abs(v - rail) for v in q_v)
+        out["q_valid"] = out["q_disturbance_v"] <= band_v
     else:
         q_edge = "rising" if bit == 1 else "falling"
         tq = _crossings(time_s, q_v, vdd / 2, q_edge)
-        out["q_delay_s"] = tq[0] - tc if tq else None
+        if tq:
+            out["q_delay_s"] = tq[0] - tc
+            out["q_valid"] = (
+                abs(q_v[0] - (1 - bit) * vdd) <= band_v and abs(q_v[-1] - rail) <= band_v
+            )
     return out
 
 
@@ -414,6 +430,10 @@ class Point:
     energy_sample_j: float | None = None
     t_data_s: float | None = None
     corner_id: str = ""
+    # Pure extractor inputs can be prequalified; waveform inputs carry Q evidence.
+    q_valid: bool = True
+    q_final_v: float | None = None
+    q_disturbance_v: float | None = None
     #: ``"new"`` or ``"old"`` once :func:`classify` has judged it clean, else None.
     clean: str | None = field(default=None, compare=False, repr=False)
 
@@ -426,6 +446,9 @@ class Point:
             "clean": self.clean,
             "q_delay_s": self.q_delay_s,
             "disturbance_v": self.disturbance_v,
+            "q_valid": self.q_valid,
+            "q_final_v": self.q_final_v,
+            "q_disturbance_v": self.q_disturbance_v,
             "energy_sample_j": self.energy_sample_j,
             "t_data_s": self.t_data_s,
             "corner_id": self.corner_id,
@@ -464,17 +487,19 @@ def classify(points, new_bit: int) -> dict:
             )
     lo, hi = pts[0].offset_s, pts[-1].offset_s
     quarter = lo + 0.25 * (hi - lo)
-    captures = [p.clk_to_q_s for p in pts if p.captured_bit == new_bit and p.offset_s <= quarter]
+    captures = [
+        p.clk_to_q_s for p in pts if p.q_valid and p.captured_bit == new_bit and p.offset_s <= quarter
+    ]
     if not captures:
         raise ApertureError(
-            "no capture of the new value on the setup plateau (the lowest quarter of "
-            "the sweep): the sweep does not reach the setup side of the window"
+            "no capture of the new value verified at Q on the setup plateau "
+            "(the lowest quarter of the sweep)"
         )
     plateau = [x for x in captures if x <= PLATEAU_TOLERANCE * min(captures)]
     nominal = statistics.median(plateau)
     limit = CLK_TO_Q_DEGRADATION * nominal
     for p in pts:
-        if p.captured_bit is not None and p.clk_to_q_s <= limit:
+        if p.q_valid and p.captured_bit is not None and p.clk_to_q_s <= limit:
             p.clean = "new" if p.captured_bit == new_bit else "old"
         else:
             p.clean = None
@@ -492,7 +517,7 @@ def extract_aperture(points, new_bit: int) -> dict:
     ``aperture_inner_s`` is the matching lower bound.  Refuses a sweep that
     does not bracket the window (its lowest offset must be a clean capture
     and its highest a clean hold), that resolves neither side, or whose
-    clean captures and clean holds interleave.
+    clean captures and clean holds interleave or have unresolved gaps.
     """
     c = classify(points, new_bit)
     pts = c["points"]
@@ -511,13 +536,15 @@ def extract_aperture(points, new_bit: int) -> dict:
         raise ApertureError(
             "window not bracketed below: the lowest offset "
             f"{pts[0].offset_s!r} s is not a clean capture of the new value (captured "
-            f"{pts[0].captured_bit!r}, clock-to-Q {pts[0].clk_to_q_s!r} s)"
+            f"{pts[0].captured_bit!r}, Q valid {pts[0].q_valid}, "
+            f"clock-to-Q {pts[0].clk_to_q_s!r} s)"
         )
     if pts[-1].clean != "old":
         raise ApertureError(
             "window not bracketed above: the highest offset "
             f"{pts[-1].offset_s!r} s is not a clean hold of the old value (captured "
-            f"{pts[-1].captured_bit!r}, clock-to-Q {pts[-1].clk_to_q_s!r} s)"
+            f"{pts[-1].captured_bit!r}, Q valid {pts[-1].q_valid}, "
+            f"clock-to-Q {pts[-1].clk_to_q_s!r} s)"
         )
     i_su, i_ho = max(new_idx), min(old_idx)
     if i_su >= i_ho:
@@ -526,6 +553,15 @@ def extract_aperture(points, new_bit: int) -> dict:
             f"{pts[i_su].offset_s!r} s lies at or beyond the first clean hold at "
             f"{pts[i_ho].offset_s!r} s"
         )
+    for plateau, expected in ((pts[:i_su], "new"), (pts[i_ho + 1 :], "old")):
+        for p in plateau:
+            if p.clean != expected:
+                raise ApertureError(
+                    f"non-resolving sweep: unresolved offset {p.offset_s!r} s "
+                    f"on the clean {'capture' if expected == 'new' else 'hold'} plateau "
+                    f"(captured {p.captured_bit!r}, Q valid {p.q_valid}, "
+                    f"clock-to-Q {p.clk_to_q_s!r} s)"
+                )
     inside = pts[i_su + 1 : i_ho]
     quarter = pts[0].offset_s + 0.25 * (pts[-1].offset_s - pts[0].offset_s)
     plateau = [p.clk_to_q_s for p in pts if p.clean == "new" and p.offset_s <= quarter]
@@ -537,7 +573,7 @@ def extract_aperture(points, new_bit: int) -> dict:
         "capture_bracket_nominal_s": [pts[i_su].nominal_offset_s, pts[i_su + 1].nominal_offset_s],
         "hold_bracket_nominal_s": [pts[i_ho - 1].nominal_offset_s, pts[i_ho].nominal_offset_s],
         "aperture_s": pts[i_ho].offset_s - pts[i_su].offset_s,
-        "aperture_inner_s": pts[i_ho - 1].offset_s - pts[i_su + 1].offset_s,
+        "aperture_inner_s": max(0.0, pts[i_ho - 1].offset_s - pts[i_su + 1].offset_s),
         "nominal_clk_to_q_s": c["nominal_clk_to_q_s"],
         "clk_to_q_limit_s": c["clk_to_q_limit_s"],
         "plateau_clk_to_q_s": plateau,
@@ -554,6 +590,11 @@ def extract_aperture(points, new_bit: int) -> dict:
         "hold_disturbance_max_v": max(
             (p.disturbance_v or 0.0 for p in pts if p.captured_bit == 1 - new_bit),
             default=0.0,
+        ),
+        "q_clean_hold_disturbance_max_v": max(
+            (p.q_disturbance_v for p in pts if p.clean == "old"
+             and p.q_disturbance_v is not None),
+            default=None,
         ),
     }
 
@@ -1147,6 +1188,9 @@ def read_sweep(
         nominal_offset_s=outcome.job.offset_s,
         q_delay_s=res["q_delay_s"],
         disturbance_v=res["disturbance_v"],
+        q_valid=res["q_valid"],
+        q_final_v=res["q_final_v"],
+        q_disturbance_v=res["q_disturbance_v"],
         energy_sample_j=e_window - e_reference,
         t_data_s=res["t_data_s"],
         corner_id=outcome.job.point.corner_id,
@@ -1377,6 +1421,7 @@ def tuple_result(
     energy = None
     if energies:
         p_static = max(s["p_static_w"] for s in static)
+        p_tracking = statistics.fmean(r["p_tracking_w"] for r in refs.values())
         e_sample = statistics.fmean(
             0.5 * (e["e_toggle_j"] + e["e_hold_j"]) for e in energies
         )
@@ -1384,10 +1429,9 @@ def tuple_result(
             "e_toggle_j": statistics.fmean(e["e_toggle_j"] for e in energies),
             "e_hold_j": statistics.fmean(e["e_hold_j"] for e in energies),
             "e_sample_balanced_j": e_sample,
-            "p_tracking_w": statistics.fmean(r["p_tracking_w"] for r in refs.values()),
+            "p_tracking_w": p_tracking,
             "p_static_w": p_static,
-            "e_per_sample_at_fs_j": e_sample
-            + (statistics.fmean(r["p_tracking_w"] for r in refs.values()) + p_static) / FS_MIN_HZ,
+            "e_per_sample_at_fs_j": e_sample + p_tracking / FS_MIN_HZ,
             "fs_hz": FS_MIN_HZ,
             "load_capacitance_f": LOAD_F,
             "load_toggle_energy_j": LOAD_F * tup.vdd**2,
@@ -1545,6 +1589,15 @@ def run_bench(
             request = workspace / name / "klt" / klt_request.REQUEST_FILENAME
             klt_dir = workspace / name / "klt" / klt_request.ARTIFACTS_DIRNAME
             if request.is_file():
+                staged = request.parent / testbench_mod.FROZEN_DIRNAME
+                retained = bundle / "units" / staged.name
+                retained.mkdir(exist_ok=True)
+                for fragment in staged.iterdir():
+                    destination = retained / fragment.name
+                    if not destination.exists():
+                        shutil.copyfile(fragment, destination)
+                    elif destination.read_bytes() != fragment.read_bytes():
+                        raise ApertureError(f"{name}: staged stimulus changed: {fragment.name}")
                 shutil.copyfile(
                     request, bundle / "units" / f"{name}-{klt_request.REQUEST_FILENAME}"
                 )
@@ -1649,20 +1702,31 @@ def run_bench(
             report_mod.mark_incomplete(bundle, report["reason"])
         return report
 
-    dispatch = dispatches[-1]
-    drift = _worker_drift(tc_summary, dispatch, allow_toolchain_drift)
+    drift = [
+        (dispatch["phase"], mismatch)
+        for dispatch in dispatches
+        for mismatch in _worker_drift(tc_summary, dispatch, allow_toolchain_drift)
+    ]
     if drift and not allow_toolchain_drift:
-        report["reason"] = "fleet worker toolchain drift: " + toolchain_mod.format_drifts(drift)
+        report["reason"] = "fleet worker toolchain drift: " + "; ".join(
+            f"{name}: {mismatch}" for name, mismatch in drift
+        )
         report["exit"] = EXIT_DRIFT
         if bundle is not None:
             report_mod.mark_incomplete(bundle, report["reason"])
         return report
     if drift:
+        worker = toolchain_mod.summary(
+            [mismatch for _, mismatch in drift], tc_summary["pins"], allowed=True
+        )
+        for (name, _), mismatch in zip(drift, worker["drift"]):
+            mismatch["phase"] = name
         tc_summary = {
             **tc_summary,
-            "conforms": tc_summary["conforms"] and not drift,
-            "worker": toolchain_mod.summary(drift, tc_summary["pins"], allowed=True),
+            "conforms": False,
+            "worker": worker,
         }
+        report["toolchain"] = tc_summary
     checks = [c for r in results for c in r["checks"]]
     ok = all(c["pass"] for c in checks)
     report["checks"] = checks
@@ -1674,7 +1738,8 @@ def run_bench(
     if no_write:
         return report
 
-    # The record: the sweep points as the grid, everything else as evidence lines.
+    # The sweep deck IDs identify individual results. The physical tuples
+    # describe process coverage independently of the number of offsets.
     sweep_tb = sweep_outcomes[0].job.tb
     points = [o.job.point for o in sweep_outcomes]
     sweep_results = [o.result for o in sweep_outcomes]
@@ -1696,6 +1761,9 @@ def run_bench(
         allow_unswept_axes=True,
         toolchain=tc_summary,
         evidence_dir=bundle,
+        pvt_points=[
+            corners.PvtPoint(_corner(tup.corner), tup.temp_c, tup.vdd) for tup in bench.tuples
+        ],
     )
     record["status"] = "characterized" if (ok and record["status"] != "error") else "fail"
     record["_evidence_lines"] = render_evidence(record_id, design_sha, results, dispatches, bench)
@@ -1717,6 +1785,7 @@ def run_bench(
                 "design_sha256": design_sha,
                 "criterion": CRITERION,
                 "dispatches": dispatches,
+                "toolchain": tc_summary,
                 "bench": str(bench.source.relative_to(sim_dir.parent)),
                 "tuples": results,
             },
@@ -1785,6 +1854,9 @@ def render_evidence(
         f"- **Resolution criterion**: {CRITERION}.",
         f"- **Noise**: {NOISE_NOTE}",
         "- **Where each phase ran**: " + phase_lines(dispatches),
+        f"- **Physical coverage**: {len(results)} PVT tuples, with "
+        f"{sum(len(d['points']) for r in results for d in r['directions'].values())} "
+        "offset-sweep decks",
         f"- **Scope**: {SUBSET_REASON}.",
         "",
         "### Summary per tuple",
@@ -1812,9 +1884,9 @@ def render_evidence(
         "the master while the clock is high, which varies with where the ring's edges fall in "
         "the window (about one ring edge's worth, a few fJ); toggle = the output changes, "
         "hold = it does not, each the mean over both data directions. Per sample at 8.0 MHz "
-        "adds the tracking power, measured with the clock parked low (the master transparent "
-        "all of the time, an upper bound for a clock whose high time holds it), and the static "
-        "power over one sample period. The output's 50 fF costs `C VDD^2` each time it "
+        "adds the tracking energy over one sample period, including leakage. Tracking power "
+        "is measured with the clock parked low (the master transparent all of the time, an "
+        "upper bound for a clock whose high time holds it). The output's 50 fF costs `C VDD^2` each time it "
         "charges, so a rising toggle costs more than a falling one.",
         "",
     ]
@@ -1901,8 +1973,8 @@ def _tuple_lines(r: dict) -> list[str]:
             f"{_fj(energy['e_toggle_j'])}, holding {_fj(energy['e_hold_j'])}; the 50 fF output "
             f"load alone is {_fj(energy['load_toggle_energy_j'])} per toggle; per sample at "
             f"{energy['fs_hz'] / 1e6:g} MHz with a balanced stream "
-            f"{_fj(energy['e_per_sample_at_fs_j'])} (half toggle, half hold, plus tracking and "
-            "static power over one sample period; the tracking power is an upper bound, "
+            f"{_fj(energy['e_per_sample_at_fs_j'])} (half toggle, half hold, plus tracking "
+            "energy over one sample period; the tracking power is an upper bound, "
             "measured with the master transparent all of the time)"
         )
     for d in DIRECTIONS:
@@ -1941,7 +2013,9 @@ def _direction_lines(direction: str, d: dict) -> list[str]:
         f"{_ps(ap['clk_to_q_limit_s'])}; {ap['n_inside']} offsets inside, "
         f"{len(ap['unresolved_offsets_s'])} never resolved; the largest disturbance of a held "
         f"value inside the window {ap['disturbance_max_v']:.3f} V, of any held value in the "
-        f"sweep {ap['hold_disturbance_max_v']:.3f} V (the output pin does not move). "
+        f"sweep {ap['hold_disturbance_max_v']:.3f} V. "
+        "Maximum loaded Q deviation from the old rail on clean holds: "
+        f"{_or_na(ap['q_clean_hold_disturbance_max_v'], 1.0, 6)} V. "
         "Pin-referenced: setup time "
         f"{_ps(setup, 2)} (between {_ps(setup_bracket[0], 2)} and {_ps(setup_bracket[1], 2)}), "
         f"hold time {_ps(hold, 2)} (between {_ps(hold_bracket[0], 2)} and "
@@ -1956,8 +2030,8 @@ def _direction_lines(direction: str, d: dict) -> list[str]:
         "is in `evidence/sampler-aperture.json`):",
         "",
         "| offset (ps) | nominal (ps) | captured | clk-to-Q (ps) | pin-to-Q (ps) | "
-        "disturbance (V) | `E` sample (fJ) | clean |",
-        "|---|---|---|---|---|---|---|---|",
+        "slave disturbance (V) | Q disturbance (V) | Q valid | `E` sample (fJ) | clean |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for p in near:
         bit = {None: "unresolved", 0: "0", 1: "1"}[p["captured_bit"]]
@@ -1968,6 +2042,9 @@ def _direction_lines(direction: str, d: dict) -> list[str]:
             + _or_na(p["q_delay_s"], 1e12, 1)
             + " | "
             + _or_na(p["disturbance_v"], 1.0, 3)
+            + " | "
+            + _or_na(p["q_disturbance_v"], 1.0, 6)
+            + f" | {'yes' if p['q_valid'] else 'no'}"
             + f" | {p['energy_sample_j'] * 1e15:.2f} | {p['clean'] or 'inside'} |"
         )
     lines.append("")

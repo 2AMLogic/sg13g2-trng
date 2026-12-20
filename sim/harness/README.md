@@ -727,18 +727,24 @@ point is *clean* when it captures the new value (setup side) or holds the
 old one (hold side) with a clock-to-Q at most 2.0 times the sweep's nominal
 clock-to-Q -- the median of the setup plateau, the new-value captures in the
 lowest quarter of the sweep within 1.25 times the fastest. The window lies
-between the last clean capture and the first clean hold; `A_s` is their
-distance, an upper bound within one sweep step (`aperture_inner_s` the lower
-bound). A sweep that does not bracket the window, that resolves neither side
-or whose clean captures and clean holds interleave is refused, never
-extrapolated. The union of the rising- and falling-data windows is the
+between the last clean capture and the first clean hold. The loaded Q pin
+must also toggle from the old rail and settle at the captured rail, or stay
+within 10 % of the old rail throughout a hold. The bench records Q's final
+voltage and maximum deviation during a hold. `A_s` is the distance between
+the two clean boundaries. The sweep brackets yield an upper and lower
+bound, with a zero lower bound when the boundaries share a bracket. The
+extractor requires one bracketed window with clean plateaus on both sides
+and rejects any unresolved gaps on either plateau. The union of the rising-
+and falling-data windows is the
 aperture a ring output presents, since it carries both edge directions, and
 the record compares the loaded `T₀` with `2 · A_s · margin` at `M` = 1.5.
 
 The sampling energy is the cell's supply charge over the export window less
 the same interval of the direction's reference deck: what the sampling edge
-alone cost, with a toggle (the output changes) and with a hold. The data-pin
-load is the charge the data source delivers per full-swing transition when
+alone cost, with a toggle (the output changes) and with a hold. The total
+energy per sample adds one sample period of tracking power, which already
+includes leakage. Static power is reported separately. The data-pin load
+is the charge the data source delivers per full-swing transition when
 the cell alone is driven at the loaded ring node's measured edge rates.
 
 **What a noise-free transient can and cannot say.** No `trnoise` source is
@@ -767,10 +773,15 @@ The record (`sim/sampler-aperture/records/<id>.md`) is written by the core's
 `build_record` / `write_record` over the sweep points, so it is append-only
 and carries the environment; its Evidence section states the stimulus, the
 resolution criterion, the noise caveat, a summary table per tuple, every
-window with the points within 60 ps of it, and the checks. The bundle keeps
+window with the points within 60 ps of it, and the checks. The record counts
+physical PVT tuples and offset-sweep decks separately. The bundle keeps
 every deck and log (`units/`), the structured results
 (`evidence/sampler-aperture.json`) and both design netlists as run
-(`design-snapshot.sp`). The exported waveforms themselves are not retained.
+(`design-snapshot.sp`). Each fleet phase has its own toolchain check. The
+bundle retains the portable requests and their staged stimulus fragments
+under `units/frozen/`. From the bundle's `units/` directory, validate a
+retained request with `klt sim ring-klt-request.json --backend local --dry-run`.
+The exported waveforms themselves are not retained.
 
 ## Test entry points
 
