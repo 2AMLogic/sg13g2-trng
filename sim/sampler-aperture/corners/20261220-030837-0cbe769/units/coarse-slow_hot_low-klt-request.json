@@ -1,0 +1,596 @@
+{
+  "backend": "local-parallel",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 600
+  },
+  "options": {
+    "timeout_s": 900,
+    "max_workers": 6
+  },
+  "decks": [
+    {
+      "id": "ss-load_125c_1.08v",
+      "deck": "ss-load_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0200_125c_1.08v",
+      "deck": "ss-c-up-m0200_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0190_125c_1.08v",
+      "deck": "ss-c-up-m0190_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0180_125c_1.08v",
+      "deck": "ss-c-up-m0180_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0170_125c_1.08v",
+      "deck": "ss-c-up-m0170_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0160_125c_1.08v",
+      "deck": "ss-c-up-m0160_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0150_125c_1.08v",
+      "deck": "ss-c-up-m0150_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0140_125c_1.08v",
+      "deck": "ss-c-up-m0140_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0130_125c_1.08v",
+      "deck": "ss-c-up-m0130_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0120_125c_1.08v",
+      "deck": "ss-c-up-m0120_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0110_125c_1.08v",
+      "deck": "ss-c-up-m0110_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0100_125c_1.08v",
+      "deck": "ss-c-up-m0100_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0090_125c_1.08v",
+      "deck": "ss-c-up-m0090_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0080_125c_1.08v",
+      "deck": "ss-c-up-m0080_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0070_125c_1.08v",
+      "deck": "ss-c-up-m0070_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0060_125c_1.08v",
+      "deck": "ss-c-up-m0060_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0050_125c_1.08v",
+      "deck": "ss-c-up-m0050_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0040_125c_1.08v",
+      "deck": "ss-c-up-m0040_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0030_125c_1.08v",
+      "deck": "ss-c-up-m0030_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0020_125c_1.08v",
+      "deck": "ss-c-up-m0020_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0010_125c_1.08v",
+      "deck": "ss-c-up-m0010_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-m0000_125c_1.08v",
+      "deck": "ss-c-up-m0000_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0010_125c_1.08v",
+      "deck": "ss-c-up-p0010_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0020_125c_1.08v",
+      "deck": "ss-c-up-p0020_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0030_125c_1.08v",
+      "deck": "ss-c-up-p0030_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0040_125c_1.08v",
+      "deck": "ss-c-up-p0040_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0050_125c_1.08v",
+      "deck": "ss-c-up-p0050_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0060_125c_1.08v",
+      "deck": "ss-c-up-p0060_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0070_125c_1.08v",
+      "deck": "ss-c-up-p0070_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0080_125c_1.08v",
+      "deck": "ss-c-up-p0080_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0090_125c_1.08v",
+      "deck": "ss-c-up-p0090_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0100_125c_1.08v",
+      "deck": "ss-c-up-p0100_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0110_125c_1.08v",
+      "deck": "ss-c-up-p0110_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0120_125c_1.08v",
+      "deck": "ss-c-up-p0120_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0130_125c_1.08v",
+      "deck": "ss-c-up-p0130_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0140_125c_1.08v",
+      "deck": "ss-c-up-p0140_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0150_125c_1.08v",
+      "deck": "ss-c-up-p0150_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0160_125c_1.08v",
+      "deck": "ss-c-up-p0160_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0170_125c_1.08v",
+      "deck": "ss-c-up-p0170_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0180_125c_1.08v",
+      "deck": "ss-c-up-p0180_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0190_125c_1.08v",
+      "deck": "ss-c-up-p0190_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-up-p0200_125c_1.08v",
+      "deck": "ss-c-up-p0200_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0200_125c_1.08v",
+      "deck": "ss-c-down-m0200_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0190_125c_1.08v",
+      "deck": "ss-c-down-m0190_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0180_125c_1.08v",
+      "deck": "ss-c-down-m0180_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0170_125c_1.08v",
+      "deck": "ss-c-down-m0170_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0160_125c_1.08v",
+      "deck": "ss-c-down-m0160_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0150_125c_1.08v",
+      "deck": "ss-c-down-m0150_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0140_125c_1.08v",
+      "deck": "ss-c-down-m0140_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0130_125c_1.08v",
+      "deck": "ss-c-down-m0130_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0120_125c_1.08v",
+      "deck": "ss-c-down-m0120_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0110_125c_1.08v",
+      "deck": "ss-c-down-m0110_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0100_125c_1.08v",
+      "deck": "ss-c-down-m0100_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0090_125c_1.08v",
+      "deck": "ss-c-down-m0090_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0080_125c_1.08v",
+      "deck": "ss-c-down-m0080_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0070_125c_1.08v",
+      "deck": "ss-c-down-m0070_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0060_125c_1.08v",
+      "deck": "ss-c-down-m0060_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0050_125c_1.08v",
+      "deck": "ss-c-down-m0050_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0040_125c_1.08v",
+      "deck": "ss-c-down-m0040_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0030_125c_1.08v",
+      "deck": "ss-c-down-m0030_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0020_125c_1.08v",
+      "deck": "ss-c-down-m0020_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0010_125c_1.08v",
+      "deck": "ss-c-down-m0010_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-m0000_125c_1.08v",
+      "deck": "ss-c-down-m0000_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0010_125c_1.08v",
+      "deck": "ss-c-down-p0010_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0020_125c_1.08v",
+      "deck": "ss-c-down-p0020_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0030_125c_1.08v",
+      "deck": "ss-c-down-p0030_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0040_125c_1.08v",
+      "deck": "ss-c-down-p0040_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0050_125c_1.08v",
+      "deck": "ss-c-down-p0050_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0060_125c_1.08v",
+      "deck": "ss-c-down-p0060_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0070_125c_1.08v",
+      "deck": "ss-c-down-p0070_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0080_125c_1.08v",
+      "deck": "ss-c-down-p0080_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0090_125c_1.08v",
+      "deck": "ss-c-down-p0090_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0100_125c_1.08v",
+      "deck": "ss-c-down-p0100_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0110_125c_1.08v",
+      "deck": "ss-c-down-p0110_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0120_125c_1.08v",
+      "deck": "ss-c-down-p0120_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0130_125c_1.08v",
+      "deck": "ss-c-down-p0130_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0140_125c_1.08v",
+      "deck": "ss-c-down-p0140_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0150_125c_1.08v",
+      "deck": "ss-c-down-p0150_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0160_125c_1.08v",
+      "deck": "ss-c-down-p0160_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0170_125c_1.08v",
+      "deck": "ss-c-down-p0170_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0180_125c_1.08v",
+      "deck": "ss-c-down-p0180_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0190_125c_1.08v",
+      "deck": "ss-c-down-p0190_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-c-down-p0200_125c_1.08v",
+      "deck": "ss-c-down-p0200_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    }
+  ]
+}

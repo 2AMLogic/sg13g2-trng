@@ -275,6 +275,7 @@ def compose_deck(
     extra_subckts: ExtraSubckts | None = None,
     seed: int | None = None,
     portable: bool = False,
+    freeze_fragment: bool = False,
 ) -> str:
     """Build the complete, self-contained ngspice deck for one PVT point.
 
@@ -303,6 +304,8 @@ def compose_deck(
     ``frozen/`` directory (:func:`stage_point` puts the captured fragment
     there; ``klt sim`` stages it with the deck's closure). Every
     other line is identical to the absolute form this host runs.
+    ``freeze_fragment`` uses the same relative stimulus include while keeping
+    the installed PDK paths for a native ngspice run.
 
     Composition refuses competing definitions of the harness-owned PVT
     parameters from either side: a ``params`` collision or a fragment
@@ -365,7 +368,9 @@ def compose_deck(
         lines.append(f".options {option}")
 
     fragment = (
-        f"{FROZEN_DIRNAME}/{tb.netlist.name}" if portable else absolute_path(tb.include_path)
+        f"{FROZEN_DIRNAME}/{tb.netlist.name}"
+        if portable or freeze_fragment
+        else absolute_path(tb.include_path)
     )
     lines += [
         "",
@@ -522,6 +527,7 @@ def stage_point(
     extra_subckts: ExtraSubckts | None = None,
     seed: int | None = None,
     portable: bool = False,
+    freeze_fragment: bool = False,
 ) -> StagedDeck:
     """Compose one PVT point's deck and write it; run nothing.
 
@@ -538,9 +544,8 @@ def stage_point(
     ``seed`` -- see STATISTICAL DRAWS in the module docstring; an invalid
     seed raises ValueError before any directory is created.
 
-    A ``portable`` deck (see :func:`compose_deck`) includes the testbench
-    fragment under ``frozen/``. Keep that relative path and the same
-    captured bytes in scratch and in the retained bundle.
+    With ``portable`` or ``freeze_fragment``, stage the captured testbench
+    fragment under ``frozen/`` beside both copies of the deck.
     """
     seed = validate_seed(seed)
     workdir = absolute_path(workdir)
@@ -549,11 +554,13 @@ def stage_point(
     workdir.mkdir(parents=True, exist_ok=True)
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / f"{point.corner_id}.log"
+    if portable or freeze_fragment:
+        tb = replace(tb, netlist_bytes=tb.captured_netlist())
     deck_text = compose_deck(
         tb, pdk, point, num_threads=num_threads, extra_subckts=extra_subckts,
-        seed=seed, portable=portable,
+        seed=seed, portable=portable, freeze_fragment=freeze_fragment,
     )
-    if portable:
+    if portable or freeze_fragment:
         contents = tb.captured_netlist()
         for directory in {workdir, log_dir}:
             fragment = directory / FROZEN_DIRNAME / tb.netlist.name
@@ -674,6 +681,8 @@ def run_point(
     num_threads: int = 0,
     extra_subckts: ExtraSubckts | None = None,
     seed: int | None = None,
+    *,
+    freeze_fragment: bool = False,
 ) -> PointResult:
     """Simulate one PVT point. Never raises for simulation failure.
 
@@ -687,6 +696,7 @@ def run_point(
     parameters and control block), and the result's ``deck`` names that
     retained copy. ``log_dir`` defaults to ``workdir`` so a throwaway run
     does not touch the evidence tree.
+    ``freeze_fragment`` stages the stimulus beside both deck copies.
 
     ``seed`` -- see STATISTICAL DRAWS in the module docstring. A seeded
     point is ``ok`` only when ngspice acknowledged the seed and printed the
@@ -696,7 +706,7 @@ def run_point(
     """
     staged = stage_point(
         tb, pdk, point, workdir, log_dir=log_dir, num_threads=num_threads,
-        extra_subckts=extra_subckts, seed=seed,
+        extra_subckts=extra_subckts, seed=seed, freeze_fragment=freeze_fragment,
     )
 
     started = time.monotonic()

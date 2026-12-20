@@ -1,0 +1,595 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 600
+  },
+  "options": {
+    "timeout_s": 900
+  },
+  "decks": [
+    {
+      "id": "ff-load_-40c_1.32v",
+      "deck": "ff-load_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0200_-40c_1.32v",
+      "deck": "ff-c-up-m0200_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0190_-40c_1.32v",
+      "deck": "ff-c-up-m0190_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0180_-40c_1.32v",
+      "deck": "ff-c-up-m0180_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0170_-40c_1.32v",
+      "deck": "ff-c-up-m0170_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0160_-40c_1.32v",
+      "deck": "ff-c-up-m0160_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0150_-40c_1.32v",
+      "deck": "ff-c-up-m0150_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0140_-40c_1.32v",
+      "deck": "ff-c-up-m0140_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0130_-40c_1.32v",
+      "deck": "ff-c-up-m0130_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0120_-40c_1.32v",
+      "deck": "ff-c-up-m0120_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0110_-40c_1.32v",
+      "deck": "ff-c-up-m0110_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0100_-40c_1.32v",
+      "deck": "ff-c-up-m0100_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0090_-40c_1.32v",
+      "deck": "ff-c-up-m0090_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0080_-40c_1.32v",
+      "deck": "ff-c-up-m0080_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0070_-40c_1.32v",
+      "deck": "ff-c-up-m0070_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0060_-40c_1.32v",
+      "deck": "ff-c-up-m0060_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0050_-40c_1.32v",
+      "deck": "ff-c-up-m0050_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0040_-40c_1.32v",
+      "deck": "ff-c-up-m0040_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0030_-40c_1.32v",
+      "deck": "ff-c-up-m0030_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0020_-40c_1.32v",
+      "deck": "ff-c-up-m0020_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0010_-40c_1.32v",
+      "deck": "ff-c-up-m0010_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-m0000_-40c_1.32v",
+      "deck": "ff-c-up-m0000_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0010_-40c_1.32v",
+      "deck": "ff-c-up-p0010_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0020_-40c_1.32v",
+      "deck": "ff-c-up-p0020_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0030_-40c_1.32v",
+      "deck": "ff-c-up-p0030_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0040_-40c_1.32v",
+      "deck": "ff-c-up-p0040_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0050_-40c_1.32v",
+      "deck": "ff-c-up-p0050_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0060_-40c_1.32v",
+      "deck": "ff-c-up-p0060_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0070_-40c_1.32v",
+      "deck": "ff-c-up-p0070_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0080_-40c_1.32v",
+      "deck": "ff-c-up-p0080_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0090_-40c_1.32v",
+      "deck": "ff-c-up-p0090_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0100_-40c_1.32v",
+      "deck": "ff-c-up-p0100_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0110_-40c_1.32v",
+      "deck": "ff-c-up-p0110_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0120_-40c_1.32v",
+      "deck": "ff-c-up-p0120_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0130_-40c_1.32v",
+      "deck": "ff-c-up-p0130_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0140_-40c_1.32v",
+      "deck": "ff-c-up-p0140_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0150_-40c_1.32v",
+      "deck": "ff-c-up-p0150_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0160_-40c_1.32v",
+      "deck": "ff-c-up-p0160_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0170_-40c_1.32v",
+      "deck": "ff-c-up-p0170_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0180_-40c_1.32v",
+      "deck": "ff-c-up-p0180_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0190_-40c_1.32v",
+      "deck": "ff-c-up-p0190_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-up-p0200_-40c_1.32v",
+      "deck": "ff-c-up-p0200_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0200_-40c_1.32v",
+      "deck": "ff-c-down-m0200_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0190_-40c_1.32v",
+      "deck": "ff-c-down-m0190_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0180_-40c_1.32v",
+      "deck": "ff-c-down-m0180_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0170_-40c_1.32v",
+      "deck": "ff-c-down-m0170_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0160_-40c_1.32v",
+      "deck": "ff-c-down-m0160_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0150_-40c_1.32v",
+      "deck": "ff-c-down-m0150_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0140_-40c_1.32v",
+      "deck": "ff-c-down-m0140_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0130_-40c_1.32v",
+      "deck": "ff-c-down-m0130_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0120_-40c_1.32v",
+      "deck": "ff-c-down-m0120_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0110_-40c_1.32v",
+      "deck": "ff-c-down-m0110_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0100_-40c_1.32v",
+      "deck": "ff-c-down-m0100_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0090_-40c_1.32v",
+      "deck": "ff-c-down-m0090_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0080_-40c_1.32v",
+      "deck": "ff-c-down-m0080_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0070_-40c_1.32v",
+      "deck": "ff-c-down-m0070_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0060_-40c_1.32v",
+      "deck": "ff-c-down-m0060_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0050_-40c_1.32v",
+      "deck": "ff-c-down-m0050_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0040_-40c_1.32v",
+      "deck": "ff-c-down-m0040_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0030_-40c_1.32v",
+      "deck": "ff-c-down-m0030_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0020_-40c_1.32v",
+      "deck": "ff-c-down-m0020_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0010_-40c_1.32v",
+      "deck": "ff-c-down-m0010_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-m0000_-40c_1.32v",
+      "deck": "ff-c-down-m0000_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0010_-40c_1.32v",
+      "deck": "ff-c-down-p0010_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0020_-40c_1.32v",
+      "deck": "ff-c-down-p0020_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0030_-40c_1.32v",
+      "deck": "ff-c-down-p0030_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0040_-40c_1.32v",
+      "deck": "ff-c-down-p0040_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0050_-40c_1.32v",
+      "deck": "ff-c-down-p0050_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0060_-40c_1.32v",
+      "deck": "ff-c-down-p0060_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0070_-40c_1.32v",
+      "deck": "ff-c-down-p0070_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0080_-40c_1.32v",
+      "deck": "ff-c-down-p0080_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0090_-40c_1.32v",
+      "deck": "ff-c-down-p0090_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0100_-40c_1.32v",
+      "deck": "ff-c-down-p0100_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0110_-40c_1.32v",
+      "deck": "ff-c-down-p0110_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0120_-40c_1.32v",
+      "deck": "ff-c-down-p0120_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0130_-40c_1.32v",
+      "deck": "ff-c-down-p0130_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0140_-40c_1.32v",
+      "deck": "ff-c-down-p0140_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0150_-40c_1.32v",
+      "deck": "ff-c-down-p0150_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0160_-40c_1.32v",
+      "deck": "ff-c-down-p0160_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0170_-40c_1.32v",
+      "deck": "ff-c-down-p0170_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0180_-40c_1.32v",
+      "deck": "ff-c-down-p0180_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0190_-40c_1.32v",
+      "deck": "ff-c-down-p0190_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-c-down-p0200_-40c_1.32v",
+      "deck": "ff-c-down-p0200_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    }
+  ]
+}

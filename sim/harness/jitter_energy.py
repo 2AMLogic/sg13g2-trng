@@ -568,8 +568,11 @@ def _collect(job: DeckJob, result: runner.PointResult, directory: Path) -> DeckO
     return DeckOutcome(job, result, files)
 
 
-def run_local(jobs, pdk, workdir, *, hook, timeout_s, run_point=runner.run_point):
+def run_local(
+    jobs, pdk, workdir, *, hook, timeout_s, run_point=runner.run_point, freeze_fragment=False
+):
     """One ``ngspice -b`` per deck, each in its own directory."""
+    staging = {"freeze_fragment": True} if freeze_fragment else {}
     out = []
     for job in jobs:
         directory = Path(workdir) / job.point.corner_id
@@ -581,14 +584,15 @@ def run_local(jobs, pdk, workdir, *, hook, timeout_s, run_point=runner.run_point
             timeout_s=timeout_s,
             num_threads=1,
             extra_subckts=hook,
+            **staging,
         )
         out.append(_collect(job, result, directory))
     return out
 
 
-def run_fleet(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None):
+def run_klt(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None, max_workers=None):
     """Every deck as one ``klt sim`` deck-list request; each unit is graded
-    from the streams the fleet captured."""
+    from the captured streams."""
     workdir = Path(workdir)
     staged = [
         runner.stage_point(job.tb, pdk, job.point, workdir, portable=True, extra_subckts=hook)
@@ -599,15 +603,22 @@ def run_fleet(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None):
         for job, deck in zip(jobs, staged)
     ]
     request = klt_request.build_request(units, pdk=pdk, timeout_s=timeout_s)
+    request["backend"] = routing.backend
+    if max_workers is not None:
+        request["options"]["max_workers"] = max_workers
     request_path = workdir / klt_request.REQUEST_FILENAME
     request_path.write_text(klt_request.request_text(request))
     outdir = workdir / klt_request.ARTIFACTS_DIRNAME
     submit = klt_request.submit if submitter is None else submitter
+    local_pdk = (
+        {"pdk_root": pdk.path.parent} if routing.backend == klt_request.LOCAL_PARALLEL else {}
+    )
     report = submit(
         request_path,
-        backend=klt_request.BATCH,
+        backend=routing.backend,
         outdir=outdir,
         capacity_wait_s=klt_request.DEFAULT_CAPACITY_WAIT_S,
+        **local_pdk,
     )
     dispatch = klt_request.dispatch_record(
         routing, report, capacity_wait_s=klt_request.DEFAULT_CAPACITY_WAIT_S
@@ -628,7 +639,7 @@ def run_fleet(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None):
                 point=job.point,
                 status="error",
                 **deck.refs,
-                message=f"the fleet ran a different deck for {unit.id}: report deck_sha256 "
+                message=f"klt sim ran a different deck for {unit.id}: report deck_sha256 "
                 f"{outcome.deck_sha256}, retained deck {deck.deck_sha256}",
             )
         elif outcome.timed_out or outcome.exit_code is None:
@@ -651,7 +662,11 @@ def run_fleet(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None):
             )
         directory = workdir / unit.id
         for name in unit.outputs:
-            if name in outcome.outputs and name not in outcome.missing_outputs:
+            if (
+                outcome is not None
+                and name in outcome.outputs
+                and name not in outcome.missing_outputs
+            ):
                 directory.mkdir(parents=True, exist_ok=True)
                 try:
                     shutil.copyfile(outcome.outputs[name], directory / name)
@@ -673,16 +688,22 @@ def run_decks(
     run_point=runner.run_point,
     submitter=None,
     which=shutil.which,
+    freeze_fragment=False,
+    max_workers=None,
 ):
     """Route and run one phase: a single deck stays on this host, two or more
     go to the fleet as one request unless ``backend`` says otherwise."""
-    routing = klt_request.route(len(jobs), backend)
-    if routing.backend == klt_request.BATCH:
+    routing = (
+        klt_request.Routing(backend, "flag", backend)
+        if backend == klt_request.LOCAL_PARALLEL
+        else klt_request.route(len(jobs), backend)
+    )
+    if routing.backend in (klt_request.BATCH, klt_request.LOCAL_PARALLEL):
         if which(klt_request.KLT) is None:
             raise klt_request.KltMissing(
-                klt_request.KLT, "klt not found on PATH: a multi-deck phase goes to the fleet"
+                klt_request.KLT, f"the {routing.backend} backend requires klt"
             )
-        return run_fleet(
+        return run_klt(
             jobs,
             pdk,
             Path(workdir) / "klt",
@@ -690,9 +711,13 @@ def run_decks(
             timeout_s=timeout_s,
             routing=routing,
             submitter=submitter,
+            max_workers=max_workers,
         )
     return (
-        run_local(jobs, pdk, workdir, hook=hook, timeout_s=timeout_s, run_point=run_point),
+        run_local(
+            jobs, pdk, workdir, hook=hook, timeout_s=timeout_s,
+            run_point=run_point, freeze_fragment=freeze_fragment,
+        ),
         klt_request.dispatch_record(routing),
     )
 
@@ -1022,15 +1047,22 @@ def _toolchain(pdk, ngspice: str, allow_drift: bool):
     return drifts, toolchain_mod.summary(drifts, pins, allowed=allow_drift)
 
 
-def _worker_drift(tc_summary: dict, dispatch: dict, allow_drift: bool) -> list:
-    """Fleet-worker pin drift for one dispatch (the core's own rule)."""
-    if dispatch.get("resolved") != klt_request.BATCH:
+def _worker_drift(tc_summary: dict, dispatch: dict) -> list:
+    """Check klt's reported engine and, for fleet runs, the worker's PDK."""
+    backend = dispatch.get("resolved")
+    if backend not in (klt_request.BATCH, klt_request.LOCAL_PARALLEL):
         return []
-    worker_pins = {k: v for k, v in tc_summary["pins"].items() if k != "python_min"}
+    worker_pins = dict(tc_summary["pins"])
+    worker_pins.pop("python_min", None)
+    worker_pdk = ""
+    if backend == klt_request.BATCH:
+        worker_pdk = klt_request.worker_pdk_release(dispatch)
+    else:
+        worker_pins.pop("pdk_version", None)
     engine = str(dispatch.get("engine_version") or "")
     if engine.split(".", 1)[0].isdigit():
         engine = f"ngspice-{engine}"
-    return toolchain_mod.check(klt_request.worker_pdk_release(dispatch), engine, "", worker_pins)
+    return toolchain_mod.check(worker_pdk, engine, "", worker_pins)
 
 
 def run_bench(
@@ -1207,7 +1239,7 @@ def run_bench(
         return report
 
     dispatch = dispatches[-1]
-    drift = _worker_drift(tc_summary, dispatch, allow_toolchain_drift)
+    drift = _worker_drift(tc_summary, dispatch)
     if drift and not allow_toolchain_drift:
         report["reason"] = "fleet worker toolchain drift: " + toolchain_mod.format_drifts(drift)
         report["exit"] = EXIT_DRIFT
@@ -1403,19 +1435,20 @@ def render_evidence(record_id: str, design_sha: str, results, nt_s: float, dispa
 
 
 def phase_lines(dispatches) -> str:
-    """One clause per phase: the fleet job id, or this host's ``ngspice -b``
-    (a single-deck phase stays local under the core's routing rule)."""
+    """One clause per phase giving the execution backend and any fleet job ID."""
     if not dispatches:
         return "not recorded"
-    return "; ".join(
-        f"{d.get('phase', '?')}: "
-        + (
-            f"batch job {d.get('job_id') or '(no job id reported)'}"
-            if d.get("resolved") == "batch"
-            else "local `ngspice -b` on the submitting host"
-        )
-        for d in dispatches
-    )
+    phases = []
+    for dispatch in dispatches:
+        backend = dispatch.get("resolved")
+        if backend == klt_request.BATCH:
+            execution = f"batch job {dispatch.get('job_id') or '(no job id reported)'}"
+        elif backend == klt_request.LOCAL_PARALLEL:
+            execution = "`klt sim --backend local-parallel`"
+        else:
+            execution = "local `ngspice -b` on the submitting host"
+        phases.append(f"{dispatch.get('phase', '?')}: {execution}")
+    return "; ".join(phases)
 
 
 def _tuple_lines(r: dict) -> list[str]:

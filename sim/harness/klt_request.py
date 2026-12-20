@@ -43,6 +43,7 @@ from pathlib import Path
 #: invocation such as ``uvx --from klayout-tools==X.Y.Z klt``).
 KLT = "klt"
 LOCAL = "local"
+LOCAL_PARALLEL = "local-parallel"
 BATCH = "batch"
 BACKENDS: tuple[str, ...] = (LOCAL, BATCH)
 
@@ -89,7 +90,7 @@ class KltMissing(KltSimError):
     def __init__(self, executable: str, reason: str) -> None:
         super().__init__(
             f"klt not found on PATH: cannot start {executable} ({reason}); "
-            "a batch run needs the klt sim entry point",
+            "this backend needs the klt sim entry point",
             code=127,
             stderr=reason,
         )
@@ -244,6 +245,7 @@ def submit(
     outdir,
     capacity_wait_s: float = DEFAULT_CAPACITY_WAIT_S,
     klt: str = KLT,
+    pdk_root: Path | None = None,
 ) -> dict:
     """Run one request through ``klt sim`` and return its report.
 
@@ -260,7 +262,8 @@ def submit(
     the caller.  ``outdir`` is this invocation's own ``-o`` directory (two
     concurrent submissions of one request need two) and also receives the
     report file ``klt-report.json``.  stderr stays klt's transcript and is
-    never parsed for the verdict.
+    never parsed for the verdict. For local deck execution, ``pdk_root``
+    points klt to the same PDK install the harness validated.
     """
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -275,8 +278,9 @@ def submit(
         "--report-out",
         str(outdir / REPORT_FILENAME),
     ]
+    environment = {"env": {**os.environ, "PDK_ROOT": str(pdk_root)}} if pdk_root else {}
     try:
-        done = subprocess.run(argv, capture_output=True, text=True, check=False)
+        done = subprocess.run(argv, capture_output=True, text=True, check=False, **environment)
     except FileNotFoundError as exc:
         raise KltMissing(argv[0], str(exc)) from exc
     if done.returncode in REPORT_EXITS:
@@ -328,7 +332,8 @@ def dispatch_record(
 
     Shaped like ``klt sim``'s own ``environment.backend`` (``resolved`` /
     ``source`` / ``requested``) so a harness record and a klt report read
-    the same way.  A batch run adds the fleet's identity as the report
+    the same way. A local-parallel run records the reported tool versions
+    and worker count. A batch run adds the fleet's identity as the report
     states it -- the job id under ``environment.remote``, the runner's klt
     and engine versions and the worker's observed PDK -- and records
     ``None`` for whatever the report did not carry, never a guess.  The
@@ -343,9 +348,15 @@ def dispatch_record(
         "source": routing.source,
         "requested": routing.requested,
     }
+    environment = (report or {}).get("environment") or {}
+    if routing.backend == LOCAL_PARALLEL:
+        record.update(
+            klt_version=environment.get("klt_version"),
+            engine_version=environment.get("engine_version"),
+            max_workers=environment.get("max_workers"),
+        )
     if routing.backend != BATCH:
         return record
-    environment = (report or {}).get("environment") or {}
     remote = environment.get("remote") or {}
     worker_environment = remote.get("worker_environment") or {}
     worker_pdk = worker_environment.get("pdk")

@@ -42,7 +42,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from . import HARNESS_VERSION, UPSTREAM_PATTERN, klt_request
-from .corners import CORNER_SETS, DEFAULT_TEMPERATURES_C, supply_points
+from .corners import CORNER_SETS, DEFAULT_TEMPERATURES_C, PvtPoint, supply_points
 from .evidence import BaseExtensions
 from .pdk import Pdk
 from .runner import PointResult
@@ -636,12 +636,15 @@ def build_record(
     allow_unswept_axes: bool = False,
     toolchain: dict | None = None,
     evidence_dir: Path | None = None,
+    pvt_points: list[PvtPoint] | None = None,
 ) -> dict:
     """Assemble the record dict.
 
     ``evidence_dir`` is the record's reserved bundle (see
     :func:`reserve_record_id`); when given, the record names it and every
     point's ``deck`` / ``log`` is an experiment-relative path into it.
+    ``pvt_points`` supplies the physical grid when multiple uniquely named
+    decks share a PVT tuple; ``points`` still identifies the requested results.
     """
     analysis = analyze_results(tb, points, results, allow_unswept_axes=allow_unswept_axes)
     failures = analysis["failures"]
@@ -661,7 +664,8 @@ def build_record(
 
     corners = []
     seen = set()
-    for point in points:
+    physical_points = points if pvt_points is None else pvt_points
+    for point in physical_points:
         if point.corner.name not in seen:
             seen.add(point.corner.name)
             corners.append(
@@ -680,14 +684,14 @@ def build_record(
         "supersedes": supersedes,
         "statistical_convention": statistical_convention,
         "subset_reason": subset_reason,
-        "matrix": matrix_conformance(tb, points),
+        "matrix": matrix_conformance(tb, physical_points),
         "testbench": tb.provenance(),
         "environment": environment(pdk, ngspice, repo_root, git, toolchain, dispatch),
         "evidence": extensions.as_dict(),
         "grid": {
             "corners": corners,
-            "temperatures_c": sorted({p.temp_c for p in points}),
-            "supplies_v": sorted({p.vdd for p in points}),
+            "temperatures_c": sorted({p.temp_c for p in physical_points}),
+            "supplies_v": sorted({p.vdd for p in physical_points}),
             "points": len(points),
             "points_ok": n_ok,
             "results": len(results),
@@ -948,7 +952,7 @@ def render_markdown(record: dict) -> str:
     env = record["environment"]
     backend = env.get("backend") or {}
     resolved = backend.get("resolved", "local")
-    host = " (submitting host)" if resolved == "batch" else ""
+    host = " (submitting host)" if resolved in (klt_request.BATCH, klt_request.LOCAL_PARALLEL) else ""
     lines += [
         "",
         "## Environment",
@@ -982,21 +986,22 @@ def render_markdown(record: dict) -> str:
             f"- Fleet worker PDK: {worker_pdk.get('variant') or 'not reported'} "
             f"(release {release}; stamp {stamp})"
         )
+    if toolchain.get("pinned"):
+        state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
         worker = toolchain.get("worker")
-        if worker is not None and toolchain.get("pinned"):
-            state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
-            lines.append(f"- Toolchain pins: **{state}** (submitting host and fleet worker)")
+        if worker is not None and resolved in (klt_request.BATCH, klt_request.LOCAL_PARALLEL):
+            source = "Fleet worker" if resolved == klt_request.BATCH else "klt local-parallel"
+            lines.append(f"- Toolchain pins: **{state}** (submitting host and {source.lower()})")
             for drift in worker["drift"]:
+                phase = f" ({drift['phase']})" if drift.get("phase") else ""
                 lines.append(
-                    f"  - Fleet worker {drift['tool']}: "
+                    f"  - {source}{phase} {drift['tool']}: "
                     f"pinned {drift['pinned']}, found {drift['found']}"
                 )
-        elif toolchain.get("pinned"):
-            state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
+        elif resolved == klt_request.BATCH:
             lines.append(f"- Toolchain pins on submitting host: **{state}**")
-    elif toolchain.get("pinned"):
-        state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
-        lines.append(f"- Toolchain pins: **{state}**")
+        else:
+            lines.append(f"- Toolchain pins: **{state}**")
     lines.append("")
     return "\n".join(lines)
 

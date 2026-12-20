@@ -1,0 +1,1491 @@
+#!/usr/bin/env python3
+"""Hermetic tests for the sampler-aperture bench (issue #31).
+
+``harness.sampler_aperture`` (the waveform readers, the sweep extractor and
+the bench that composes, routes, analyses and records decks) is exercised on
+synthetic waveforms with known answers, a fake PDK, an injected simulator and
+an injected fleet: no ngspice, no ``klt``, no PDK install and no network.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import json
+import math
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SIM_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SIM_DIR))
+sys.path.append(str(Path(__file__).resolve().parent))
+
+import _fake_pdk  # noqa: E402
+
+import harness.runner as runner  # noqa: E402
+import harness.sampler_aperture as bench_mod  # noqa: E402
+from harness import klt_request  # noqa: E402
+from harness import report as report_mod  # noqa: E402
+
+BENCH_PATH = SIM_DIR / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
+PS = 1e-12
+#: The synthetic sampler's true window, in ``t_data - t_clk``: a rising data
+#: edge is resolved outside [B_UP, H_UP), a falling one outside [B_DOWN,
+#: H_DOWN).  The bounds sit half a picosecond off the sweep grids so no
+#: simulated offset lands on one.
+B_UP, H_UP = -40.5 * PS, -15.5 * PS
+B_DOWN, H_DOWN = 40.5 * PS, 55.5 * PS
+#: The synthetic ring: first rising 50 % crossing, periods, output slews.
+E0, T_LOADED, T_BARE = 0.1418e-9, 1.131e-9, 1.0109e-9
+RISE, FALL = 414 * PS, 165 * PS
+EDGE_INDEX = 5
+#: The synthetic cell: currents, data-pin capacitance, and the sampling
+#: pulse it draws (a 1 ns box of I_TOGGLE when the output toggles, I_HOLD
+#: when it holds), which is the sampling energy the bench must recover.
+I_TRACK, I_STATIC, C_PIN = -6.1e-6, -1.7e-10, 1.0e-15
+I_TOGGLE, I_HOLD, T_PULSE = 10e-6, 5e-6, 1.0e-9
+T_SETTLE = 381 * PS  # the synthetic cell's nominal clock-to-Q
+
+
+# ---------------------------------------------------------------------------
+# synthetic waveforms
+# ---------------------------------------------------------------------------
+
+
+def edge_wave(t, e0, period, rise_slew, fall_slew, vdd):
+    """A ring node whose rising 50 % crossings are ``e0 + k period``, its
+    falling ones half a period later, with linear edges of the given 10-90 %
+    slews (80 % of the swing)."""
+    ph = (t - e0) % period
+    half = period / 2
+    for centre, width, up in (
+        (0.0, rise_slew / 0.8, True),
+        (half, fall_slew / 0.8, False),
+        (period, rise_slew / 0.8, True),
+    ):
+        d = ph - centre
+        if abs(d) < width / 2:
+            return (0.5 + (d / width if up else -d / width)) * vdd
+    return vdd if ph < half else 0.0
+
+
+def ramp(t, start, stop, lo, hi):
+    if t <= start:
+        return lo
+    if t >= stop:
+        return hi
+    return lo + (hi - lo) * (t - start) / (stop - start)
+
+
+def grid(tran: str):
+    """The samples an interpolated ``tran tstep tstop tstart tmax`` exports:
+    ngspice writes its first one a step after ``tstart``."""
+    _, tstep, tstop, tstart, _ = tran.split()
+    tstep, tstop, tstart = float(tstep), float(tstop), float(tstart)
+    n = int(round((tstop - tstart) / tstep))
+    return [tstart + k * tstep for k in range(1, n + 1)]
+
+
+def data_edge(direction: str) -> float:
+    return E0 + (T_LOADED / 2 if direction == "down" else 0.0) + (EDGE_INDEX - 1) * T_LOADED
+
+
+def synthetic(kind, params, tran, vdd, direction="", t_data_s=None):
+    """The synthetic cell's waveforms and measurements for one deck.
+
+    ``kind`` is bare | ref | static | load | sweep.  A sweep deck answers
+    its offset by the true window: below the setup bound it captures the new
+    value (its clock-to-Q creeps up in the last 2 ps), at or above the hold
+    bound it holds the old value (the node is disturbed for 20 ps past the
+    bound and recovers), and inside the window a capture is slow, a hold is
+    disturbed for long, or the node never resolves (exactly at the centre).
+    """
+    t = grid(tran)
+    old = 1 - bench_mod.NEW_BIT[direction] if direction else 0
+    new = 1 - old
+    vectors = {}
+
+    def put(name, values):
+        vectors[name] = values
+
+    if kind == "bare":
+        put("v(out)", [edge_wave(x, E0, T_BARE, 267 * PS, 99 * PS, vdd) for x in t])
+    elif kind == "ref":
+        put("v(out)", [edge_wave(x, E0, T_LOADED, RISE, FALL, vdd) for x in t])
+        put("v(xs.sa)", [old * vdd + 0.002 * math.sin(x * 1e9) for x in t])
+        put("v(q)", [old * vdd] * len(t))
+        put("i(vvq)", [I_TRACK] * len(t))
+    elif kind == "static":
+        level = params["d_lev"]
+        put("i(vvq)", [I_STATIC] * len(t))
+        put("v(q)", [level] * len(t))
+        put("v(xs.sa)", [level] * len(t))
+    elif kind == "load":
+        p = params
+        d = []
+        for x in t:
+            v = ramp(x, p["t_a"], p["t_a"] + p["t_rise"], 0.0, vdd)
+            v = ramp(x, p["t_b"], p["t_b"] + p["t_fall"], v, 0.0)
+            v = ramp(x, p["t_a"] + p["t_per"], p["t_a"] + p["t_per"] + p["t_rise"], v, vdd)
+            v = ramp(x, p["t_b"] + p["t_per"], p["t_b"] + p["t_per"] + p["t_fall"], v, 0.0)
+            d.append(v)
+        i = [-C_PIN * (b - a) / (t[k + 1] - t[k]) for k, (a, b) in enumerate(zip(d, d[1:]))]
+        put("v(d)", d)
+        put("i(vd)", i + [0.0])
+        put("v(xs.di)", [vdd - x for x in d])
+        put("v(xs.sa)", [0.0] * len(t))
+    else:
+        half, high, tc = params["t_half"], params["t_high"], params["t_clk"]
+        b_su, b_ho = (B_UP, H_UP) if direction == "up" else (B_DOWN, H_DOWN)
+        offset = t_data_s - tc
+        mid = 0.5 * (b_su + b_ho)
+        ramp_s = 90 * PS
+
+        def sa_at(x):
+            if offset < b_su:
+                start = 300 * PS + (20 * PS if offset >= b_su - 2 * PS else 0.0)
+                return ramp(x, tc + start, tc + start + ramp_s, old * vdd, new * vdd)
+            if offset >= b_ho:
+                if tc + 220 * PS < x <= tc + 260 * PS and offset < b_ho + 20 * PS:
+                    return old * vdd + (new - old) * vdd * 0.3
+                return old * vdd
+            if abs(offset - mid) < 0.5 * PS:
+                return 0.5 * vdd
+            if offset < mid:
+                start = 5 * T_SETTLE
+                return ramp(x, tc + start, tc + start + ramp_s, old * vdd, new * vdd)
+            if tc + 230 * PS < x <= tc + 2.5 * T_SETTLE:
+                return 0.5 * vdd
+            return old * vdd
+
+        sa = [sa_at(x) for x in t]
+        toggles = offset < b_su
+        put("v(out)", [edge_wave(x, E0, T_LOADED, RISE, FALL, vdd) for x in t])
+        put(
+            "v(clk)",
+            [
+                ramp(x, tc - half, tc + half, 0.0, vdd)
+                if x <= tc + half + high
+                else ramp(x, tc + half + high, tc + 3 * half + high, vdd, 0.0)
+                for x in t
+            ],
+        )
+        put(
+            "v(xs.c0)",
+            [
+                ramp(x, tc + 200 * PS, tc + 250 * PS, 0.0, vdd)
+                if x <= tc + 200 * PS + high
+                else 0.0
+                for x in t
+            ],
+        )
+        put("v(xs.sa)", sa)
+        put("v(q)", [old * vdd] * len(t) if offset >= b_ho else sa)
+        put(
+            "i(vvq)",
+            [
+                I_TRACK
+                - (
+                    (I_TOGGLE if toggles else I_HOLD)
+                    if tc + 0.1e-9 <= x <= tc + 0.1e-9 + T_PULSE
+                    else 0.0
+                )
+                for x in t
+            ],
+        )
+    measures = {"t_end_s": t[-1]}
+    if "i(vvq)" in vectors:
+        measures["i_tracking_a"] = -sum(vectors["i(vvq)"]) / len(t)
+        measures["i_static_a"] = vectors["i(vvq)"][-1]
+    if "v(xs.sa)" in vectors:
+        measures["sa_final_v"] = vectors["v(xs.sa)"][-1]
+    if "v(q)" in vectors:
+        measures["q_final_v"] = vectors["v(q)"][-1]
+    return t, vectors, measures
+
+
+def wave_text(t, vectors) -> str:
+    names = list(vectors)
+    out = []
+    for k, x in enumerate(t):
+        # wrdata layout: a scale column before every vector, the first included.
+        row = []
+        for name in names:
+            row += [f"{x:.9e}", f"{vectors[name][k]:.9e}"]
+        out.append(" ".join(row) + "\n")
+    return "".join(out)
+
+
+def measure_lines(measures, values) -> str:
+    """What ``ngspice -b`` prints for a deck's ``print m_<name>`` lines."""
+    return "".join(f"m_{n} = {values[n]:.10e}\n" for n in measures)
+
+
+def parse_deck(text: str):
+    """What a composed deck asks for: its kind, parameters, the ``tran``
+    line, the measurements it prints and its data direction."""
+    params = {}
+    for line in text.splitlines():
+        if line.startswith(".param "):
+            key, _, value = line[len(".param "):].partition("=")
+            params[key] = float(value)
+    tran = next(line.strip() for line in text.splitlines() if line.strip().startswith("tran "))
+    measures = [
+        line.strip()[len("let m_"):].split("=")[0].strip()
+        for line in text.splitlines()
+        if line.strip().startswith("let m_")
+    ]
+    # The deck includes its stimulus fragment by name; only the ring fragment
+    # carries a clock, parked (the reference) or pulsing (a sweep point).
+    included = next(line for line in text.splitlines() if line.startswith(".include "))
+    fragment = Path(included.split('"')[1]).stem
+    kind = fragment
+    if fragment == "ring":
+        kind = "ref" if parked(params["t_clk"], tran) else "sweep"
+    direction = ""
+    if kind in ("sweep", "ref"):
+        direction = "up" if params["old"] == 0.0 else "down"
+    return kind, params, tran, measures, direction
+
+
+def parked(t_clk: float, tran: str) -> bool:
+    """A clock whose crossing lies beyond the run never pulses: the reference deck."""
+    return t_clk > float(tran.split()[2])
+
+
+def kind_of(tb) -> str:
+    if tb.netlist.stem in ("bare", "load", "static"):
+        return tb.netlist.stem
+    return "ref" if parked(tb.params["t_clk"], tb.analyses[0]) else "sweep"
+
+
+def fake_run_point():
+    """A ``run_point`` that answers every deck from the synthetic model."""
+
+    def run_point(
+        tb, pdk, point, workdir, timeout_s=None, num_threads=None, extra_subckts=None, seed=None,
+        *, freeze_fragment=False,
+    ):
+        workdir = Path(workdir)
+        staged = runner.stage_point(
+            tb, pdk, point, workdir, num_threads=num_threads, extra_subckts=extra_subckts,
+            seed=seed, freeze_fragment=freeze_fragment,
+        )
+        kind = kind_of(tb)
+        direction = "up" if tb.params.get("old") == 0 else ("down" if "old" in tb.params else "")
+        t_data = data_edge(direction) if direction else None
+        t, vectors, values = synthetic(
+            kind, tb.params, tb.analyses[0], point.vdd, direction, t_data
+        )
+        (workdir / "wave.txt").write_text(wave_text(t, vectors))
+        staged.log_path.write_text("synthetic log\n" + measure_lines(tb.measure, values))
+        return runner.PointResult(
+            point=point,
+            status="ok",
+            measurements={n: values[n] for n in tb.measure},
+            **staged.refs,
+            seconds=0.5,
+        )
+
+    return run_point
+
+
+class FakeFleet:
+    """Answers like ``klt sim`` on the fleet: keeps each unit's outputs and a report."""
+
+    def __init__(self, drop=(), pdk_versions=(), engine_versions=()):
+        self.drop = drop
+        self.pdk_versions = iter(pdk_versions)
+        self.engine_versions = iter(engine_versions)
+        self.calls = []
+        self.backends = []
+        self.pdk_roots = []
+
+    def __call__(self, request_path, *, backend, outdir, capacity_wait_s, pdk_root=None):
+        request_path, outdir = Path(request_path), Path(outdir)
+        outdir.mkdir(parents=True, exist_ok=True)
+        request = json.loads(request_path.read_text())
+        self.calls.append(request)
+        self.backends.append(backend)
+        self.pdk_roots.append(pdk_root)
+        units = []
+        for deck in request["decks"]:
+            unit_id = deck["id"]
+            unit_dir = outdir / unit_id
+            unit_dir.mkdir()
+            text = (request_path.parent / deck["deck"]).read_text()
+            kind, params, tran, measures, direction = parse_deck(text)
+            t_data = data_edge(direction) if direction else None
+            t, vectors, values = synthetic(kind, params, tran, params["vdd_val"], direction, t_data)
+            (unit_dir / "stdout.bin").write_text(measure_lines(measures, values))
+            (unit_dir / "stderr.bin").write_text("")
+            present = [n for n in deck.get("outputs", []) if n not in self.drop]
+            for name in present:
+                (unit_dir / name).write_text(wave_text(t, vectors))
+            units.append(
+                {
+                    "id": unit_id,
+                    "deck": deck["deck"],
+                    "duration_s": 1.0,
+                    "status": "pass",
+                    "exit_code": 0,
+                    "timed_out": False,
+                    "deck_sha256": hashlib.sha256(text.encode()).hexdigest(),
+                    "stdout": f"{unit_id}/stdout.bin",
+                    "stderr": f"{unit_id}/stderr.bin",
+                    "outputs": present,
+                    "missing_outputs": [n for n in deck.get("outputs", []) if n not in present],
+                    "diagnostics": [],
+                }
+            )
+        report = {
+            "status": "pass",
+            "backend": backend,
+            "units": units,
+            "environment": {
+                "engine_version": next(self.engine_versions, "47"),
+                "klt_version": "0.10.7.dev",
+                "remote": {
+                    "job_id": "job-abc",
+                    "capacity_wait": {"requested_s": capacity_wait_s},
+                    "worker_environment": {
+                        "pdk": {
+                            "variant": "ihp-sg13g2",
+                            "install": {"version": next(self.pdk_versions, "0.3.0")},
+                        }
+                    },
+                },
+            },
+        }
+        if backend == klt_request.LOCAL_PARALLEL:
+            del report["environment"]["remote"]
+            report["environment"]["max_workers"] = request["options"].get("max_workers")
+        (outdir / klt_request.REPORT_FILENAME).write_text(json.dumps(report))
+        return report
+
+
+# ---------------------------------------------------------------------------
+# waveform readers
+# ---------------------------------------------------------------------------
+
+
+class WaveformTests(unittest.TestCase):
+    def test_transition_slews_pair_each_crossing_with_the_next(self):
+        vdd = 1.2
+        t = [k * 1e-12 for k in range(0, 1001)]
+        v = []
+        for x in t:  # 0 -> vdd -> 0 -> vdd -> 0 with 100 ps linear edges, period 400 ps
+            ph = x % 400e-12
+            v.append(
+                ramp(ph, 0.0, 100e-12, 0.0, vdd)
+                if ph < 200e-12
+                else ramp(ph, 200e-12, 300e-12, vdd, 0.0)
+            )
+        rises = bench_mod.transition_slews(t, v, vdd, rising=True)
+        falls = bench_mod.transition_slews(t, v, vdd, rising=False)
+        self.assertEqual((len(rises), len(falls)), (3, 2))
+        for got in rises + falls:
+            self.assertAlmostEqual(got / 80e-12, 1.0, places=9)
+        self.assertEqual(bench_mod.transition_slews([0.0, 1.0], [0.0, 0.5], vdd, rising=True), [])
+        # A kinked edge: 0.12 V at 0.126 ps, 1.08 V at 1.52 ps.
+        got = bench_mod.transition_slews([0.0, 1.0, 2.0], [0.0, 0.95, 1.2], vdd, rising=True)
+        self.assertAlmostEqual(got[0], 1.52 - 0.12 / 0.95, places=12)
+
+    def test_settle_time_is_the_last_entry_into_the_band(self):
+        vdd, band = 1.2, 0.12
+        t = [k * 1e-12 for k in range(0, 401)]
+        v = []
+        for x in t:  # enters the band at 308 ps, dips to 0.7 VDD, back in the band at 358.33 ps
+            v.append(ramp(x, 290e-12, 310e-12, 0.0, vdd))
+            if 325e-12 <= x < 335e-12:
+                v[-1] = ramp(x, 325e-12, 335e-12, vdd, 0.7 * vdd)
+            elif 335e-12 <= x < 345e-12:
+                v[-1] = 0.7 * vdd
+            elif x >= 345e-12:
+                v[-1] = ramp(x, 345e-12, 365e-12, 0.7 * vdd, vdd)
+        entry = 345e-12 + 20e-12 * 0.24 / 0.36
+        self.assertAlmostEqual(bench_mod.settle_time(t, v, vdd, band, 0.0), entry, places=15)
+        settled = bench_mod.settle_time(t, v, vdd, band, 350e-12)
+        self.assertAlmostEqual(settled, entry - 350e-12, places=13)
+        self.assertAlmostEqual(bench_mod.settle_time(t, v, vdd, band, 360e-12), 0.0)
+        self.assertAlmostEqual(bench_mod.settle_time(t, v, 0.0, band, 0.0), 0.0)
+        self.assertAlmostEqual(bench_mod.settle_time(t, v, vdd, band, 400e-12), 400e-12)
+
+    def test_rail_bit(self):
+        self.assertEqual(bench_mod.rail_bit(1.2, 1.2), 1)
+        self.assertEqual(bench_mod.rail_bit(1.081, 1.2), 1)
+        self.assertIsNone(bench_mod.rail_bit(1.07, 1.2))
+        self.assertIsNone(bench_mod.rail_bit(0.13, 1.2))
+        self.assertEqual(bench_mod.rail_bit(0.12, 1.2), 0)
+        self.assertIsNone(bench_mod.rail_bit(0.6, 1.2))
+
+    def test_window_integral_interpolates_the_ends(self):
+        t = [0.0, 1.0, 2.0, 3.0]
+        self.assertAlmostEqual(bench_mod.window_integral(t, [1.0, 1.0, 1.0, 1.0], 0.0, 3.0), 3.0)
+        self.assertAlmostEqual(bench_mod.window_integral(t, [0.0, 1.0, 2.0, 3.0], 0.5, 2.5), 3.0)
+        self.assertAlmostEqual(bench_mod.window_integral(t, [0.0, 1.0, 2.0, 3.0], 1.0, 1.0), 0.0)
+        for start, stop in ((-1.0, 1.0), (1.0, 4.0)):
+            with self.assertRaises(bench_mod.ApertureError):
+                bench_mod.window_integral(t, [0.0, 1.0, 2.0, 3.0], start, stop)
+
+    def test_ring_summary_recovers_a_known_ring(self):
+        vdd = 1.2
+        t = [k * 2e-12 for k in range(0, 6001)]
+        out = [edge_wave(x, E0, T_LOADED, RISE, FALL, vdd) for x in t]
+        s = bench_mod.ring_summary(t, out, vdd, 6)
+        self.assertAlmostEqual(s["t0_s"] / T_LOADED, 1.0, places=6)
+        self.assertLess(abs(s["rise_slew_s"] / RISE - 1.0), 0.02)
+        self.assertLess(abs(s["fall_slew_s"] / FALL - 1.0), 0.03)
+        self.assertAlmostEqual(s["rising_edges_s"][0] / E0, 1.0, places=6)
+        self.assertAlmostEqual(s["falling_edges_s"][0], E0 + T_LOADED / 2, places=15)
+        self.assertAlmostEqual(s["falling_edges_s"][4], data_edge("down"), places=15)
+        self.assertAlmostEqual(s["rising_edges_s"][4], data_edge("up"), places=15)
+        self.assertEqual((s["out_min_v"], s["out_max_v"]), (0.0, vdd))
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.ring_summary(t, out, vdd, 20)
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.ring_summary(t, [0.5 * vdd] * len(t), vdd, 2)
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.ring_summary(t, out, vdd, 0)
+
+    def test_data_pin_charge(self):
+        vdd = 1.2
+        t = [k * 2e-12 for k in range(0, 2001)]
+        d = [
+            ramp(x, 100e-12, 300e-12, 0.0, vdd)
+            if x < 1e-9
+            else ramp(x, 1000e-12, 1200e-12, vdd, 0.0)
+            for x in t
+        ]
+        i = [-2e-15 * (b - a) / 2e-12 for a, b in zip(d, d[1:])] + [0.0]
+        windows = [(0.0, 900e-12, "up"), (900e-12, 2e-9, "down")]
+        r = bench_mod.data_pin_charge(t, d, i, vdd, windows)
+        self.assertAlmostEqual(r["c_up_f"], 2e-15, places=21)
+        self.assertAlmostEqual(r["c_down_f"], 2e-15, places=21)
+        self.assertAlmostEqual(r["q_up_c"], 2.4e-15, places=21)
+        self.assertAlmostEqual(r["q_down_c"], 2.4e-15, places=21)
+        self.assertEqual((r["n_up"], r["n_down"]), (1, 1))
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.data_pin_charge(t, d, i, vdd, [(0.0, 900e-12, "up")])
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.data_pin_charge(t, d, i, vdd, [(0.0, 900e-12, "up"), (900e-12, 5e-9, "down")])
+
+    def test_sample_point_reads_the_nearest_edge_of_the_right_kind(self):
+        vdd = 1.2
+        t = [k * 2e-12 for k in range(0, 2001)]
+        tc = 300e-12
+        clk = [ramp(x, tc - 100e-12, tc + 100e-12, 0.0, vdd) for x in t]
+        # Rising 50 % crossings at 200 ps and 400 ps: both inside the window,
+        # and the falling ones at 300 ps and 500 ps.
+        out = [edge_wave(x, 400e-12, 200e-12, 60e-12, 40e-12, vdd) for x in t]
+        sa = [ramp(x, 600e-12, 690e-12, 0.0, vdd) for x in t]
+        r = bench_mod.sample_point(t, out, clk, sa, sa, vdd, direction="up", t_data_s=400e-12)
+        self.assertAlmostEqual(r["offset_s"], 100e-12, places=15)
+        self.assertEqual(r["captured_bit"], 1)
+        self.assertAlmostEqual(r["clk_to_q_s"], 381e-12, places=13)
+        self.assertAlmostEqual(r["q_delay_s"], 345e-12, places=13)
+        self.assertTrue(r["q_valid"])
+        self.assertIsNone(r["disturbance_v"])
+        r = bench_mod.sample_point(t, out, clk, sa, sa, vdd, direction="down", t_data_s=500e-12)
+        self.assertAlmostEqual(r["offset_s"], 200e-12, places=15)
+        self.assertEqual(r["captured_bit"], 1)  # 0 -> vdd is the new bit only for a rising edge
+        # A held value with a dip that re-enters the band: resolved by the
+        # settle criterion, and the dip is reported as the disturbance.
+        held = [vdd if not 400e-12 <= x <= 430e-12 else 0.7 * vdd for x in t]
+        rail_v = [vdd] * len(t)
+        r = bench_mod.sample_point(
+            t, out, clk, held, rail_v, vdd, direction="down", t_data_s=500e-12
+        )
+        self.assertEqual(r["captured_bit"], 1)
+        self.assertAlmostEqual(r["clk_to_q_s"], 131e-12, places=12)
+        self.assertAlmostEqual(r["disturbance_v"], 0.36, places=12)
+        self.assertEqual(r["q_disturbance_v"], 0.0)
+        self.assertTrue(r["q_valid"])
+        self.assertIsNone(r["q_delay_s"])
+        r = bench_mod.sample_point(
+            t, out, clk, rail_v, held, vdd, direction="down", t_data_s=500e-12
+        )
+        self.assertAlmostEqual(r["q_disturbance_v"], 0.36, places=12)
+        self.assertFalse(r["q_valid"])
+        # Q crosses halfway but fails to reach the final rail.
+        r = bench_mod.sample_point(
+            t, out, clk, sa, [0.8 * v for v in sa], vdd, direction="up", t_data_s=400e-12
+        )
+        self.assertIsNotNone(r["q_delay_s"])
+        self.assertFalse(r["q_valid"])
+        r = bench_mod.sample_point(
+            t, out, clk, rail_v, rail_v, vdd, direction="down", t_data_s=500e-12
+        )
+        self.assertEqual((r["captured_bit"], r["clk_to_q_s"], r["disturbance_v"]), (1, 0.0, 0.0))
+        # A node that ends between the rails captures no bit and has no clock-to-Q.
+        mid = [0.5 * vdd] * len(t)
+        r = bench_mod.sample_point(t, out, clk, mid, mid, vdd, direction="up", t_data_s=400e-12)
+        self.assertIsNone(r["captured_bit"])
+        self.assertIsNone(r["clk_to_q_s"])
+        flat = [0.0] * len(t)
+        with self.assertRaises(bench_mod.ApertureError):  # the clock never crosses
+            bench_mod.sample_point(t, out, flat, sa, sa, vdd, direction="up", t_data_s=400e-12)
+        with self.assertRaises(bench_mod.ApertureError):  # the data never crosses
+            bench_mod.sample_point(t, flat, clk, sa, sa, vdd, direction="up", t_data_s=400e-12)
+
+
+# ---------------------------------------------------------------------------
+# the sweep extractor
+# ---------------------------------------------------------------------------
+
+
+def synthetic_sweep(direction, offsets):
+    """``Point``s of the synthetic sampler on ``offsets`` (the nominal grid)."""
+    b_su, b_ho = (B_UP, H_UP) if direction == "up" else (B_DOWN, H_DOWN)
+    new = bench_mod.NEW_BIT[direction]
+    mid = 0.5 * (b_su + b_ho)
+    points = []
+    for k, off in enumerate(offsets):
+        if off < b_su:
+            bit, clk = new, T_SETTLE + (20 * PS if off >= b_su - 2 * PS else 0.0)
+        elif off >= b_ho:
+            bit, clk = 1 - new, (261 * PS if off < b_ho + 20 * PS else 0.0)
+        elif abs(off - mid) < 0.5 * PS:
+            bit, clk = None, None
+        elif off < mid:
+            bit, clk = new, 5 * T_SETTLE + 81 * PS
+        else:
+            bit, clk = 1 - new, 2.5 * T_SETTLE
+        points.append(
+            bench_mod.Point(
+                offset_s=off,
+                captured_bit=bit,
+                clk_to_q_s=clk,
+                nominal_offset_s=off,
+                disturbance_v=0.36 if bit == 1 - new and clk else None,
+                corner_id=f"{direction}-{k}",
+            )
+        )
+    return points
+
+
+def coarse(step=10 * PS, lo=-60 * PS, hi=60 * PS):
+    n = int(round((hi - lo) / step))
+    return [lo + k * step for k in range(n + 1)]
+
+
+class ExtractorTests(unittest.TestCase):
+    def test_unresolved_gaps_on_either_plateau_are_refused(self):
+        for bits, plateau in (
+            ([1, 1, None, 1, 0, 0, 0], "capture"),
+            ([1, 1, 1, 0, None, 0, 0], "hold"),
+        ):
+            with self.subTest(plateau=plateau):
+                points = [
+                    bench_mod.Point(offset * PS, bit, 100 * PS if bit is not None else None)
+                    for offset, bit in zip(range(-3, 4), bits)
+                ]
+                with self.assertRaisesRegex(bench_mod.ApertureError, f"on the clean {plateau} plateau"):
+                    bench_mod.extract_aperture(points, new_bit=1)
+
+    def test_adjacent_capture_and_hold_have_zero_lower_bound(self):
+        points = [bench_mod.Point(i * PS, bit, 100 * PS) for i, bit in enumerate((1, 1, 0))]
+        aperture = bench_mod.extract_aperture(points, new_bit=1)
+        self.assertEqual(aperture["aperture_inner_s"], 0.0)
+
+    def test_coarse_sweep_brackets_the_window_within_one_step(self):
+        for direction, (b_su, b_ho), (last, first) in (
+            ("up", (B_UP, H_UP), (-50 * PS, -10 * PS)),
+            ("down", (B_DOWN, H_DOWN), (40 * PS, 60 * PS)),
+        ):
+            with self.subTest(direction):
+                new = bench_mod.NEW_BIT[direction]
+                ap = bench_mod.extract_aperture(synthetic_sweep(direction, coarse()), new)
+                self.assertAlmostEqual(ap["last_clean_capture_offset_s"], last, places=19)
+                self.assertAlmostEqual(ap["first_clean_hold_offset_s"], first, places=19)
+                truth = b_ho - b_su
+                step = 10 * PS
+                self.assertTrue(
+                    truth - 2 * step <= ap["aperture_inner_s"] <= truth, ap["aperture_inner_s"]
+                )
+                self.assertTrue(truth <= ap["aperture_s"] <= truth + 2 * step, ap["aperture_s"])
+                self.assertTrue(ap["aperture_inner_s"] <= truth <= ap["aperture_s"])
+                self.assertEqual(ap["nominal_clk_to_q_s"], T_SETTLE)
+                self.assertAlmostEqual(
+                    ap["clk_to_q_limit_s"], bench_mod.CLK_TO_Q_DEGRADATION * T_SETTLE
+                )
+                self.assertEqual(ap["n_points"], 13)
+                self.assertEqual(len(ap["inside"]), ap["n_inside"])
+                self.assertEqual(ap["unresolved_offsets_s"], [])
+                self.assertAlmostEqual(ap["disturbance_max_v"], 0.36)
+                # Offsets below -30 ps are the setup plateau: two of them for a
+                # rising edge (its window reaches further down), four for a falling one.
+                plateau_n = 2 if direction == "up" else 4
+                self.assertEqual(ap["plateau_clk_to_q_s"], [T_SETTLE] * plateau_n)
+                for got, want in zip(
+                    ap["capture_bracket_nominal_s"] + ap["hold_bracket_nominal_s"],
+                    [last, last + 10 * PS, first - 10 * PS, first],
+                ):
+                    self.assertAlmostEqual(got, want, places=19)
+
+    def test_fine_pass_narrows_the_window_to_the_fine_step(self):
+        for direction, b_su, b_ho, last, first in (
+            ("up", B_UP, H_UP, -41 * PS, -15 * PS),
+            ("down", B_DOWN, H_DOWN, 40 * PS, 56 * PS),
+        ):
+            with self.subTest(direction):
+                new = bench_mod.NEW_BIT[direction]
+                pts = synthetic_sweep(direction, coarse())
+                ap = bench_mod.extract_aperture(pts, new)
+                fine_offsets_of = lambda a: bench_mod.fine_offsets(a, 10 * PS, PS)
+                fine = fine_offsets_of(ap)
+                self.assertEqual(len(fine), 18)
+                self.assertTrue(all(x not in coarse() for x in fine))
+                merged = bench_mod.extract_aperture(pts + synthetic_sweep(direction, fine), new)
+                truth = b_ho - b_su
+                self.assertTrue(merged["aperture_inner_s"] <= truth <= merged["aperture_s"])
+                self.assertAlmostEqual(merged["last_clean_capture_offset_s"], last, places=19)
+                self.assertAlmostEqual(merged["first_clean_hold_offset_s"], first, places=19)
+                self.assertAlmostEqual(merged["aperture_s"], truth + PS, places=19)
+                self.assertAlmostEqual(merged["aperture_inner_s"], truth - PS, places=19)
+                self.assertEqual(merged["n_points"], 31)
+                grid_offsets = coarse() + fine
+                self.assertEqual(merged["n_inside"], sum(b_su <= o < b_ho for o in grid_offsets))
+                # The centre is simulated only where a bracket holds it.
+                middle = 0.5 * (b_su + b_ho)
+                centre = [middle] if any(abs(x - middle) < 0.5 * PS for x in fine) else []
+                self.assertEqual(len(merged["unresolved_offsets_s"]), len(centre))
+                for got, want in zip(merged["unresolved_offsets_s"], centre):
+                    self.assertAlmostEqual(got / PS, want / PS, places=9)
+                self.assertEqual(len(fine_offsets_of(ap)), 18)
+
+    def test_an_unresolved_offset_is_inside_the_window(self):
+        every = [(-60 + k) * PS for k in range(121)]
+        for direction, b_su, b_ho in (("up", B_UP, H_UP), ("down", B_DOWN, H_DOWN)):
+            with self.subTest(direction):
+                pts = synthetic_sweep(direction, every)
+                ap = bench_mod.extract_aperture(pts, bench_mod.NEW_BIT[direction])
+                self.assertEqual(ap["unresolved_offsets_s"], [0.5 * (b_su + b_ho)])
+                self.assertEqual(ap["n_inside"], int(round((b_ho - b_su) / PS)))
+                self.assertTrue(all(p.clean is None for p in pts if b_su <= p.offset_s < b_ho))
+                self.assertTrue(all(p.clean == "new" for p in pts if p.offset_s < b_su))
+                self.assertTrue(all(p.clean == "old" for p in pts if p.offset_s >= b_ho))
+                self.assertAlmostEqual(ap["aperture_s"], b_ho - b_su + PS, places=19)
+                self.assertAlmostEqual(ap["aperture_inner_s"], b_ho - b_su - PS, places=19)
+                # A slower capture two picoseconds below the setup bound is still clean.
+                self.assertTrue(
+                    all(p.clean == "new" and p.clk_to_q_s == T_SETTLE + 20 * PS
+                        for p in pts if b_su - 2 * PS <= p.offset_s < b_su)
+                )
+
+    def test_a_window_narrower_than_a_coarse_step_shares_its_bracket(self):
+        # The last clean capture and the first clean hold are neighbouring
+        # coarse offsets: one bracket, simulated once.
+        def answer(o):
+            return bench_mod.Point(
+                offset_s=o, captured_bit=1 if o < 0 else 0, clk_to_q_s=T_SETTLE, nominal_offset_s=o
+            )
+
+        points = [answer(o) for o in (-30 * PS, -20 * PS, -10 * PS, 0.0, 10 * PS)]
+        ap = bench_mod.extract_aperture(points, 1)
+        self.assertEqual(ap["capture_bracket_nominal_s"], [-10 * PS, 0.0])
+        self.assertEqual(ap["hold_bracket_nominal_s"], [-10 * PS, 0.0])
+        self.assertAlmostEqual(ap["aperture_s"], 10 * PS, places=19)
+        fine = bench_mod.fine_offsets(ap, 10 * PS, PS)
+        self.assertEqual(len(fine), 9)  # -9 ps .. -1 ps, once
+        for got, want in zip(fine, [(-9 + k) * PS for k in range(9)]):
+            self.assertAlmostEqual(got, want, places=20)
+        merged = bench_mod.extract_aperture(points + [answer(o) for o in fine], 1)
+        self.assertAlmostEqual(merged["aperture_s"], PS, places=19)  # -1 ps .. 0 ps
+        self.assertEqual(merged["n_inside"], 0)
+        self.assertAlmostEqual(ap["hold_disturbance_max_v"], 0.0)
+
+    def test_boundary_check_judges_the_simulated_grid_not_the_measured_offsets(self):
+        # The sampling pulse moves the swept ring edge by a fraction of a
+        # picosecond, so the measured offsets sit off the fine grid; the
+        # boundary check must judge the grid the fine pass simulated.
+        bench = bench_mod.load_bench(BENCH_PATH)
+        tup, direction, t_ref = bench.tuples[0], "up", 4.67e-9
+        fine, coarse_step = bench.sweep["fine_step_s"], bench.sweep["coarse_step_s"]
+        grid = coarse()
+        ap = bench_mod.extract_aperture(synthetic_sweep(direction, grid), 1)
+        grid += bench_mod.fine_offsets(ap, coarse_step, fine)
+
+        def measured(points):
+            # What read_sweep hands back: the measured offset and data edge
+            # carry the pulse's shift, which steps up at the hold boundary.
+            def shift(o):
+                return (0.3 if o < H_UP else 0.4) * PS
+
+            return [
+                dataclasses.replace(
+                    p,
+                    offset_s=p.nominal_offset_s + shift(p.nominal_offset_s),
+                    t_data_s=t_ref + shift(p.nominal_offset_s),
+                    energy_sample_j=1.0e-15,
+                )
+                for p in points
+            ]
+
+        r = bench_mod.direction_result(
+            bench, tup, direction, measured(synthetic_sweep(direction, grid)),
+            with_fine=True, t_data_ref_s=t_ref,
+        )
+        self.assertEqual(
+            [c["name"] for c in r["checks"]],
+            [
+                "window_bracketed_up",
+                "plateau_delay_stable_up",
+                "data_edge_unchanged_by_pulse_up",
+                "fine_pass_resolved_boundaries_up",
+            ],
+        )
+        self.assertEqual([c for c in r["checks"] if not c["pass"]], [])
+        # The measured hold bracket is a fine step plus the pulse's shift.
+        slack = r["aperture"]["aperture_s"] - r["aperture"]["aperture_inner_s"]
+        self.assertAlmostEqual(slack, 2 * fine + 0.1 * PS, places=16)
+        # A fine pass that left a boundary a coarse step wide is caught.
+        r = bench_mod.direction_result(
+            bench, tup, direction, measured(synthetic_sweep(direction, coarse())),
+            with_fine=True, t_data_ref_s=t_ref,
+        )
+        (bad,) = [c for c in r["checks"] if c["name"] == "fine_pass_resolved_boundaries_up"]
+        self.assertFalse(bad["pass"])
+        self.assertIn("more than", bad["detail"])
+
+    def test_fine_offsets_are_refused_for_an_incommensurate_grid(self):
+        ap = bench_mod.extract_aperture(synthetic_sweep("up", coarse()), 1)
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.fine_offsets(ap, 10 * PS, 3 * PS)
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.fine_offsets(ap, 10 * PS, 10 * PS)
+
+    def test_negative_controls_are_refused(self):
+        good = synthetic_sweep("up", coarse())
+
+        def edited(overrides):
+            out = []
+            for p in good:
+                bit, clk = overrides.get(round(p.offset_s / PS), (p.captured_bit, p.clk_to_q_s))
+                out.append(dataclasses.replace(p, captured_bit=bit, clk_to_q_s=clk))
+            return out
+
+        every = {round(o / PS): None for o in coarse()}
+        cases = {
+            "never captures the new value": edited({k: (0, 0.0) for k in every}),
+            "never holds the old value": edited({k: (1, T_SETTLE) for k in every}),
+            "window not bracketed below": edited({-60: (None, None)}),
+            "window not bracketed above, a slow hold": edited({60: (0, 9 * T_SETTLE)}),
+            "window not bracketed above, the new value": edited({60: (1, T_SETTLE)}),
+            "clean captures and holds interleave": edited({40: (1, T_SETTLE), 50: (0, 0.0)}),
+            "a resolved point without a clock-to-Q": edited({-20: (1, None)}),
+            "a negative clock-to-Q": edited({-20: (1, -1e-12)}),
+        }
+        for label, points in cases.items():
+            with self.subTest(label):
+                with self.assertRaises(bench_mod.ApertureError):
+                    bench_mod.extract_aperture(points, 1)
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.extract_aperture(good[:2], 1)
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.extract_aperture(good + [dataclasses.replace(good[5])], 1)
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.extract_aperture([dataclasses.replace(p, offset_s=math.nan) for p in good], 1)
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.classify([dataclasses.replace(p, captured_bit=2) for p in good], 1)
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.classify([dataclasses.replace(p, clk_to_q_s=math.inf) for p in good], 1)
+        # The wrong data direction for a sweep: the falling-data sweep's new bit is 0.
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.extract_aperture(synthetic_sweep("down", coarse()), 1)
+
+    def test_plateau_energies_and_union(self):
+        up = synthetic_sweep("up", coarse())
+        down = synthetic_sweep("down", coarse())
+        for p in up + down:
+            p.energy_sample_j = 12e-15 if p.captured_bit == 1 else 6e-15
+        ap_up = bench_mod.extract_aperture(up, 1)
+        ap_down = bench_mod.extract_aperture(down, 0)
+        e_up = bench_mod.plateau_energies(up)
+        self.assertEqual((e_up["e_toggle_j"], e_up["e_hold_j"]), (12e-15, 6e-15))
+        e_down = bench_mod.plateau_energies(down)
+        self.assertEqual((e_down["e_toggle_j"], e_down["e_hold_j"]), (6e-15, 12e-15))
+        union = bench_mod.union_window({"up": ap_up, "down": ap_down})
+        self.assertAlmostEqual(union["start_s"], -50 * PS, places=19)
+        self.assertAlmostEqual(union["end_s"], 60 * PS, places=19)
+        self.assertAlmostEqual(union["aperture_s"], 110 * PS, places=19)
+        self.assertAlmostEqual(union["aperture_inner_s"] / PS, 90, places=9)
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.union_window({"up": ap_up, "down": None})
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.union_window({"up": ap_up})
+        for p in up:
+            p.energy_sample_j = None
+        with self.assertRaises(bench_mod.ApertureError):
+            bench_mod.plateau_energies(up)
+
+
+# ---------------------------------------------------------------------------
+# configuration and decks
+# ---------------------------------------------------------------------------
+
+
+class ConfigTests(unittest.TestCase):
+    def test_committed_bench_loads(self):
+        bench = bench_mod.load_bench(BENCH_PATH)
+        self.assertEqual(
+            [t.name for t in bench.tuples], ["nominal", "slow_hot_low", "fast_cold_high"]
+        )
+        self.assertEqual(
+            [(t.corner, t.temp_c, t.vdd) for t in bench.tuples],
+            [("tt", 25.0, 1.2), ("ss", 125.0, 1.08), ("ff", -40.0, 1.32)],
+        )
+        self.assertEqual(bench.clock["slew_10_90_s"], 1.0e-9)
+        self.assertAlmostEqual(bench.half_swing_s, 0.625e-9)
+        self.assertEqual(bench.sweep["edge_index"], EDGE_INDEX)
+        self.assertEqual(len(bench_mod.coarse_offsets(bench)), 41)
+        self.assertAlmostEqual(bench_mod.coarse_offsets(bench)[20], 0.0, places=18)
+        self.assertEqual(len(bench.design_netlists), 2)
+        self.assertTrue(all(p.is_file() for p in bench.design_netlists))
+        self.assertIn("interp", bench.options)
+        # The ring decks must run past the swept edge and the whole window: the
+        # loaded periods measured in bring-up are 1.13, 2.00 and 0.72 ns.
+        for t, period in zip(bench.tuples, (1.14e-9, 2.0e-9, 0.73e-9)):
+            swept = (
+                0.1418e-9 + (EDGE_INDEX - 1) * period
+                + bench.sweep["hi_s"] + bench.clock["observe_s"]
+            )
+            self.assertGreater(t.ring_tstop_s, swept, "the ring decks must cover the swept edge")
+
+    def _copy(self, mutate):
+        raw = json.loads(BENCH_PATH.read_text())
+        mutate(raw)
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        root = Path(holder.name)
+        testbench = root / "sim" / bench_mod.EXPERIMENT / "testbench"
+        shutil.copytree(SIM_DIR / bench_mod.EXPERIMENT / "testbench", testbench)
+        shutil.copytree(SIM_DIR.parent / "design", root / "design")
+        path = testbench / bench_mod.BENCH_FILENAME
+        path.write_text(json.dumps(raw))
+        return path
+
+    def test_bad_configurations_are_refused(self):
+        cases = {
+            "unknown top-level key": lambda r: r.update(extra=1),
+            "missing fragment": lambda r: r["fragments"].pop("load"),
+            "missing design file": lambda r: r["design_netlists"].append("../../design/none.sp"),
+            "duplicate tuple name": lambda r: r["tuples"].append(dict(r["tuples"][0])),
+            "clock lead shorter than half the ramp": lambda r: r["clock"].update(lead_s=0.6e-9),
+            "observation shorter than the pulse": lambda r: r["clock"].update(observe_s=1.0e-9),
+            "fine step not a divisor of the coarse step": lambda r: r["sweep"].update(
+                fine_step_s=3e-12
+            ),
+            "range not on the coarse grid": lambda r: r["sweep"].update(hi_s=2.05e-10),
+            "sweep range reversed": lambda r: r["sweep"].update(lo_s=2.0e-10),
+            "edge index zero": lambda r: r["sweep"].update(edge_index=0),
+            "periods zero": lambda r: r["sweep"].update(periods=0),
+            "ring amplitude out of range": lambda r: r["checks"].update(min_ring_amplitude=1.5),
+            "hold disturbance out of range": lambda r: r["checks"].update(max_hold_disturbance=0.9),
+            "unknown check": lambda r: r["checks"].update(tolerance=1.0),
+            "non-string option": lambda r: r.update(options=[1]),
+            "empty design list": lambda r: r.update(design_netlists=[]),
+            "tuple field missing": lambda r: r["tuples"][0].pop("ring_tstop_s"),
+        }
+        for label, mutate in cases.items():
+            with self.subTest(label):
+                with self.assertRaises(bench_mod.BenchError):
+                    bench_mod.load_bench(self._copy(mutate))
+
+    def test_duplicate_key_is_refused(self):
+        path = self._copy(lambda r: None)
+        path.write_text(
+            path.read_text().replace('"edge_index": 5', '"edge_index": 5, "edge_index": 4')
+        )
+        with self.assertRaises(bench_mod.BenchError):
+            bench_mod.load_bench(path)
+
+    def test_fractional_picosecond_grid_is_refused_before_composing_decks(self):
+        path = self._copy(lambda raw: raw["sweep"].update(fine_step_s=0.5e-12))
+        with self.assertRaisesRegex(bench_mod.BenchError, "deck ID precision"):
+            bench_mod.load_bench(path)
+
+
+class DeckTests(unittest.TestCase):
+    def setUp(self):
+        self.bench = bench_mod.load_bench(BENCH_PATH)
+        self.tup = self.bench.tuples[0]
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.variant = _fake_pdk.write_fake_pdk(self.root)
+        self.env = _fake_pdk.env(self.variant)
+        self.env.__enter__()
+        self.pdk = bench_mod.sg13g2.find_sg13g2_pdk(SIM_DIR)
+        self.hook = bench_mod.design_hook([p.read_text() for p in self.bench.design_netlists])
+
+    def tearDown(self):
+        self.env.__exit__()
+        self.tmp.cleanup()
+
+    def test_ring_jobs_have_unique_ids_and_their_own_analyses(self):
+        for tup in self.bench.tuples:
+            jobs = bench_mod.ring_jobs(self.bench, tup)
+            ids = [j.point.corner_id for j in jobs]
+            self.assertEqual(len(ids), len(set(ids)))
+            self.assertEqual([j.kind for j in jobs], ["bare", "ref", "ref", "static", "static"])
+            self.assertEqual([j.direction for j in jobs[1:3]], ["up", "down"])
+            self.assertEqual(jobs[0].tb.netlist.name, "bare.sp")
+            self.assertTrue(all(j.tb.netlist.name == "ring.sp" for j in jobs[1:3]))
+            self.assertEqual((jobs[1].tb.params["old"], jobs[2].tb.params["old"]), (0, 1))
+            # A t_clk beyond the run parks the clock low: the reference deck.
+            self.assertGreater(jobs[1].tb.params["t_clk"], tup.ring_tstop_s)
+            self.assertIn(f"tran 2e-12 {tup.ring_tstop_s:g} 0 2e-12", jobs[1].tb.analyses[0])
+            self.assertIn("wrdata wave.txt v(out) v(xs.sa) v(q) i(vvq)", jobs[1].tb.analyses[1])
+            self.assertIn("wrdata wave.txt v(out)", jobs[0].tb.analyses[1])
+            levels = [j.tb.params["d_lev"] for j in jobs[3:]]
+            self.assertEqual(levels, [0.0, tup.vdd])
+            self.assertEqual(jobs[3].tb.netlist.name, "static.sp")
+            self.assertIn("interp", jobs[0].tb.options)
+            self.assertEqual(jobs[0].tb.claim, bench_mod.CLAIM)
+            self.assertTrue(jobs[0].tb.evidence.is_characterization)
+
+    def test_sweep_jobs_params_and_unique_ids(self):
+        t_data = 4.6696e-9
+        offsets = bench_mod.coarse_offsets(self.bench)
+        jobs = []
+        for d in ("up", "down"):
+            jobs += bench_mod.sweep_jobs(self.bench, self.tup, d, t_data, offsets, "c")
+        ids = [j.point.corner_id for j in jobs]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(len(jobs), 2 * len(offsets))
+        up = jobs[0]
+        self.assertEqual(up.tb.params["t_clk"], t_data - offsets[0])  # offset = t_data - t_clk
+        self.assertEqual(up.tb.params["t_half"], self.bench.half_swing_s)
+        self.assertEqual(up.tb.params["t_high"], 2.0e-10)
+        self.assertEqual(up.tb.params["old"], 0)
+        self.assertEqual(jobs[len(offsets)].tb.params["old"], 1)
+        self.assertEqual(
+            up.tb.analyses[0],
+            f"tran 2e-12 {t_data - offsets[0] + 3e-09:g} {t_data - offsets[0] - 7e-10:g} 2e-12",
+        )
+        self.assertEqual(up.tb.analyses[1], "wrdata wave.txt " + " ".join(bench_mod.SWEEP_VECTORS))
+        self.assertEqual(set(up.tb.measure), {"sa_final_v", "q_final_v", "t_end_s"})
+        self.assertTrue(all(j.tb.netlist.name == "ring.sp" for j in jobs))
+        self.assertEqual(up.tag, f"c-up-m{abs(offsets[0]) * 1e12:04.0f}")
+        self.assertEqual((up.direction, up.offset_s, up.t_data_s), ("up", offsets[0], t_data))
+        # The export window starts before the clock ramp and outlasts the pulse.
+        clk, half, high = up.tb.params["t_clk"], up.tb.params["t_half"], up.tb.params["t_high"]
+        self.assertLess(clk - 7e-10, clk - half)
+        self.assertGreater(clk + 3e-09, clk + 3 * half + high)
+        self.assertGreater(up.tb.params["t_stop"], clk + 3 * half + high)
+
+    def test_load_job_geometry(self):
+        job = bench_mod.load_job(self.bench, self.tup, RISE, FALL)
+        g = bench_mod.load_geometry(RISE, FALL, 1.0e-9, 4e-12)
+        self.assertEqual(job.tb.params, g["params"])
+        self.assertIn(f"tran 2e-12 {g['params']['t_stop']:g} 0 2e-12", job.tb.analyses[0])
+        self.assertEqual(job.tb.netlist.name, "load.sp")
+        self.assertEqual([w[2] for w in g["windows"]], ["up", "down", "up", "down"])
+        self.assertTrue(all(w[1] < g["params"]["t_stop"] for w in g["windows"]))
+        self.assertAlmostEqual(g["params"]["t_rise"], RISE / 0.8)
+        self.assertAlmostEqual(g["params"]["t_fall"], FALL / 0.8)
+
+    def test_composed_deck_inlines_the_design_and_takes_parameters(self):
+        t_data = 4.6696e-9
+        job = bench_mod.sweep_jobs(self.bench, self.tup, "up", t_data, [40 * PS], "c")[0]
+        deck = runner.compose_deck(job.tb, self.pdk, job.point, extra_subckts=self.hook)
+        self.assertIn(".subckt sampler d clk q vdd", deck)
+        self.assertIn(".subckt sro_ring out vdd PARAMS: na=0 nt=2p", deck)
+        self.assertIn("XCN3 c1 c0 0 0 sg13_lv_nmos w=0.30u l=0.15u", deck)
+        self.assertIn("pre_osdi", deck)
+        self.assertAlmostEqual(job.tb.params["t_clk"], 4.6296e-9, places=18)
+        self.assertIn(".param t_clk=4.629", deck)
+        self.assertIn(".param old=0", deck)
+        self.assertIn(".options interp", deck)
+        self.assertIn(f".temp {self.tup.temp_c!r}", deck)
+        self.assertIn(".lib ", deck)
+        self.assertIn("v(xs.sa)={old*vdd_val}", job.tb.netlist.read_text())
+        self.assertEqual(deck.count(".control"), 2)  # the OSDI prelude and the measurement
+        portable = runner.compose_deck(
+            job.tb, self.pdk, job.point, extra_subckts=self.hook, portable=True
+        )
+        self.assertIn(f"$PDK_ROOT/{self.pdk.variant}/", portable)
+        self.assertIn("frozen/ring.sp", portable)
+        self.assertNotIn(str(self.variant), portable)
+        ref = bench_mod.ring_jobs(self.bench, self.tup)[2]
+        deck = runner.compose_deck(ref.tb, self.pdk, ref.point, extra_subckts=self.hook)
+        self.assertIn(".param old=1", deck)
+        self.assertNotIn(".options interp\n.options interp", deck)
+
+    def test_an_absent_experiment_is_a_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = bench_mod.run_bench(Path(tmp) / "nowhere", tuples="nominal")
+            self.assertEqual(report["exit"], bench_mod.EXIT_USAGE)
+            self.assertIn("No such file", report["reason"])
+
+
+# ---------------------------------------------------------------------------
+# the whole bench on synthetic waveforms
+# ---------------------------------------------------------------------------
+
+
+class EndToEndTests(unittest.TestCase):
+    """The whole bench on a temporary copy of the experiment, with the
+    simulator and the fleet injected."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        sim = self.root / "sim"
+        (sim / bench_mod.EXPERIMENT).mkdir(parents=True)
+        shutil.copytree(
+            SIM_DIR / bench_mod.EXPERIMENT / "testbench", sim / bench_mod.EXPERIMENT / "testbench"
+        )
+        shutil.copytree(SIM_DIR.parent / "design", self.root / "design")
+        bench_path = sim / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
+        raw = json.loads(bench_path.read_text())
+        raw["sweep"].update(lo_s=-6.0e-11, hi_s=6.0e-11)
+        bench_path.write_text(json.dumps(raw))
+        shutil.copy(SIM_DIR / "pdk.json", sim / "pdk.json")
+        shutil.copy(SIM_DIR / "toolchain.json", sim / "toolchain.json")
+        self.variant = _fake_pdk.write_fake_pdk(self.root)
+        self.env = _fake_pdk.env(self.variant)
+        self.env.__enter__()
+        self.sim = sim
+
+    def tearDown(self):
+        self.env.__exit__()
+        self.tmp.cleanup()
+
+    def _run(self, backend="local", **kwargs):
+        injections = dict(
+            which=lambda name: f"/fake/bin/{name}",
+            osdi_support=lambda: (True, "fake osdi"),
+            ngspice_version=lambda: "ngspice-47",
+            run_point=fake_run_point(),
+        )
+        injections.update(kwargs)
+        return bench_mod.run_bench(self.sim, self.root / "scratch", backend=backend, **injections)
+
+    def _record_text(self, report):
+        path = self.sim / bench_mod.EXPERIMENT / "records" / f"{report['record_id']}.md"
+        self.assertTrue(path.is_file())
+        return path.read_text()
+
+    def test_no_write_run_passes_and_records_nothing(self):
+        report = self._run(no_write=True)
+        self.assertEqual(report["status"], "pass", report.get("reason"))
+        self.assertFalse((self.sim / bench_mod.EXPERIMENT / "records").exists())
+        self.assertFalse((self.sim / bench_mod.EXPERIMENT / "corners").exists())
+        self.assertTrue(report["checks"])
+        self.assertEqual([c for c in report["checks"] if not c["pass"]], [])
+        self.assertEqual(len(report["_outcomes"]), 3 * (26 + 36))
+
+    def test_measured_window_matches_the_synthetic_sampler(self):
+        report = self._run(no_write=True)
+        for r in report["tuples"]:
+            with self.subTest(r["tuple"]):
+                up, down = r["directions"]["up"]["aperture"], r["directions"]["down"]["aperture"]
+                self.assertAlmostEqual(up["last_clean_capture_offset_s"], -41 * PS, places=19)
+                self.assertAlmostEqual(up["first_clean_hold_offset_s"], -15 * PS, places=19)
+                self.assertAlmostEqual(up["aperture_s"], 26 * PS, places=19)
+                self.assertAlmostEqual(up["aperture_inner_s"], 24 * PS, places=19)
+                self.assertAlmostEqual(up["nominal_clk_to_q_s"], 381 * PS, delta=1 * PS)
+                self.assertEqual(up["unresolved_offsets_s"], [])
+                self.assertEqual(len(down["unresolved_offsets_s"]), 1)
+                self.assertAlmostEqual(down["last_clean_capture_offset_s"], 40 * PS, places=19)
+                self.assertAlmostEqual(down["first_clean_hold_offset_s"], 56 * PS, places=19)
+                self.assertAlmostEqual(down["aperture_s"], 16 * PS, places=19)
+                self.assertAlmostEqual(r["union"]["start_s"], -41 * PS, places=19)
+                self.assertAlmostEqual(r["union"]["end_s"], 56 * PS, places=19)
+                self.assertAlmostEqual(r["union"]["aperture_s"], 97 * PS, places=19)
+                sizing = r["sizing"]
+                self.assertAlmostEqual(sizing["ratio_union"], T_LOADED / (2 * 97 * PS), places=6)
+                self.assertAlmostEqual(sizing["ratio"]["up"], T_LOADED / (2 * 26 * PS), places=6)
+                self.assertAlmostEqual(sizing["ratio"]["down"], T_LOADED / (2 * 16 * PS), places=6)
+                self.assertEqual(sizing["margin"], bench_mod.SIZING_MARGIN)
+                self.assertTrue(sizing["holds"])
+                self.assertAlmostEqual(r["ring"]["t0_loaded_s"] / T_LOADED, 1.0, places=6)
+                self.assertAlmostEqual(r["ring"]["t0_bare_s"] / T_BARE, 1.0, places=6)
+                self.assertAlmostEqual(r["ring"]["rise_slew_s"] / RISE, 1.0, places=2)
+                # The boxcar pulse's edges may fall on either side of a sample.
+                sample = I_TOGGLE * 2e-12 * r["vdd"]
+                self.assertAlmostEqual(
+                    r["energy"]["e_toggle_j"], I_TOGGLE * T_PULSE * r["vdd"], delta=2 * sample
+                )
+                self.assertAlmostEqual(
+                    r["energy"]["e_hold_j"], I_HOLD * T_PULSE * r["vdd"], delta=2 * sample
+                )
+                self.assertAlmostEqual(
+                    r["energy"]["p_tracking_w"], -I_TRACK * r["vdd"], delta=1e-16
+                )
+                self.assertAlmostEqual(r["energy"]["p_static_w"], -I_STATIC * r["vdd"], places=20)
+                self.assertAlmostEqual(
+                    r["energy"]["e_per_sample_at_fs_j"],
+                    r["energy"]["e_sample_balanced_j"] - I_TRACK * r["vdd"] / 8e6,
+                    delta=1e-23,
+                )
+                # A trapezoid over the ramp's two corners loses about a sample's worth.
+                self.assertAlmostEqual(r["load"]["c_up_f"] / C_PIN, 1.0, delta=0.01)
+                self.assertAlmostEqual(r["load"]["c_down_f"] / C_PIN, 1.0, delta=0.01)
+                self.assertEqual(len(r["directions"]["up"]["points"]), 13 + 18)
+                self.assertTrue(r["fine_pass"])
+                self.assertEqual(
+                    [c["name"] for c in r["checks"]][:3],
+                    [
+                        "ring_reaches_both_rails",
+                        "ring_period_settled",
+                        "sampler_holds_between_edges",
+                    ],
+                )
+        self.assertEqual(
+            [c["name"] for c in report["checks"]],
+            [
+                "ring_reaches_both_rails",
+                "ring_period_settled",
+                "sampler_holds_between_edges",
+                "window_bracketed_up",
+                "plateau_delay_stable_up",
+                "data_edge_unchanged_by_pulse_up",
+                "fine_pass_resolved_boundaries_up",
+                "window_bracketed_down",
+                "plateau_delay_stable_down",
+                "data_edge_unchanged_by_pulse_down",
+                "fine_pass_resolved_boundaries_down",
+                "ring_period_covers_aperture",
+            ]
+            * 3,
+        )
+
+    def test_recorded_run_writes_an_append_only_record(self):
+        report = self._run()
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        experiment = self.sim / bench_mod.EXPERIMENT
+        text = self._record_text(report)
+        for needle in (
+            "CHARACTERIZED",
+            "CHARACTERIZATION, not acceptance",
+            "`tt` / 25 C / 1.20 V",
+            "`ss` / 125 C / 1.08 V",
+            "`ff` / -40 C / 1.32 V",
+            "Subset of the mandated PVT matrix",
+            "ngspice-47",
+            "sim/sampler-aperture/testbench/bench.json",
+            "Resolution criterion",
+            "A noise-free transient has no thermal noise",
+            "design/sampler/sampler.sp",
+            "design/starved-ring/sro_ring.sp",
+            "Union window",
+            "`T_0` / (2 `A_s`) = ",
+            "Points within 60 ps of the window",
+            "unresolved",
+            "local `ngspice -b` on the submitting host",
+        ):
+            self.assertIn(needle, text)
+        self.assertNotIn("**FAIL**", text)
+        self.assertIn("Process: tt, ss, ff", text)
+        self.assertIn("42 of 45 combinations absent", text)
+        self.assertNotIn("ff/-40 C/1.32 V", text)
+        self.assertIn("3 PVT tuples, with 186 offset-sweep decks", text)
+        bundle = experiment / "corners" / report["record_id"]
+        self.assertFalse((bundle / "INCOMPLETE").exists())
+        evidence = json.loads((bundle / "evidence" / "sampler-aperture.json").read_text())
+        self.assertEqual(len(evidence["tuples"]), 3)
+        self.assertIn(evidence["criterion"], text)
+        self.assertEqual(len(evidence["design_sha256"]), 2)
+        snapshot = (bundle / "design-snapshot.sp").read_text()
+        self.assertIn(".subckt sampler d clk q vdd", snapshot)
+        self.assertIn(".subckt sro_ring out vdd PARAMS: na=0 nt=2p", snapshot)
+        # 5 ring decks per tuple, then per tuple the load deck, 26 coarse and 36 fine sweep decks.
+        self.assertEqual(len(list((bundle / "units").glob("*.spice"))), 3 * 5 + 3 * (1 + 26 + 36))
+        self.assertEqual(len(list((bundle / "units").glob("*.log"))), 3 * 5 + 3 * (1 + 26 + 36))
+        self.assertEqual(text.count("- `tt-c-up-"), 13)
+        self.assertEqual(text.count("- `tt-c-down-"), 13)
+        self.assertEqual(text.count("- `tt-f-"), 36)
+        before = text
+        with self.assertRaises(report_mod.RecordExists):
+            report_mod.write_record(
+                {"record_id": report["record_id"], "experiment": bench_mod.EXPERIMENT}, experiment
+            )
+        self.assertEqual(self._record_text(report), before)
+
+    def test_recorded_local_decks_replay_after_the_checkout_moves(self):
+        experiment = self.sim / bench_mod.EXPERIMENT
+        original_fragments = {
+            path.name: path.read_bytes() for path in (experiment / "testbench").glob("*.sp")
+        }
+        executed = {}
+
+        def simulate(argv, *, cwd, **kwargs):
+            deck = Path(argv[-1])
+            deck_bytes = deck.read_bytes()
+            text = deck_bytes.decode()
+            includes = [line.split('"')[1] for line in text.splitlines()
+                        if line.startswith('.include "frozen/')]
+            self.assertEqual(len(includes), 1)
+            fragment = Path(cwd) / includes[0]
+            self.assertEqual(fragment.read_bytes(), original_fragments[fragment.name])
+            executed.setdefault(deck.name, deck_bytes)
+            self.assertEqual(deck_bytes, executed[deck.name])
+            kind, params, tran, measures, direction = parse_deck(text)
+            t_data = data_edge(direction) if direction else None
+            t, vectors, values = synthetic(kind, params, tran, params["vdd_val"], direction, t_data)
+            (Path(cwd) / "wave.txt").write_text(wave_text(t, vectors))
+            return subprocess.CompletedProcess(argv, 0, measure_lines(measures, values), "")
+
+        with mock.patch.object(runner, "subprocess") as process:
+            process.run.side_effect = simulate
+            report = self._run(tuples="nominal", run_point=runner.run_point)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        bundle = experiment / "corners" / report["record_id"]
+        moved_bundle = bundle.rename(self.root / "moved-bundle")
+        shutil.rmtree(self.sim)
+        shutil.rmtree(self.root / "design")
+        shutil.rmtree(self.root / "scratch")
+
+        units = moved_bundle / "units"
+        decks = sorted(units.glob("*.spice"))
+        self.assertEqual({deck.name for deck in decks}, executed.keys())
+        self.assertTrue(decks)
+        for deck in decks:
+            with self.subTest(deck=deck.name):
+                self.assertNotIn(str(self.sim), deck.read_text())
+                self.assertEqual(simulate(["ngspice", "-b", deck], cwd=units).returncode, 0)
+
+    def test_local_parallel_records_the_same_requests_used_for_execution(self):
+        klt = FakeFleet()
+        report = self._run(
+            backend=klt_request.LOCAL_PARALLEL, tuples="nominal", max_workers=6,
+            run_point=mock.Mock(side_effect=AssertionError("expected klt execution")), submitter=klt,
+        )
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertTrue(report["toolchain"]["conforms"])
+        self.assertEqual(klt.backends, [klt_request.LOCAL_PARALLEL] * 3)
+        self.assertEqual(klt.pdk_roots, [self.variant.parent] * 3)
+        self.assertEqual([len(request["decks"]) for request in klt.calls], [5, 27, 36])
+        units = self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"] / "units"
+        for request, phase in zip(klt.calls, report["_dispatches"]):
+            self.assertEqual(request["backend"], klt_request.LOCAL_PARALLEL)
+            self.assertEqual(request["options"]["max_workers"], 6)
+            self.assertEqual(phase["resolved"], klt_request.LOCAL_PARALLEL)
+            self.assertEqual(phase["max_workers"], 6)
+            path = units / f"{phase['phase']}-klt-request.json"
+            self.assertEqual(json.loads(path.read_text()), request)
+        self.assertIn("`klt sim --backend local-parallel`", self._record_text(report))
+
+    def test_a_sampler_that_never_captures_fails_the_record(self):
+        def never_captures(tb, pdk, point, workdir, **kwargs):
+            result = fake_run_point()(tb, pdk, point, workdir, **kwargs)
+            if kind_of(tb) == "sweep" and tb.params["old"] == 0:
+                path = Path(workdir) / "wave.txt"
+                rows = [line.split() for line in path.read_text().splitlines()]
+                for row in rows:
+                    row[7] = "0.000000000e+00"  # the slave node stays at the old bit
+                path.write_text("\n".join(" ".join(r) for r in rows) + "\n")
+            return result
+
+        report = self._run(run_point=never_captures)
+        self.assertEqual(report["status"], "fail")
+        self.assertEqual(report["exit"], bench_mod.EXIT_FAIL)
+        failed = [c["name"] for c in report["checks"] if not c["pass"]]
+        self.assertEqual(failed, ["window_bracketed_up"] * 3)
+        text = self._record_text(report)
+        self.assertIn("**FAIL** `window_bracketed_up`", text)
+        self.assertIn("- **Window `up`**: not resolved: no capture of the new value", text)
+        self.assertNotIn("`T_0` / (2 `A_s`) = ", text)  # no union window, so no sizing comparison
+        bundle = self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"]
+        # No fine pass runs for a tuple whose window is not bracketed.
+        self.assertEqual(len(list((bundle / "units").glob("tt-f-*.spice"))), 0)
+
+    def test_a_stuck_output_fails_even_when_the_slave_node_captures(self):
+        def output_stuck_low(tb, pdk, point, workdir, **kwargs):
+            result = fake_run_point()(tb, pdk, point, workdir, **kwargs)
+            if kind_of(tb) == "sweep":
+                path = Path(workdir) / bench_mod.WAVE_FILE
+                rows = [line.split() for line in path.read_text().splitlines()]
+                for row in rows:
+                    row[9] = "0.000000000e+00"  # loaded Q
+                path.write_text("\n".join(" ".join(row) for row in rows) + "\n")
+            return result
+
+        report = self._run(tuples="nominal", no_write=True, run_point=output_stuck_low)
+        self.assertEqual(report["exit"], bench_mod.EXIT_FAIL)
+        up = report["tuples"][0]["directions"]["up"]
+        self.assertIn("no capture of the new value verified at Q", up["error"])
+        self.assertTrue(any(p["captured_bit"] == 1 and not p["q_valid"] for p in up["points"]))
+
+    def test_worker_drift_in_an_earlier_phase_is_refused_or_recorded(self):
+        for allow in (False, True):
+            with self.subTest(allow=allow):
+                fleet = FakeFleet(pdk_versions=("0.2.0", "0.3.0", "0.3.0"))
+                report = self._run(
+                    tuples="nominal", backend=None, submitter=fleet, allow_toolchain_drift=allow
+                )
+                if allow:
+                    self.assertEqual(report["status"], "characterized", report.get("reason"))
+                    self.assertFalse(report["toolchain"]["conforms"])
+                    self.assertIn("Fleet worker (ring) pdk: pinned 0.3.0, found 0.2.0",
+                                  self._record_text(report))
+                else:
+                    self.assertEqual(report["exit"], bench_mod.EXIT_DRIFT)
+                    self.assertIn("fleet worker toolchain drift: ring:", report["reason"])
+                    self.assertIn("0.2.0", report["reason"])
+                    self.assertTrue(
+                        (self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"]
+                         / "INCOMPLETE").is_file()
+                    )
+
+    def test_local_parallel_engine_drift_in_an_earlier_phase_is_refused_or_recorded(self):
+        for allow in (False, True):
+            with self.subTest(allow=allow):
+                report = self._run(
+                    backend=klt_request.LOCAL_PARALLEL,
+                    tuples="nominal",
+                    submitter=FakeFleet(engine_versions=("45", "47", "47")),
+                    allow_toolchain_drift=allow,
+                )
+                experiment = self.sim / bench_mod.EXPERIMENT
+                bundle = experiment / "corners" / report["record_id"]
+                if allow:
+                    self.assertEqual(report["status"], "characterized", report.get("reason"))
+                    self.assertEqual(report["exit"], bench_mod.EXIT_OK)
+                    self.assertFalse(report["toolchain"]["conforms"])
+                    drift, = report["toolchain"]["worker"]["drift"]
+                    self.assertEqual(
+                        (drift["phase"], drift["tool"], drift["found"]), ("ring", "ngspice", "45")
+                    )
+                    text = self._record_text(report)
+                    self.assertIn("Toolchain pins: **DRIFTED**", text)
+                    self.assertIn("klt local-parallel (ring) ngspice: pinned >= 46, found 45", text)
+                    evidence = json.loads(
+                        (bundle / "evidence" / f"{bench_mod.EXPERIMENT}.json").read_text()
+                    )
+                    self.assertEqual(evidence["toolchain"], report["toolchain"])
+                else:
+                    self.assertEqual(report["exit"], bench_mod.EXIT_DRIFT)
+                    self.assertIn("klt local-parallel toolchain drift: ring: ngspice", report["reason"])
+                    self.assertIn("found 45", report["reason"])
+                    self.assertIn(report["reason"], (bundle / "INCOMPLETE").read_text())
+                    self.assertFalse(
+                        (experiment / "records" / f"{report['record_id']}.md").exists()
+                    )
+
+    def test_a_dropped_waveform_fails_the_bench_without_a_record(self):
+        fleet = FakeFleet(drop=("wave.txt",))
+        report = self._run(backend=None, run_point=fake_run_point(), submitter=fleet)
+        self.assertEqual(report["status"], "fail")
+        self.assertIn("is not ok", report["reason"])
+        self.assertIn("missing output(s): wave.txt", report["reason"])
+        self.assertFalse((self.sim / bench_mod.EXPERIMENT / "records").exists())
+        bundle = self.sim / bench_mod.EXPERIMENT / "corners"
+        self.assertTrue(any((b / "INCOMPLETE").is_file() for b in bundle.iterdir()))
+
+    def test_missing_pdk_skips_a_disposable_run_and_fails_a_recorded_one(self):
+        skipped = self._run(which=lambda name: None, no_write=True)
+        self.assertIn("not found on PATH", skipped["skipped"])
+        self.assertEqual(skipped["exit"], bench_mod.EXIT_OK)
+        recorded = self._run(which=lambda name: None)
+        self.assertEqual(recorded["exit"], bench_mod.EXIT_FAIL)
+        self.assertIn("not found on PATH", recorded["skipped"])
+
+    def test_unknown_tuple_is_a_usage_error(self):
+        with self.assertRaises(bench_mod.BenchError):
+            self._run(no_write=True, tuples="nowhere")
+
+    def test_one_tuple_at_a_time(self):
+        report = self._run(no_write=True, tuples="slow_hot_low")
+        self.assertEqual(report["status"], "pass", report.get("reason"))
+        self.assertEqual([r["tuple"] for r in report["tuples"]], ["slow_hot_low"])
+
+    def test_multi_deck_phases_go_to_the_fleet_as_one_request_each(self):
+        fleet = FakeFleet()
+        report = self._run(
+            backend=None,
+            run_point=AssertionError("a multi-deck phase must not run locally"),
+            submitter=fleet,
+        )
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        # One request for the ring decks, then per tuple one for the coarse pass
+        # (load deck included) and one for the fine pass.
+        self.assertEqual([len(c["decks"]) for c in fleet.calls], [15, 27, 36, 27, 36, 27, 36])
+        ids = [d["id"] for c in fleet.calls for d in c["decks"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(
+            [d["id"] for d in fleet.calls[0]["decks"]][:5],
+            [
+                "tt-bare_25c_1.20v",
+                "tt-ref-up_25c_1.20v",
+                "tt-ref-down_25c_1.20v",
+                "tt-static0_25c_1.20v",
+                "tt-static1_25c_1.20v",
+            ],
+        )
+        self.assertTrue(all(d["outputs"] == ["wave.txt"] for c in fleet.calls for d in c["decks"]))
+        self.assertTrue(
+            all(c["options"] == {"timeout_s": bench_mod.DEFAULT_TIMEOUT_S} for c in fleet.calls)
+        )
+        self.assertTrue(
+            all(
+                c["batch"] == {"capacity_wait_s": klt_request.DEFAULT_CAPACITY_WAIT_S}
+                for c in fleet.calls
+            )
+        )
+        self.assertTrue(all("pdk" in c["models"] for c in fleet.calls))
+        text = self._record_text(report)
+        self.assertIn("batch job job-abc", text)
+        bundle = self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"]
+        self.assertTrue((bundle / "units" / "coarse-nominal-klt-request.json").is_file())
+        self.assertTrue((bundle / "units" / "fine-nominal-klt-report.json").is_file())
+        self.assertIn("klt sim job job-abc", text)
+        units = bundle / "units"
+        self.assertEqual(len(list(units.glob("*-klt-request.json"))), 7)
+        for request in units.glob("*-klt-request.json"):
+            for deck in json.loads(request.read_text())["decks"]:
+                source = (units / deck["deck"]).read_text()
+                includes = [line.split('"')[1] for line in source.splitlines()
+                            if line.startswith('.include "frozen/')]
+                self.assertEqual(len(includes), 1)
+                fragment = units / includes[0]
+                self.assertEqual(
+                    fragment.read_bytes(),
+                    (self.sim / bench_mod.EXPERIMENT / "testbench" / fragment.name).read_bytes(),
+                )
+
+
+# ---------------------------------------------------------------------------
+# the command line
+# ---------------------------------------------------------------------------
+
+
+class CliTests(unittest.TestCase):
+    def test_local_parallel_arguments_reach_the_bench(self):
+        with (
+            mock.patch.object(bench_mod, "run_bench", return_value={"exit": 0}) as run,
+            mock.patch("builtins.print"),
+        ):
+            self.assertEqual(
+                bench_mod.main(["--backend", "local-parallel", "--max-workers", "6", "--json"]), 0
+            )
+        self.assertEqual(run.call_args.kwargs["backend"], klt_request.LOCAL_PARALLEL)
+        self.assertEqual(run.call_args.kwargs["max_workers"], 6)
+
+    def test_usage_errors_and_json(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as tmp:
+            nowhere = str(Path(tmp) / "nowhere")
+            buffer, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(errors):
+                code = bench_mod.main(["--sim-dir", nowhere])
+            self.assertEqual(code, bench_mod.EXIT_USAGE)
+            self.assertIn("error:", errors.getvalue())
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                code = bench_mod.main(["--sim-dir", nowhere, "--json"])
+            self.assertEqual(code, bench_mod.EXIT_USAGE)
+            self.assertIn("No such file", json.loads(buffer.getvalue())["reason"])
+
+
+if __name__ == "__main__":
+    unittest.main()

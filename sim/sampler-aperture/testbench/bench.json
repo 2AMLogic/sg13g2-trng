@@ -1,0 +1,78 @@
+{
+  "_comment": [
+    "Sampler-aperture bench parameters (issue #31). CHARACTERIZATION ONLY: nothing here",
+    "accepts a spec row. Run from sim/ with `python3 -m harness.sampler_aperture`.",
+    "  design_netlists   paths relative to this directory, inlined into every deck after the",
+    "                    OSDI prelude: the starved ring whose output node is sampled, then the",
+    "                    candidate sampler cell. The fragments under testbench/ hold only the",
+    "                    bench's own stimulus.",
+    "  tuples            the three fixed tuples of spec/target-spec.md (Mismatch corner",
+    "                    selection); corner is a harness corner name. ring_tstop_s is how long",
+    "                    the ring decks (bare, loaded reference) run: long enough for the",
+    "                    swept edge plus the whole sweep range and the observation window.",
+    "  clock             the clock pin's stimulus, the spec's external boundary (Loads and",
+    "                    inputs): slew_10_90_s 1 ns is the slowest input slew the boundary",
+    "                    allows, so the worst case for the cell; high_s is the pulse's high",
+    "                    time after its ramp; lead_s is exported before the clock pin's 50 %",
+    "                    crossing and must exceed half the full-swing ramp; observe_s is",
+    "                    exported after it and must exceed the pulse's whole extent.",
+    "  sweep             the data-to-clock offset grid: lo_s..hi_s at coarse_step_s, then",
+    "                    fine_step_s inside the two coarse intervals that bracket the window.",
+    "                    edge_index picks which ring edge of each kind after start-up is the",
+    "                    data edge (the ring's period is settled by the fifth); periods is how",
+    "                    many trailing periods give T_0, the slews and the tracking power.",
+    "  transient         solver settings shared with the jitter-energy bench; interp writes",
+    "                    the solution on the tstep grid, so an exported waveform is tstep_s",
+    "                    samples. static_tstop_s and load_settle_s belong to the cell-alone",
+    "                    decks.",
+    "  checks            the bench's own checks: min_ring_amplitude (fraction of VDD the",
+    "                    ring output must reach, both rails); max_period_spread (spread of the",
+    "                    trailing periods over their mean); max_plateau_spread (spread of the",
+    "                    setup plateau's clock-to-Q over its median); max_edge_shift_s (how far",
+    "                    the sampling pulse may move the swept ring edge); max_hold_disturbance",
+    "                    (fraction of VDD the slave may leave its rail while the clock is parked)."
+  ],
+  "design_netlists": [
+    "../../design/starved-ring/sro_ring.sp",
+    "../../design/sampler/sampler.sp"
+  ],
+  "fragments": {
+    "ring": "testbench/ring.sp",
+    "bare": "testbench/bare.sp",
+    "load": "testbench/load.sp",
+    "static": "testbench/static.sp"
+  },
+  "tuples": [
+    {"name": "nominal", "corner": "tt", "temp_c": 25, "vdd": 1.2, "ring_tstop_s": 1.2e-8},
+    {"name": "slow_hot_low", "corner": "ss", "temp_c": 125, "vdd": 1.08, "ring_tstop_s": 1.6e-8},
+    {"name": "fast_cold_high", "corner": "ff", "temp_c": -40, "vdd": 1.32, "ring_tstop_s": 9.0e-9}
+  ],
+  "clock": {
+    "slew_10_90_s": 1.0e-9,
+    "high_s": 2.0e-10,
+    "lead_s": 7.0e-10,
+    "observe_s": 3.0e-9
+  },
+  "sweep": {
+    "lo_s": -2.0e-10,
+    "hi_s": 2.0e-10,
+    "coarse_step_s": 1.0e-11,
+    "fine_step_s": 1.0e-12,
+    "edge_index": 5,
+    "periods": 6
+  },
+  "transient": {
+    "tstep_s": 2.0e-12,
+    "tmax_s": 2.0e-12,
+    "static_tstop_s": 5.0e-9,
+    "load_settle_s": 1.0e-9
+  },
+  "checks": {
+    "min_ring_amplitude": 0.9,
+    "max_period_spread": 0.005,
+    "max_plateau_spread": 0.10,
+    "max_edge_shift_s": 5.0e-12,
+    "max_hold_disturbance": 0.10
+  },
+  "options": ["reltol=1e-5", "abstol=1e-14", "vntol=1e-9", "interp"]
+}
