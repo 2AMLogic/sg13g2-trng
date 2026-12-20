@@ -4,14 +4,14 @@
 The digital partition's synthesis and multi-corner STA records
 (``flow/synthesize-report.json``, ``flow/sta-report.json``) are evidence
 only while they still describe the committed RTL and the committed mapped
-netlist. This module re-derives, in pure Python, the hash checks the pinned
+netlist. This module re-derives, in pure Python, the freshness checks the pinned
 ``klt`` contracts define for exactly that question:
 
 - ``klt synthesize --check REPORT --skip-deck --netlist FILE``
   (klayout-tools ``docs/cli/synthesize.md``, "Cheap mode (default)" and
   "``--skip-deck``"): the report's ``provenance.input.content_hash`` over
   the request's RTL sources, and its ``netlist_sha256`` over the committed
-  netlist;
+  netlist, plus the effective parameter, define and ABC mapping settings;
 - ``klt sta --check REPORT`` (``docs/cli/sta.md``, "``--check`` /
   ``--rerun``"): ``provenance.input.content_hash`` over the analysed
   netlist.
@@ -76,6 +76,9 @@ CORNERS = (
 )
 #: The RATE row's baseline sample clock, ``f_s`` = 8.0 MHz on ``clk``.
 CLOCK_PERIOD_NS = 125.0
+# The external boundary in spec/target-spec.md, in the Liberty deck's units.
+INPUT_TRANSITION_NS = 0.75  # 1 ns at 10–90% scaled to the deck's 20–80%.
+OUTPUT_LOAD_PF = 0.05  # 50 fF.
 #: Above any real slack in ns and below OpenSTA's unconstrained ``1e+39``.
 UNCONSTRAINED_SENTINEL = 1e30
 LATCH_WARNING_CATEGORIES = ("latch_inferred", "netlist_behavioural_latch")
@@ -373,8 +376,9 @@ def _tool_provenance_problems(
     else:
         _expect(problems, where, "provenance.pdk.name", pdk.get("name"), PDK_VARIANT)
         version = pdk.get("version")
-        if pdk_version is not None and (
-            not isinstance(version, str) or pdk_version not in version
+        if pdk_version is not None and version not in (
+            f"fetched:{pdk_version}",
+            f"store:{pdk_version}",
         ):
             problems.append(
                 f"{where}: provenance.pdk.version is {version!r}, which does "
@@ -384,8 +388,85 @@ def _tool_provenance_problems(
     return pdk if isinstance(pdk, dict) else None
 
 
+def _synthesize_settings_problems(
+    root: Path, request: dict, report: dict, problems: list[str]
+) -> None:
+    """Compare elaboration overrides and ABC mapping as in klt's cheap check."""
+    for field, value_types in (
+        ("parameters", (int, str)),
+        ("defines", (str, type(None))),
+    ):
+        current = request.get(field)
+        recorded = report.get(field)
+        current = {} if current is None else current
+        recorded = {} if recorded is None else recorded
+        for where, settings in ((SYNTH_REQUEST, current), (SYNTH_REPORT, recorded)):
+            if not isinstance(settings, dict) or any(
+                type(value) not in value_types for value in settings.values()
+            ):
+                problems.append(f"{where}: {field} is not a valid override object")
+                break
+        else:
+            _expect(problems, SYNTH_REPORT, field, recorded, current)
+
+    mapping = request.get("synthesis", {})
+    if not isinstance(mapping, dict):
+        problems.append(f"{SYNTH_REQUEST}: synthesis is not an object")
+        return
+    fast = mapping.get("abc_fast", False)
+    if not isinstance(fast, bool):
+        problems.append(f"{SYNTH_REQUEST}: synthesis.abc_fast is not a boolean")
+        return
+    script_hash = None
+    passes = ["synth_internal", "liberty"] if fast else []
+    if "abc_script" in mapping:
+        script = mapping["abc_script"]
+        if not isinstance(script, str) or not script or "abc_fast" in mapping:
+            problems.append(
+                f"{SYNTH_REQUEST}: synthesis.abc_script needs a file path and "
+                "cannot be combined with synthesis.abc_fast"
+            )
+            return
+        try:
+            script_hash = sha256_file((root / SYNTH_REQUEST).parent / script)
+        except (OSError, ValueError) as exc:
+            problems.append(f"{SYNTH_REQUEST}: cannot read synthesis.abc_script: {exc}")
+            return
+        passes = ["liberty"]
+
+    # Older reports omit the mapping block for default ABC mapping. The
+    # report's script path is descriptive. A rename preserves the mapping.
+    recorded = report.get(
+        "synthesis", {"abc_fast": False, "abc_script": None, "reduced_passes": []}
+    )
+    match recorded:
+        case {
+            "abc_fast": bool() as recorded_fast,
+            "abc_script": None,
+            "reduced_passes": recorded_passes,
+        }:
+            recorded_hash = None
+        case {
+            "abc_fast": False,
+            "abc_script": {"path": str() as path, "sha256": str() as recorded_hash},
+            "reduced_passes": recorded_passes,
+        } if path and not Path(path).is_absolute():
+            recorded_fast = False
+        case _:
+            problems.append(f"{SYNTH_REPORT}: synthesis is not a valid mapping record")
+            return
+    _expect(
+        problems,
+        SYNTH_REPORT,
+        "synthesis (abc_fast, abc_script SHA-256, reduced_passes)",
+        (recorded_fast, recorded_hash, recorded_passes),
+        (fast, script_hash, passes),
+    )
+
+
 def _synthesize_report_problems(
     root: Path,
+    request: object,
     report: object,
     sources: list[Path],
     counts: Counter,
@@ -402,8 +483,8 @@ def _synthesize_report_problems(
     _expect(problems, where, "status", report.get("status"), "ok")
     _expect(problems, where, "engine", report.get("engine"), "yosys")
     _expect(problems, where, "hdl_toplevel", report.get("hdl_toplevel"), TOP)
-    _expect(problems, where, "parameters", report.get("parameters"), {})
-    _expect(problems, where, "defines", report.get("defines"), {})
+    if isinstance(request, dict):
+        _synthesize_settings_problems(root, request, report, problems)
     timing = report.get("timing")
     target = timing.get("delay_target_ps") if isinstance(timing, dict) else None
     _expect(problems, where, "timing.delay_target_ps", target, CLOCK_PERIOD_NS * 1000)
@@ -582,6 +663,28 @@ def _sta_request_problems(request: object, problems: list[str]) -> dict:
         constraints.get("clock_period_ns"),
         CLOCK_PERIOD_NS,
     )
+    for scalar, per_port, expected in (
+        ("input_transition_ns", "input_transitions", INPUT_TRANSITION_NS),
+        ("output_load_pf", "output_loads", OUTPUT_LOAD_PF),
+    ):
+        _expect(
+            problems, where, f"constraints.{scalar}", constraints.get(scalar), expected
+        )
+        overrides = constraints.get(per_port)
+        if overrides is None:
+            continue
+        if not isinstance(overrides, dict):
+            problems.append(f"{where}: constraints.{per_port} is not an object")
+            continue
+        for port, value in overrides.items():
+            _expect(
+                problems, where, f"constraints.{per_port}[{port!r}]", value, expected
+            )
+    for field in ("driving_cell", "clock_driving_cell", "clock_transition_ns"):
+        _expect(problems, where, f"constraints.{field}", constraints.get(field), None)
+    driving_cells = constraints.get("driving_cells")
+    if driving_cells is not None:
+        _expect(problems, where, "constraints.driving_cells", driving_cells, {})
     for field in IO_DELAY_FIELDS:
         _expect(
             problems,
@@ -758,6 +861,7 @@ def _sta_report_problems(
     synth_pdk: dict | None,
     synth_netlist_sha256: object,
     pin: str | None,
+    pdk_version: str | None,
     problems: list[str],
 ) -> None:
     where = STA_REPORT
@@ -839,7 +943,7 @@ def _sta_report_problems(
                     source_block.get("content_hash"),
                     "sha256:" + synth_netlist_sha256,
                 )
-        pdk = _tool_provenance_problems(provenance, where, pin, None, problems)
+        pdk = _tool_provenance_problems(provenance, where, pin, pdk_version, problems)
         if synth_pdk is not None:
             _expect(
                 problems,
@@ -900,7 +1004,15 @@ def flow_evidence_problems(root: Path = REPO_ROOT) -> list[str]:
     synth_netlist_sha256: object = None
     if synth is not None:
         synth_pdk = _synthesize_report_problems(
-            root, synth, sources, counts, netlist, pin, pdk_version, problems
+            root,
+            synth_request,
+            synth,
+            sources,
+            counts,
+            netlist,
+            pin,
+            pdk_version,
+            problems,
         )
         synth_netlist_sha256 = synth.get("netlist_sha256")
     constraints = (
@@ -915,6 +1027,7 @@ def flow_evidence_problems(root: Path = REPO_ROOT) -> list[str]:
             synth_pdk,
             synth_netlist_sha256,
             pin,
+            pdk_version,
             problems,
         )
     return problems
@@ -942,10 +1055,6 @@ class CommittedFlowEvidenceTests(unittest.TestCase):
         block = self.synth["provenance"]["input"]
         self.assertEqual(block["role"], "source")
         self.assertEqual(block["content_hash"], combined_content_hash(sources))
-        digests = [sha256_file(path) for path in sources]
-        self.assertNotEqual(digests, sorted(digests))
-        path_ordered = "sha256:" + hashlib.sha256("".join(digests).encode()).hexdigest()
-        self.assertNotEqual(block["content_hash"], path_ordered)
         request = json.loads((REPO_ROOT / SYNTH_REQUEST).read_text(encoding="utf-8"))
         declared = sorted(
             (path.resolve().relative_to(REPO_ROOT.resolve()).as_posix())
@@ -954,6 +1063,19 @@ class CommittedFlowEvidenceTests(unittest.TestCase):
             )
         )
         self.assertEqual(declared, sorted(RTL_SOURCES))
+
+    def test_combined_source_hash_sorts_file_digests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sources = []
+            for name in ("alpha", "beta", "gamma"):
+                path = Path(directory) / name
+                path.write_bytes(name.encode("ascii"))
+                sources.append(path)
+            # Digest order for these fixture contents is alpha, gamma, beta.
+            self.assertEqual(
+                combined_content_hash(sources),
+                "sha256:0f395313bde512d767aa5f9188f47906271c1e5080a3266a2b90df48d5880d6b",
+            )
 
     def test_synthesis_record_binds_the_committed_netlist(self):
         self.assertEqual(self.synth["netlist_sha256"], sha256_file(self.netlist))
@@ -1053,7 +1175,10 @@ class CommittedFlowEvidenceTests(unittest.TestCase):
         release = json.loads((REPO_ROOT / SIM_TOOLCHAIN).read_text(encoding="utf-8"))[
             "pdk_version"
         ]
-        self.assertIn(release, self.synth["provenance"]["pdk"]["version"])
+        self.assertIn(
+            self.synth["provenance"]["pdk"]["version"],
+            (f"fetched:{release}", f"store:{release}"),
+        )
 
     def test_installed_liberty_decks_match_the_recorded_hashes(self):
         liberties = {stem: installed_liberty(stem) for _, stem in CORNERS}
@@ -1108,6 +1233,48 @@ class NegativeControlTests(unittest.TestCase):
         self.assert_only(
             self.problems(), f"{SYNTH_REPORT}: provenance.input.content_hash"
         )
+
+    def test_request_only_parameter_or_define_override_drifts_the_report(self):
+        for field, value in (("parameters", {"N": 4}), ("defines", {"BENCH": None})):
+            with self.subTest(field=field):
+                shutil.copyfile(REPO_ROOT / SYNTH_REQUEST, self.root / SYNTH_REQUEST)
+                _mutate_json(
+                    self.root,
+                    SYNTH_REQUEST,
+                    lambda request: request.update({field: value}),
+                )
+                self.assert_only(self.problems(), f"{SYNTH_REPORT}: {field}")
+
+    def test_request_only_fast_mapping_drifts_the_report(self):
+        _mutate_json(
+            self.root,
+            SYNTH_REQUEST,
+            lambda request: request.update(synthesis={"abc_fast": True}),
+        )
+        self.assert_only(self.problems(), f"{SYNTH_REPORT}: synthesis")
+
+    def test_mapping_script_is_bound_by_its_bytes(self):
+        script = self.root / "flow" / "map.abc"
+        script.write_bytes(b"strash\nmap\n")
+        _mutate_json(
+            self.root,
+            SYNTH_REQUEST,
+            lambda request: request.update(synthesis={"abc_script": script.name}),
+        )
+        _mutate_json(
+            self.root,
+            SYNTH_REPORT,
+            lambda report: report.update(
+                synthesis={
+                    "abc_fast": False,
+                    "abc_script": {"path": script.name, "sha256": sha256_file(script)},
+                    "reduced_passes": ["liberty"],
+                }
+            ),
+        )
+        self.assertEqual(self.problems(), [])
+        script.write_bytes(b"strash\nmap\n# edited\n")
+        self.assert_only(self.problems(), f"{SYNTH_REPORT}: synthesis")
 
     def test_edited_netlist_drifts_both_records(self):
         path = self.root / NETLIST
@@ -1220,6 +1387,48 @@ class NegativeControlTests(unittest.TestCase):
             f"{SYNTH_REPORT}: provenance.klt_git_commit",
             f"{STA_REPORT}: provenance.klt_git_commit",
         )
+
+    def test_pdk_release_suffix_is_refused_in_both_reports(self):
+        def edit(report):
+            pdk = report["provenance"]["pdk"]
+            pdk["version"] += "-rc1"
+            pdk["install"]["version"] += "-rc1"
+
+        for report in (SYNTH_REPORT, STA_REPORT):
+            _mutate_json(self.root, report, edit)
+        self.assert_only(
+            self.problems(),
+            f"{SYNTH_REPORT}: provenance.pdk.version",
+            f"{STA_REPORT}: provenance.pdk.version",
+        )
+
+    def test_sta_electrical_boundary_drift_is_refused(self):
+        for field, value in (
+            ("input_transition_ns", 1.0),
+            ("output_load_pf", 0.5),
+            ("input_transitions", {"enable": 1.0}),
+            ("output_loads", {"data[0]": 0.5}),
+            ("driving_cells", {"enable": {"cell": "sg13g2_buf_4", "pin": "X"}}),
+        ):
+            with self.subTest(field=field):
+                shutil.copyfile(REPO_ROOT / STA_REQUEST, self.root / STA_REQUEST)
+                _mutate_json(
+                    self.root,
+                    STA_REQUEST,
+                    lambda request: request["constraints"].update({field: value}),
+                )
+                self.assert_only(self.problems(), f"{STA_REQUEST}: constraints.{field}")
+
+    def test_sta_per_port_values_can_repeat_the_boundary_defaults(self):
+        _mutate_json(
+            self.root,
+            STA_REQUEST,
+            lambda request: request["constraints"].update(
+                input_transitions={"enable": INPUT_TRANSITION_NS},
+                output_loads={"data[0]": OUTPUT_LOAD_PF},
+            ),
+        )
+        self.assertEqual(self.problems(), [])
 
     def test_missing_record_is_a_problem_not_a_skip(self):
         (self.root / STA_REPORT).unlink()

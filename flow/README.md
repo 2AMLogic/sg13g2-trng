@@ -74,8 +74,8 @@ report by `netlist_sha256`. **Recorded result** (`synthesize-report.json`,
 shipped with the installed package, which is what `klt sta` below is for.
 
 **Freshness.** With no Yosys and no PDK, the cheap check re-hashes the RTL
-sources and the committed netlist against the record (exit 0 `match`, 3
-`drifted`):
+sources and committed netlist and compares the effective parameters, defines
+and ABC mapping settings against the record (exit 0 `match`, 3 `drifted`):
 
 ```sh
 klt synthesize flow/synthesize-request.json \
