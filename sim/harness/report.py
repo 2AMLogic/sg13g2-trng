@@ -952,7 +952,7 @@ def render_markdown(record: dict) -> str:
     env = record["environment"]
     backend = env.get("backend") or {}
     resolved = backend.get("resolved", "local")
-    host = " (submitting host)" if resolved == "batch" else ""
+    host = " (submitting host)" if resolved in (klt_request.BATCH, klt_request.LOCAL_PARALLEL) else ""
     lines += [
         "",
         "## Environment",
@@ -986,22 +986,22 @@ def render_markdown(record: dict) -> str:
             f"- Fleet worker PDK: {worker_pdk.get('variant') or 'not reported'} "
             f"(release {release}; stamp {stamp})"
         )
+    if toolchain.get("pinned"):
+        state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
         worker = toolchain.get("worker")
-        if worker is not None and toolchain.get("pinned"):
-            state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
-            lines.append(f"- Toolchain pins: **{state}** (submitting host and fleet worker)")
+        if worker is not None and resolved in (klt_request.BATCH, klt_request.LOCAL_PARALLEL):
+            source = "Fleet worker" if resolved == klt_request.BATCH else "klt local-parallel"
+            lines.append(f"- Toolchain pins: **{state}** (submitting host and {source.lower()})")
             for drift in worker["drift"]:
                 phase = f" ({drift['phase']})" if drift.get("phase") else ""
                 lines.append(
-                    f"  - Fleet worker{phase} {drift['tool']}: "
+                    f"  - {source}{phase} {drift['tool']}: "
                     f"pinned {drift['pinned']}, found {drift['found']}"
                 )
-        elif toolchain.get("pinned"):
-            state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
+        elif resolved == klt_request.BATCH:
             lines.append(f"- Toolchain pins on submitting host: **{state}**")
-    elif toolchain.get("pinned"):
-        state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
-        lines.append(f"- Toolchain pins: **{state}**")
+        else:
+            lines.append(f"- Toolchain pins: **{state}**")
     lines.append("")
     return "\n".join(lines)
 

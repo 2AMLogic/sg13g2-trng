@@ -1713,10 +1713,11 @@ def run_bench(
     drift = [
         (dispatch["phase"], mismatch)
         for dispatch in dispatches
-        for mismatch in _worker_drift(tc_summary, dispatch, allow_toolchain_drift)
+        for mismatch in _worker_drift(tc_summary, dispatch)
     ]
     if drift and not allow_toolchain_drift:
-        report["reason"] = "fleet worker toolchain drift: " + "; ".join(
+        source = "klt local-parallel" if backend == klt_request.LOCAL_PARALLEL else "fleet worker"
+        report["reason"] = f"{source} toolchain drift: " + "; ".join(
             f"{name}: {mismatch}" for name, mismatch in drift
         )
         report["exit"] = EXIT_DRIFT

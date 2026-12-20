@@ -791,9 +791,11 @@ window with the points within 60 ps of it, and the checks. The record counts
 physical PVT tuples and offset-sweep decks separately. The bundle keeps
 every deck and log (`units/`), the structured results
 (`evidence/sampler-aperture.json`) and both design netlists as run
-(`design-snapshot.sp`). Each fleet phase has its own toolchain check. All
-backends retain the stimulus files as executed in `units/frozen/`. From
-a copy of the bundle's `units/` directory, replay a native local deck
+(`design-snapshot.sp`). The bench checks the ngspice version reported by klt
+for each batch or local-parallel phase, and checks the PDK release on each
+batch worker. With `--allow-toolchain-drift`, the record identifies each
+phase with a mismatch. All backends retain the stimulus files as executed
+in `units/frozen/`. From a copy of the bundle's `units/` directory, replay a native local deck
 with `ngspice -b tt-bare_25c_1.20v.spice`, with the PDK at the installed
 path used by the deck. For a klt run, the bundle also retains each phase
 request and report. Validate a retained request from `units/` with

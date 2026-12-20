@@ -1047,15 +1047,22 @@ def _toolchain(pdk, ngspice: str, allow_drift: bool):
     return drifts, toolchain_mod.summary(drifts, pins, allowed=allow_drift)
 
 
-def _worker_drift(tc_summary: dict, dispatch: dict, allow_drift: bool) -> list:
-    """Fleet-worker pin drift for one dispatch (the core's own rule)."""
-    if dispatch.get("resolved") != klt_request.BATCH:
+def _worker_drift(tc_summary: dict, dispatch: dict) -> list:
+    """Check klt's reported engine and, for fleet runs, the worker's PDK."""
+    backend = dispatch.get("resolved")
+    if backend not in (klt_request.BATCH, klt_request.LOCAL_PARALLEL):
         return []
-    worker_pins = {k: v for k, v in tc_summary["pins"].items() if k != "python_min"}
+    worker_pins = dict(tc_summary["pins"])
+    worker_pins.pop("python_min", None)
+    worker_pdk = ""
+    if backend == klt_request.BATCH:
+        worker_pdk = klt_request.worker_pdk_release(dispatch)
+    else:
+        worker_pins.pop("pdk_version", None)
     engine = str(dispatch.get("engine_version") or "")
     if engine.split(".", 1)[0].isdigit():
         engine = f"ngspice-{engine}"
-    return toolchain_mod.check(klt_request.worker_pdk_release(dispatch), engine, "", worker_pins)
+    return toolchain_mod.check(worker_pdk, engine, "", worker_pins)
 
 
 def run_bench(
@@ -1232,7 +1239,7 @@ def run_bench(
         return report
 
     dispatch = dispatches[-1]
-    drift = _worker_drift(tc_summary, dispatch, allow_toolchain_drift)
+    drift = _worker_drift(tc_summary, dispatch)
     if drift and not allow_toolchain_drift:
         report["reason"] = "fleet worker toolchain drift: " + toolchain_mod.format_drifts(drift)
         report["exit"] = EXIT_DRIFT

@@ -298,9 +298,10 @@ def fake_run_point():
 class FakeFleet:
     """Answers like ``klt sim`` on the fleet: keeps each unit's outputs and a report."""
 
-    def __init__(self, drop=(), pdk_versions=()):
+    def __init__(self, drop=(), pdk_versions=(), engine_versions=()):
         self.drop = drop
         self.pdk_versions = iter(pdk_versions)
+        self.engine_versions = iter(engine_versions)
         self.calls = []
         self.backends = []
         self.pdk_roots = []
@@ -347,7 +348,7 @@ class FakeFleet:
             "backend": backend,
             "units": units,
             "environment": {
-                "engine_version": "47",
+                "engine_version": next(self.engine_versions, "47"),
                 "klt_version": "0.10.7.dev",
                 "remote": {
                     "job_id": "job-abc",
@@ -1258,6 +1259,7 @@ class EndToEndTests(unittest.TestCase):
             run_point=mock.Mock(side_effect=AssertionError("expected klt execution")), submitter=klt,
         )
         self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertTrue(report["toolchain"]["conforms"])
         self.assertEqual(klt.backends, [klt_request.LOCAL_PARALLEL] * 3)
         self.assertEqual(klt.pdk_roots, [self.variant.parent] * 3)
         self.assertEqual([len(request["decks"]) for request in klt.calls], [5, 27, 36])
@@ -1331,6 +1333,41 @@ class EndToEndTests(unittest.TestCase):
                     self.assertTrue(
                         (self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"]
                          / "INCOMPLETE").is_file()
+                    )
+
+    def test_local_parallel_engine_drift_in_an_earlier_phase_is_refused_or_recorded(self):
+        for allow in (False, True):
+            with self.subTest(allow=allow):
+                report = self._run(
+                    backend=klt_request.LOCAL_PARALLEL,
+                    tuples="nominal",
+                    submitter=FakeFleet(engine_versions=("45", "47", "47")),
+                    allow_toolchain_drift=allow,
+                )
+                experiment = self.sim / bench_mod.EXPERIMENT
+                bundle = experiment / "corners" / report["record_id"]
+                if allow:
+                    self.assertEqual(report["status"], "characterized", report.get("reason"))
+                    self.assertEqual(report["exit"], bench_mod.EXIT_OK)
+                    self.assertFalse(report["toolchain"]["conforms"])
+                    drift, = report["toolchain"]["worker"]["drift"]
+                    self.assertEqual(
+                        (drift["phase"], drift["tool"], drift["found"]), ("ring", "ngspice", "45")
+                    )
+                    text = self._record_text(report)
+                    self.assertIn("Toolchain pins: **DRIFTED**", text)
+                    self.assertIn("klt local-parallel (ring) ngspice: pinned >= 46, found 45", text)
+                    evidence = json.loads(
+                        (bundle / "evidence" / f"{bench_mod.EXPERIMENT}.json").read_text()
+                    )
+                    self.assertEqual(evidence["toolchain"], report["toolchain"])
+                else:
+                    self.assertEqual(report["exit"], bench_mod.EXIT_DRIFT)
+                    self.assertIn("klt local-parallel toolchain drift: ring: ngspice", report["reason"])
+                    self.assertIn("found 45", report["reason"])
+                    self.assertIn(report["reason"], (bundle / "INCOMPLETE").read_text())
+                    self.assertFalse(
+                        (experiment / "records" / f"{report['record_id']}.md").exists()
                     )
 
     def test_a_dropped_waveform_fails_the_bench_without_a_record(self):
