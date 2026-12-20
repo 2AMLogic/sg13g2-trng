@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-19T21:28:07Z (snapshot; compare against live labels)_
+_Generated: 2026-12-20T02:57:40Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -30,7 +30,7 @@ _None._
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#29**: Add block digital top RTL, normative fault-recovery model and cocotb trace bench (rows IF and HT)
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -42,13 +42,13 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-_None._
+- **#31**: Add custom sg13_lv sampler cell and paired setup/hold aperture bench across the three fixed PVT tuples
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **PR #33**: feat: add candidate sampler cell and paired setup/hold aperture bench with its first record *(reviewing)*
 
 ## Approved (Awaiting Merge)
 
@@ -61,7 +61,7 @@ _None._
 Issues carrying `loom:curated`.
 
 - **#15**: CI never runs the digital smoke bench: cocotb/Icarus results are local-only evidence *(curated)* *(held)*
-- **#29**: Add block digital top RTL, normative fault-recovery model and cocotb trace bench (rows IF and HT) *(curated)*
+- **#31**: Add custom sg13_lv sampler cell and paired setup/hold aperture bench across the three fixed PVT tuples *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -78,10 +78,10 @@ _None._
 | Operator merge-risk holds | 0 |
 | Very important | 0 |
 | Important | 0 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
-| In Progress (`loom:building`) | 0 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 2 |
-| PRs awaiting review | 0 |
+| PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 2 |
 | Architect / Hermit proposals | 0 |

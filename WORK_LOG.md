@@ -10,6 +10,11 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-20
+
+- **PR #32**: feat: add the TRNG digital partition with its normative model and fault-trace bench
+- **Issue #29** (closed): Add block digital top RTL, normative fault-recovery model and cocotb trace bench (rows IF and HT)
+
 ### 2026-12-19
 
 - **PR #27**: feat: characterize starved-ring jitter energy at three PVT tuples
