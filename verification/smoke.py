@@ -1,7 +1,7 @@
 """Digital smoke: the cocotb + Icarus benches for the RTL under ``rtl/``.
 
-Two benches, each compiled with Icarus Verilog and run by cocotb, then a
-negative control:
+Four benches, each compiled with Icarus Verilog and run by cocotb, then two
+negative controls:
 
 * ``cocotb_bench`` -- ``rtl/trng_health_test.v`` from ``verification/health_test/``:
   the three fixture streams of ``verification/health_test_fixture.json`` are
@@ -16,6 +16,16 @@ negative control:
 * ``conditioner_negative_control`` -- the conditioner RTL is built twice
   more with a planted fault, a wrong polynomial and a missing state clear,
   and the bench must observe the expected readback mismatch for each.
+* ``digital_bench`` and ``digital_small_bench`` -- ``rtl/trng_digital.v``
+  from ``verification/digital/`` at two parameter sets: the spec's
+  design-point cutoffs, and a small set.  On every cycle the DUT's pins must
+  equal the independent cycle-level model's (``verification/digital_model.py``):
+  the spec's block fault acceptance trace, the boundary and host-control
+  cases, seeded random stimulus and a long randomized stream replayed
+  through the model.
+* ``digital_negative_control`` -- the digital RTL is built three more times
+  with a planted fault, and for each the bench case that guards that
+  behaviour must fail at its own named assertion.
 
 No PDK is involved.  When cocotb or Icarus (``iverilog`` and ``vvp``) is not
 installed the smoke SKIPS with a reason naming what is missing (exit 0);
@@ -38,12 +48,14 @@ import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
 import conditioner_model as cm  # noqa: E402
+import digital_model as dgm  # noqa: E402
 import health_model as hm  # noqa: E402
 
 RTL = REPO_ROOT / "rtl" / "trng_health_test.v"
@@ -91,6 +103,125 @@ PLANTED_FAULTS: dict[str, tuple[str, str]] = {
 # The first mismatching block in the randomized test, numbered from zero.
 FAULT_MISMATCH_BLOCKS = {"wrong_polynomial": 0, "no_state_clear": 1}
 
+
+class PlantedFault(NamedTuple):
+    """A fault planted in the digital RTL: the single-site text edit, and
+    the bench case and its named assertion that must fail on it."""
+
+    anchor: str
+    replacement: str
+    case: str
+    check: str
+
+
+DIGITAL_RTL = REPO_ROOT / "rtl" / "trng_digital.v"
+DIGITAL_CASES = frozenset(
+    {
+        "test_block_fault_acceptance_trace",
+        "test_first_trip_on_a_ready_edge_transfers_nothing",
+        "test_retrip_on_the_last_rerun_sample_latches_fault",
+        "test_single_transient_trip_recovers_into_a_fresh_word",
+        "test_raw_tap_is_never_gated",
+        "test_test_req_on_a_ready_edge_transfers_nothing",
+        "test_enabled_clear_fault_on_a_ready_edge_transfers_nothing",
+        "test_each_ring_liveness_rct_trips_at_its_own_cutoff",
+        "test_rct_and_apt_trip_at_their_cutoffs",
+        "test_test_req_acceptance_rules",
+        "test_a_trip_takes_priority_over_a_coincident_clear",
+        "test_random_stimulus_matches_the_model_cycle_by_cycle",
+        "test_long_random_stream_matches_the_model",
+    }
+)
+DIGITAL_PLANTED_FAULTS: dict[str, PlantedFault] = {
+    "retrip_off_by_one": PlantedFault(
+        "if (rerun && qual_count == L_LAST) begin",
+        "if (rerun && qual_count == L_LAST - 1) begin",
+        "test_retrip_on_the_last_rerun_sample_latches_fault",
+        "retrip_last_sample",
+    ),
+    "no_first_trip_flush": PlantedFault(
+        "wire cond_flush = !en || fault || restart;",
+        "wire cond_flush = !en || fault || clear_fault || test_acc;",
+        "test_first_trip_on_a_ready_edge_transfers_nothing",
+        "trip_edge_data_valid",
+    ),
+    "retrip_does_not_latch": PlantedFault(
+        "if (rerun) begin fault <= 1'b1; fault_src <= fault_src | trip_bits; end",
+        "if (rerun) begin fault_src <= fault_src | trip_bits; end",
+        "test_block_fault_acceptance_trace",
+        "retrip_latches",
+    ),
+}
+
+#: The per-test design point of the spec's "Health-test parameters", and
+#: the raw min-entropy its cutoffs are derived from.  Bench values, not
+#: ratified numbers.
+ALPHA_TEST = 2.0**-43
+H_ZERO = 0.5
+#: Per-ring min-entropy behind each ring's liveness cutoff of the design
+#: point bench: the spec's own ``H_ring = 0.04`` for ring 0, which makes
+#: its cutoff the qualification length, then two shorter, distinct ones.
+H_RING = (0.04, 0.0675, H_ZERO)
+
+
+@dataclass(frozen=True)
+class DigitalConfig:
+    """One parameter set of the digital bench: the ``-P`` overrides the
+    DUT is built with and the cutoffs its model is built from."""
+
+    name: str
+    n: int
+    w: int
+    c_rct: int
+    c_apt: int
+    c_live: tuple[int, ...]
+    k: int = 4
+
+    @property
+    def parameters(self) -> tuple[tuple[str, int], ...]:
+        """``(name, value)`` pairs for the simulator's ``-P`` overrides."""
+        return (
+            ("N", self.n),
+            ("W", self.w),
+            ("C_RCT", self.c_rct),
+            ("C_APT", self.c_apt),
+            ("C_LIVE", dgm.pack_c_live(self.c_live)),
+            ("K", self.k),
+        )
+
+
+def digital_configs() -> dict[str, DigitalConfig]:
+    """The digital benches and their cutoffs, derived from the reference
+    formulas (``health_model.c_rct`` / ``c_apt`` / ``digital_model.c_live``).
+
+    ``digital`` is the spec's design point: ``W = 1024``, ``C_RCT = 87``,
+    ``C_APT = 828`` at ``H = 0.5`` and ``alpha_test = 2**-43``, and a
+    liveness cutoff of 1076 for ring 0 at ``H_ring = 0.04``, which is also
+    the qualification length ``L``.  ``digital_small`` is a second
+    parameterization with ``N = 2`` and ``L = 64``, tight enough for the
+    randomized case to meet its coverage quickly: fair bits at
+    ``alpha_test = 2**-19`` inside a 64-sample window, ring 0's cutoff equal
+    to the window and ring 1's at ``2**-23``.
+    """
+    return {
+        "digital": DigitalConfig(
+            name="digital",
+            n=len(H_RING),
+            w=1024,
+            c_rct=hm.c_rct(H_ZERO, ALPHA_TEST),
+            c_apt=hm.c_apt(H_ZERO, ALPHA_TEST, 1024),
+            c_live=tuple(dgm.c_live(h_ring, ALPHA_TEST) for h_ring in H_RING),
+        ),
+        "digital_small": DigitalConfig(
+            name="digital_small",
+            n=2,
+            w=64,
+            c_rct=hm.c_rct(1.0, 2.0**-19),
+            c_apt=hm.c_apt(1.0, 2.0**-19, 64),
+            c_live=(64, dgm.c_live(1.0, 2.0**-23)),
+        ),
+    }
+
 EXIT_PASS, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
 
 
@@ -120,6 +251,8 @@ class Bench:
     required_cases: frozenset[str]
     define_keys: tuple[tuple[str, str], ...] = ()
     vector_words: int = 0
+    parameters: tuple[tuple[str, int], ...] = ()
+    config: DigitalConfig | None = None
 
     def sources(self, rtl: Path | None = None) -> list[Path]:
         """The build's sources, with the DUT replaced by ``rtl`` when given."""
@@ -177,7 +310,30 @@ CONDITIONER = Bench(
     required_cases=CONDITIONER_CASES,
     vector_words=4 * CONDITIONER_BLOCKS,
 )
-BENCHES = (HEALTH_TEST, CONDITIONER)
+def digital_bench(config: DigitalConfig) -> Bench:
+    """The digital bench built with ``config``."""
+    return Bench(
+        name=config.name,
+        check=f"{config.name}_bench",
+        rtl=DIGITAL_RTL,
+        hdl_sources=(
+            HERE / "digital" / "trng_digital_bench.v",
+            DIGITAL_RTL,
+            REPO_ROOT / "rtl" / "trng_conditioner.v",
+        ),
+        top="trng_digital_bench",
+        module="test_digital",
+        bench_dir=HERE / "digital",
+        required_cases=DIGITAL_CASES,
+        parameters=config.parameters,
+        config=config,
+    )
+
+
+DIGITAL_CONFIGS = digital_configs()
+DIGITAL = digital_bench(DIGITAL_CONFIGS["digital"])
+DIGITAL_SMALL = digital_bench(DIGITAL_CONFIGS["digital_small"])
+BENCHES = (HEALTH_TEST, CONDITIONER, DIGITAL, DIGITAL_SMALL)
 
 
 def load_fixture(path: Path = FIXTURE) -> dict:
@@ -261,22 +417,31 @@ def write_conditioner_vectors(path: Path) -> int:
     return len(words)
 
 
-def plant_fault(text: str, fault: str) -> str:
-    """``text`` (the conditioner RTL) with ``fault`` planted: a copy the
-    bench must fail on.  The anchor has to occur exactly once, so the edit
-    is a real single-site change and never a silent no-op."""
+def plant_fault(text: str, fault: str, table: dict = PLANTED_FAULTS) -> str:
+    """``text`` (the committed RTL) with ``fault`` from ``table`` planted: a
+    copy the bench must fail on.  The anchor has to occur exactly once, so
+    the edit is a real single-site change and never a silent no-op."""
     try:
-        anchor, replacement = PLANTED_FAULTS[fault]
+        anchor, replacement = table[fault][:2]
     except KeyError as exc:
         raise ValueError(
-            f"unknown planted fault {fault!r}: choose from {sorted(PLANTED_FAULTS)}"
+            f"unknown planted fault {fault!r}: choose from {sorted(table)}"
         ) from exc
     if text.count(anchor) != 1:
         raise FixtureError(
             f"cannot plant {fault!r}: {anchor!r} occurs {text.count(anchor)} times "
-            "in rtl/trng_conditioner.v, expected exactly once"
+            "in the RTL, expected exactly once"
         )
     return text.replace(anchor, replacement)
+
+
+def write_digital_vectors(path: Path, config: DigitalConfig) -> int:
+    """Write the digital bench's long randomized stream to ``path`` for the
+    simulator to read: one 32-bit sample word per line.  Returns the count,
+    which the bench checks against the stream it regenerates."""
+    words = dgm.bench_stream(dgm.BENCH_STREAM_SEED, config.n, config.c_rct, config.c_live)
+    path.write_text("".join(f"{word:08x}\n" for word in words))
+    return len(words)
 
 
 def cocotb_available() -> bool:
@@ -322,7 +487,7 @@ def run_smoke(
     cocotb=cocotb_available,
     run_bench=None,
 ) -> dict:
-    """Run both benches and the negative control; ``status`` is ``pass``,
+    """Run every bench and both negative controls; ``status`` is ``pass``,
     ``fail`` or ``skipped``.  ``run_bench`` replaces the simulator (it
     receives each :class:`Run` and returns a JUnit-style result dict)."""
     run_bench = run_bench or _run_cocotb
@@ -331,6 +496,7 @@ def run_smoke(
         "exit": EXIT_FAIL,
         "benches": {},
         "planted_faults": {},
+        "digital_planted_faults": {},
         "checks": [],
     }
     try:
@@ -390,6 +556,12 @@ def run_smoke(
         results = run_bench(run)
         report["planted_faults"][fault] = {"build_dir": str(run.build), **results}
     report["checks"].append(_negative_control_check(report["planted_faults"]))
+
+    for fault in DIGITAL_PLANTED_FAULTS:
+        run = Run(DIGITAL, _allocate_build_dir(build_dir), fault=fault)
+        results = run_bench(run)
+        report["digital_planted_faults"][fault] = {"build_dir": str(run.build), **results}
+    report["checks"].append(_digital_negative_control_check(report["digital_planted_faults"]))
 
     ok = all(c["pass"] for c in report["checks"])
     report["status"] = "pass" if ok else "fail"
@@ -457,6 +629,47 @@ def _negative_control_check(runs: dict[str, dict]) -> dict:
     }
 
 
+def _digital_caught(fault: str, results: dict) -> bool:
+    """Did the bench case that guards ``fault`` fail at its own named
+    assertion?  A short run, an error, a skip or a failure elsewhere is
+    not a detection."""
+    planted = DIGITAL_PLANTED_FAULTS[fault]
+    return (
+        DIGITAL_CASES <= set(results["names"])
+        and results["errors"] == 0
+        and results["skipped"] == 0
+        and planted.case in results["failed"]
+        and any(
+            record.get("case") == planted.case and record.get("check") == planted.check
+            for record in results.get("detections", [])
+        )
+    )
+
+
+def _digital_negative_control_check(runs: dict[str, dict]) -> dict:
+    """The check entry for the expected assertion on each planted digital fault."""
+    ok = set(runs) == set(DIGITAL_PLANTED_FAULTS)
+    details = []
+    for fault, results in runs.items():
+        planted = DIGITAL_PLANTED_FAULTS[fault]
+        if _digital_caught(fault, results):
+            details.append(f"{fault}: {planted.case} failed at {planted.check}")
+        else:
+            ok = False
+            recorded = sorted({str(record.get("check")) for record in results.get("detections", [])})
+            details.append(
+                f"{fault}: NOT caught ({results['failures']} failures, "
+                f"{results['errors']} errors, {results['skipped']} skipped in "
+                f"{results['tests']} cases; failed: {', '.join(results['failed']) or 'none'}; "
+                f"assertions recorded: {', '.join(recorded) or 'none'})"
+            )
+    return {
+        "name": "digital_negative_control",
+        "pass": ok,
+        "detail": "; ".join(details),
+    }
+
+
 def _allocate_build_dir(build_dir: Path | None) -> Path:
     import datetime as _dt
     import tempfile
@@ -516,9 +729,37 @@ def _run_cocotb(run: Run) -> dict:
     extra_env = {}
     plusargs: list[str] = []
     mismatch_file = run.build / "word-mismatch.json"
+    detect_file = run.build / "detections.jsonl"
+    build_args: list[str] = []
     if run.fault is not None:
         rtl = run.build / f"{bench.top}-{run.fault}.v"
-        rtl.write_text(plant_fault(bench.rtl.read_text(), run.fault))
+        rtl.write_text(
+            plant_fault(
+                bench.rtl.read_text(),
+                run.fault,
+                DIGITAL_PLANTED_FAULTS if bench.config is not None else PLANTED_FAULTS,
+            )
+        )
+    if bench.config is not None:
+        # The DUT is built with the bench's parameters and its vector
+        # memory sized to the vector file.  Icarus takes a parameter
+        # override as a plain number, so the packed C_LIVE is passed decimal.
+        vectors = run.build / "samples.hex"
+        written = write_digital_vectors(vectors, bench.config)
+        build_args = [f"-P{bench.top}.{name}={value}" for name, value in bench.parameters]
+        build_args.append(f"-P{bench.top}.SAMPLE_WORDS={written}")
+        log = run.build / "transfers.txt"
+        for stale in (log, detect_file):
+            stale.unlink(missing_ok=True)
+        # Both readers run in the build directory, so pass the basenames.
+        plusargs = [f"+samples={vectors.name}", f"+count={written}", f"+transfers={log.name}"]
+        extra_env = {
+            "TRNG_DIGITAL_SAMPLES": vectors.name,
+            "TRNG_DIGITAL_COUNT": str(written),
+            "TRNG_DIGITAL_TRANSFERS": log.name,
+            "TRNG_DIGITAL_DETECT": detect_file.name,
+            "TRNG_DIGITAL_C_LIVE": ",".join(str(cutoff) for cutoff in bench.config.c_live),
+        }
     if bench.vector_words:
         vectors = run.build / "samples.hex"
         written = write_conditioner_vectors(vectors)
@@ -541,6 +782,7 @@ def _run_cocotb(run: Run) -> dict:
             defines=run.defines or {},
             timescale=TIMESCALE,
             always=True,
+            **({"build_args": build_args} if build_args else {}),
         )
         runner.test(
             test_module=bench.module,
@@ -571,6 +813,8 @@ def _run_cocotb(run: Run) -> dict:
     results = parse_results(results_xml)
     if bench.vector_words and mismatch_file.is_file():
         results["word_mismatch"] = json.loads(mismatch_file.read_text())
+    if bench.config is not None and detect_file.is_file():
+        results["detections"] = [json.loads(line) for line in detect_file.read_text().splitlines() if line.strip()]
     return results
 
 
@@ -590,6 +834,8 @@ def format_report(report: dict) -> str:
         lines.append(f"bench {name}: rtl {run['rtl']}, build dir: {run['build_dir']}")
     for fault, run in report.get("planted_faults", {}).items():
         lines.append(f"planted fault {fault}: build dir: {run['build_dir']}")
+    for fault, run in report.get("digital_planted_faults", {}).items():
+        lines.append(f"planted digital fault {fault}: build dir: {run['build_dir']}")
     if report["status"] == "skipped":
         lines.append(f"SKIP: cocotb bench -- {report['skip_reason']}")
     lines.append(f"RESULT: {report['status'].upper()}")
@@ -601,7 +847,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="python3 verification/smoke.py",
         description=(
             "sg13g2-trng digital smoke: the cocotb + Icarus benches of the "
-            "RCT/APT health-test fixture and the CRC-32 conditioner."
+            "RCT/APT health-test fixture, the CRC-32 conditioner and the digital partition."
         ),
     )
     parser.add_argument(
