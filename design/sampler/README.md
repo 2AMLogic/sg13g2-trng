@@ -60,8 +60,14 @@ high; the slave's feedback gate is on while `c0` is low.
 ## Loading presented to the ring
 
 The data pin is one minimum-size inverter gate and nothing else: no
-transmission-gate junctions, and nothing that changes with the clock phase.
-The bench measures it three ways at each tuple: the ring's period with the
+transmission-gate junctions sit on the ring node, and no latch charge flows
+back through the gate. What does change with the clock phase is the load
+behind that gate, since the master's input gate connects the buffer's output
+to the master while the clock is low and disconnects it while high, and with
+it the ring edge's timing by a few picoseconds. The bench measures that shift
+at every swept offset and bounds it (5 ps; the largest seen in
+`sim/sampler-aperture/records/` is 4.2 ps, at the fast cold tuple). The
+pin's load is measured three ways at each tuple: the ring's period with the
 cell attached against the bare ring's, the charge the data source delivers
 per full-swing transition when the pin is driven at the loaded ring node's
 edge rates, and the power the cell draws from its own supply while its

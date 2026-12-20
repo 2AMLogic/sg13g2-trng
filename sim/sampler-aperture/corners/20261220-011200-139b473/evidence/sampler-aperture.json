@@ -1,0 +1,4674 @@
+{
+  "record_id": "20261220-011200-139b473",
+  "design_sha256": {
+    "design/starved-ring/sro_ring.sp": "d1677b287766fffe098cda09968c2db0f3b002e090104c63b39af6f7d01f8ac6",
+    "design/sampler/sampler.sp": "e0b1a99590d624597297b452f0d6bd34a73502fee5adb2022b9a1e49deb7216c"
+  },
+  "criterion": "a capture is resolved when the slave storage node has entered and stays within 0.1 of VDD of its final rail and its clock-to-Q (time from the clock pin's 50 % crossing to that entry) is at most 2 x the sweep's nominal clock-to-Q (the median clock-to-Q of the setup plateau: the new-value captures in the lowest quarter of the sweep within 1.25 x of the fastest); anything slower or never resolved is inside the window (harness.sampler_aperture: VALID_BAND, CLK_TO_Q_DEGRADATION, PLATEAU_TOLERANCE)",
+  "dispatches": [
+    {
+      "phase": "ring",
+      "resolved": "batch",
+      "source": "default",
+      "requested": null,
+      "job_id": "klt-sim-4806bcb10706",
+      "capacity_wait_s": 600,
+      "klt_version": "0.10.0",
+      "engine_version": "47",
+      "worker_pdk": {
+        "variant": "ihp-sg13g2",
+        "root": "/opt/pdk",
+        "stamp_scheme": null,
+        "stamp_sha256": null,
+        "stamp_text": null,
+        "models_staged": false,
+        "stamp_scope": "executed",
+        "install": {
+          "sha256": "8427eaebcedbd3eddcd085dd07494bc86557e73e7e3efb8aac12d1ae02e34708",
+          "version": "0.3.0",
+          "via": null,
+          "synced": null
+        },
+        "store_layout": "flat"
+      }
+    },
+    {
+      "phase": "coarse-nominal",
+      "resolved": "batch",
+      "source": "default",
+      "requested": null,
+      "job_id": "klt-sim-a6729536e917",
+      "capacity_wait_s": 600,
+      "klt_version": "0.10.0",
+      "engine_version": "47",
+      "worker_pdk": {
+        "variant": "ihp-sg13g2",
+        "root": "/opt/pdk",
+        "stamp_scheme": null,
+        "stamp_sha256": null,
+        "stamp_text": null,
+        "models_staged": false,
+        "stamp_scope": "executed",
+        "install": {
+          "sha256": "8427eaebcedbd3eddcd085dd07494bc86557e73e7e3efb8aac12d1ae02e34708",
+          "version": "0.3.0",
+          "via": null,
+          "synced": null
+        },
+        "store_layout": "flat"
+      }
+    },
+    {
+      "phase": "fine-nominal",
+      "resolved": "batch",
+      "source": "default",
+      "requested": null,
+      "job_id": "klt-sim-880a64278f7d",
+      "capacity_wait_s": 600,
+      "klt_version": "0.10.0",
+      "engine_version": "47",
+      "worker_pdk": {
+        "variant": "ihp-sg13g2",
+        "root": "/opt/pdk",
+        "stamp_scheme": null,
+        "stamp_sha256": null,
+        "stamp_text": null,
+        "models_staged": false,
+        "stamp_scope": "executed",
+        "install": {
+          "sha256": "8427eaebcedbd3eddcd085dd07494bc86557e73e7e3efb8aac12d1ae02e34708",
+          "version": "0.3.0",
+          "via": null,
+          "synced": null
+        },
+        "store_layout": "flat"
+      }
+    },
+    {
+      "phase": "coarse-slow_hot_low",
+      "resolved": "batch",
+      "source": "default",
+      "requested": null,
+      "job_id": "klt-sim-77b530173563",
+      "capacity_wait_s": 600,
+      "klt_version": "0.10.0",
+      "engine_version": "47",
+      "worker_pdk": {
+        "variant": "ihp-sg13g2",
+        "root": "/opt/pdk",
+        "stamp_scheme": null,
+        "stamp_sha256": null,
+        "stamp_text": null,
+        "models_staged": false,
+        "stamp_scope": "executed",
+        "install": {
+          "sha256": "8427eaebcedbd3eddcd085dd07494bc86557e73e7e3efb8aac12d1ae02e34708",
+          "version": "0.3.0",
+          "via": null,
+          "synced": null
+        },
+        "store_layout": "flat"
+      }
+    },
+    {
+      "phase": "fine-slow_hot_low",
+      "resolved": "batch",
+      "source": "default",
+      "requested": null,
+      "job_id": "klt-sim-0fa2ade4d357",
+      "capacity_wait_s": 600,
+      "klt_version": "0.10.0",
+      "engine_version": "47",
+      "worker_pdk": {
+        "variant": "ihp-sg13g2",
+        "root": "/opt/pdk",
+        "stamp_scheme": null,
+        "stamp_sha256": null,
+        "stamp_text": null,
+        "models_staged": false,
+        "stamp_scope": "executed",
+        "install": {
+          "sha256": "8427eaebcedbd3eddcd085dd07494bc86557e73e7e3efb8aac12d1ae02e34708",
+          "version": "0.3.0",
+          "via": null,
+          "synced": null
+        },
+        "store_layout": "flat"
+      }
+    },
+    {
+      "phase": "coarse-fast_cold_high",
+      "resolved": "batch",
+      "source": "default",
+      "requested": null,
+      "job_id": "klt-sim-b42e81b29495",
+      "capacity_wait_s": 600,
+      "klt_version": "0.10.0",
+      "engine_version": "47",
+      "worker_pdk": {
+        "variant": "ihp-sg13g2",
+        "root": "/opt/pdk",
+        "stamp_scheme": null,
+        "stamp_sha256": null,
+        "stamp_text": null,
+        "models_staged": false,
+        "stamp_scope": "executed",
+        "install": {
+          "sha256": "8427eaebcedbd3eddcd085dd07494bc86557e73e7e3efb8aac12d1ae02e34708",
+          "version": "0.3.0",
+          "via": null,
+          "synced": null
+        },
+        "store_layout": "flat"
+      }
+    },
+    {
+      "phase": "fine-fast_cold_high",
+      "resolved": "batch",
+      "source": "default",
+      "requested": null,
+      "job_id": "klt-sim-ec3deef56731",
+      "capacity_wait_s": 600,
+      "klt_version": "0.10.0",
+      "engine_version": "47",
+      "worker_pdk": {
+        "variant": "ihp-sg13g2",
+        "root": "/opt/pdk",
+        "stamp_scheme": null,
+        "stamp_sha256": null,
+        "stamp_text": null,
+        "models_staged": false,
+        "stamp_scope": "executed",
+        "install": {
+          "sha256": "8427eaebcedbd3eddcd085dd07494bc86557e73e7e3efb8aac12d1ae02e34708",
+          "version": "0.3.0",
+          "via": null,
+          "synced": null
+        },
+        "store_layout": "flat"
+      }
+    }
+  ],
+  "bench": "sim/sampler-aperture/testbench/bench.json",
+  "tuples": [
+    {
+      "tuple": "nominal",
+      "corner": "tt",
+      "temp_c": 25.0,
+      "vdd": 1.2,
+      "ring": {
+        "t0_loaded_s": 1.1313641606429694e-09,
+        "t0_bare_s": 1.0109128922396831e-09,
+        "t0_ratio": 1.1191509865270644,
+        "rise_slew_s": 4.136006199770637e-10,
+        "fall_slew_s": 1.6550555754273535e-10,
+        "out_min_v": -0.049183994986,
+        "out_max_v": 1.2435328439,
+        "n_edges": 11,
+        "hold_disturbance_v": {
+          "up": 0.0023981128137,
+          "down": 0.002687325300000154
+        },
+        "t_data_s": {
+          "up": 4.669582648645558e-09,
+          "down": 5.200341649355253e-09
+        },
+        "edge_index": 5
+      },
+      "static": [
+        {
+          "i_static_a": -1.7395627723e-10,
+          "p_static_w": 2.08747532676e-10,
+          "q_final_v": 5.2124800195e-08,
+          "sa_final_v": 1.1119843571e-07
+        },
+        {
+          "i_static_a": -1.6966492339e-10,
+          "p_static_w": 2.0359790806800002e-10,
+          "q_final_v": 1.199999949,
+          "sa_final_v": 1.1999998151
+        }
+      ],
+      "load": {
+        "q_up_c": 1.1698595803383311e-15,
+        "q_down_c": 1.1700997586984973e-15,
+        "c_up_f": 9.74882983615276e-16,
+        "c_down_f": 9.750831322487479e-16,
+        "n_up": 2,
+        "n_down": 2
+      },
+      "directions": {
+        "up": {
+          "aperture": {
+            "last_clean_capture_offset_s": 2.4035385484199135e-11,
+            "first_clean_hold_offset_s": 2.503972031591614e-11,
+            "capture_bracket_s": [
+              2.4035385484199135e-11,
+              2.503972031591614e-11
+            ],
+            "hold_bracket_s": [
+              2.4035385484199135e-11,
+              2.503972031591614e-11
+            ],
+            "capture_bracket_nominal_s": [
+              2.3999999999999982e-11,
+              2.499999999999998e-11
+            ],
+            "hold_bracket_nominal_s": [
+              2.3999999999999982e-11,
+              2.499999999999998e-11
+            ],
+            "aperture_s": 1.0043348317170042e-12,
+            "aperture_inner_s": -1.0043348317170042e-12,
+            "nominal_clk_to_q_s": 3.281910919827126e-10,
+            "clk_to_q_limit_s": 6.563821839654252e-10,
+            "plateau_clk_to_q_s": [
+              3.280323904008305e-10,
+              3.280752647479451e-10,
+              3.2810954073575403e-10,
+              3.281396519452016e-10,
+              3.2817181585021887e-10,
+              3.2821036811520636e-10,
+              3.282591460557038e-10,
+              3.2832224687655097e-10,
+              3.284032249412061e-10,
+              3.2850432738011666e-10
+            ],
+            "n_points": 50,
+            "n_inside": 0,
+            "inside": [],
+            "unresolved_offsets_s": [],
+            "disturbance_max_v": 0.0,
+            "hold_disturbance_max_v": 0.53511040176
+          },
+          "points": [
+            {
+              "nominal_offset_s": -2e-10,
+              "offset_s": -2.000016543906406e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.280323904008305e-10,
+              "clean": "new",
+              "q_delay_s": 5.785899963394385e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.981538806171526e-14,
+              "t_data_s": 4.669580994255193e-09,
+              "corner_id": "tt-c-up-m0200_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.9000000000000002e-10,
+              "offset_s": -1.900014672394548e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.280752647479451e-10,
+              "clean": "new",
+              "q_delay_s": 5.786180408369767e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.981668709894805e-14,
+              "t_data_s": 4.669581181406379e-09,
+              "corner_id": "tt-c-up-m0190_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.8e-10,
+              "offset_s": -1.8000126157249023e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.2810954073575403e-10,
+              "clean": "new",
+              "q_delay_s": 5.786490357597371e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.981930512154068e-14,
+              "t_data_s": 4.669581387073343e-09,
+              "corner_id": "tt-c-up-m0180_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.7e-10,
+              "offset_s": -1.7000103603467452e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.281396519452016e-10,
+              "clean": "new",
+              "q_delay_s": 5.786824017236627e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.982433992334649e-14,
+              "t_data_s": 4.669581612611159e-09,
+              "corner_id": "tt-c-up-m0170_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.6000000000000002e-10,
+              "offset_s": -1.600007661019099e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.2817181585021887e-10,
+              "clean": "new",
+              "q_delay_s": 5.787188841745942e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.983278083332099e-14,
+              "t_data_s": 4.669581882543924e-09,
+              "corner_id": "tt-c-up-m0160_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.5e-10,
+              "offset_s": -1.5000045981913415e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.2821036811520636e-10,
+              "clean": "new",
+              "q_delay_s": 5.787605395848444e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.98452336309818e-14,
+              "t_data_s": 4.669582188826699e-09,
+              "corner_id": "tt-c-up-m0150_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.4e-10,
+              "offset_s": -1.4000011575931347e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.282591460557038e-10,
+              "clean": "new",
+              "q_delay_s": 5.788107486282647e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.986295760899365e-14,
+              "t_data_s": 4.66958253288652e-09,
+              "corner_id": "tt-c-up-m0140_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.3000000000000002e-10,
+              "offset_s": -1.2999972785013484e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.2832224687655097e-10,
+              "clean": "new",
+              "q_delay_s": 5.788739577158507e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.988735677942091e-14,
+              "t_data_s": 4.669582920795699e-09,
+              "corner_id": "tt-c-up-m0130_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.2e-10,
+              "offset_s": -1.1999928582627776e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.284032249412061e-10,
+              "clean": "new",
+              "q_delay_s": 5.789544864771175e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.991876791790062e-14,
+              "t_data_s": 4.669583362819556e-09,
+              "corner_id": "tt-c-up-m0120_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.1000000000000001e-10,
+              "offset_s": -1.0999877685355196e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.2850432738011666e-10,
+              "clean": "new",
+              "q_delay_s": 5.79054520539734e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.995593112239333e-14,
+              "t_data_s": 4.669583871792281e-09,
+              "corner_id": "tt-c-up-m0110_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.0000000000000002e-10,
+              "offset_s": -9.999818541318803e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.286230633508843e-10,
+              "clean": "new",
+              "q_delay_s": 5.791715973522543e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.999614158925817e-14,
+              "t_data_s": 4.669584463232645e-09,
+              "corner_id": "tt-c-up-m0100_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -9.000000000000001e-11,
+              "offset_s": -8.999749360101384e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.2875066727984924e-10,
+              "clean": "new",
+              "q_delay_s": 5.792974765015701e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 9.003577870442468e-14,
+              "t_data_s": 4.66958515504482e-09,
+              "corner_id": "tt-c-up-m0090_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -8.000000000000001e-11,
+              "offset_s": -7.999666382307343e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.288758882639484e-10,
+              "clean": "new",
+              "q_delay_s": 5.794213752968773e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 9.007072513399226e-14,
+              "t_data_s": 4.66958598482276e-09,
+              "corner_id": "tt-c-up-m0080_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -7.000000000000002e-11,
+              "offset_s": -6.999565605299611e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.2899609755380897e-10,
+              "clean": "new",
+              "q_delay_s": 5.795405432926513e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 9.009783957914801e-14,
+              "t_data_s": 4.669586992592837e-09,
+              "corner_id": "tt-c-up-m0070_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -6.000000000000003e-11,
+              "offset_s": -5.99944119154607e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.2912518202769153e-10,
+              "clean": "new",
+              "q_delay_s": 5.796681454612204e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 9.011560687624218e-14,
+              "t_data_s": 4.669588236730373e-09,
+              "corner_id": "tt-c-up-m0060_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -5.000000000000001e-11,
+              "offset_s": -4.9992888472586185e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.29277168288447e-10,
+              "clean": "new",
+              "q_delay_s": 5.798176841294446e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 9.012022081938631e-14,
+              "t_data_s": 4.6695897601732476e-09,
+              "corner_id": "tt-c-up-m0050_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -4.000000000000002e-11,
+              "offset_s": -3.999096404314315e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.29457688062985e-10,
+              "clean": "new",
+              "q_delay_s": 5.799937864486149e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 9.010271140652119e-14,
+              "t_data_s": 4.66959168460269e-09,
+              "corner_id": "tt-c-up-m0040_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -3.0000000000000026e-11,
+              "offset_s": -2.9988651994823596e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.296921327351911e-10,
+              "clean": "new",
+              "q_delay_s": 5.80218834170805e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 9.00557835863064e-14,
+              "t_data_s": 4.66959399665101e-09,
+              "corner_id": "tt-c-up-m0030_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -2.000000000000001e-11,
+              "offset_s": -1.9985862777329852e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.301259469352147e-10,
+              "clean": "new",
+              "q_delay_s": 5.8061981984333e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.998507632718674e-14,
+              "t_data_s": 4.669596785868504e-09,
+              "corner_id": "tt-c-up-m0020_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.0000000000000017e-11,
+              "offset_s": -9.982361907497278e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.313179323991279e-10,
+              "clean": "new",
+              "q_delay_s": 5.816897327952614e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.990403384902865e-14,
+              "t_data_s": 4.669600286738336e-09,
+              "corner_id": "tt-c-up-m0010_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -2.5849394142282115e-26,
+              "offset_s": 2.1873695541906355e-14,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.350850278958547e-10,
+              "clean": "new",
+              "q_delay_s": 5.851060026032737e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.980577531623902e-14,
+              "t_data_s": 4.669604522341375e-09,
+              "corner_id": "tt-c-up-m0000_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999991e-12,
+              "offset_s": 1.0026900154950843e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.481844426849673e-10,
+              "clean": "new",
+              "q_delay_s": 5.970112963343373e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.969252879957156e-14,
+              "t_data_s": 4.669609548800784e-09,
+              "corner_id": "tt-c-up-p0010_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.9999999999999983e-11,
+              "offset_s": 2.003277820925609e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 4.0055885008218345e-10,
+              "clean": "new",
+              "q_delay_s": 6.441282801387303e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.985731623112712e-14,
+              "t_data_s": 4.66961542685509e-09,
+              "corner_id": "tt-c-up-p0020_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 2.0999999999999982e-11,
+              "offset_s": 2.1037093557353322e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 4.128456849903832e-10,
+              "clean": "new",
+              "q_delay_s": 6.552117203464887e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 8.994226231869905e-14,
+              "t_data_s": 4.669619742203187e-09,
+              "corner_id": "tt-f-up-p0021_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 2.1999999999999982e-11,
+              "offset_s": 2.2034061923652424e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 4.289512125642095e-10,
+              "clean": "new",
+              "q_delay_s": 6.698026179720269e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 9.006719460087956e-14,
+              "t_data_s": 4.669616710569486e-09,
+              "corner_id": "tt-f-up-p0022_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 2.2999999999999982e-11,
+              "offset_s": 2.3038386817350234e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 4.522149752585857e-10,
+              "clean": "new",
+              "q_delay_s": 6.910300447499374e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 9.027746882823556e-14,
+              "t_data_s": 4.669621035463184e-09,
+              "corner_id": "tt-f-up-p0023_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 2.3999999999999982e-11,
+              "offset_s": 2.4035385484199135e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 4.948488279549537e-10,
+              "clean": "new",
+              "q_delay_s": 7.30332009201666e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 9.072454293503695e-14,
+              "t_data_s": 4.6696180341300325e-09,
+              "corner_id": "tt-f-up-p0024_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 2.499999999999998e-11,
+              "offset_s": 2.503972031591614e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 5.467670792276131e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.53511040176,
+              "energy_sample_j": 7.413105690995256e-15,
+              "t_data_s": 4.669622368961749e-09,
+              "corner_id": "tt-f-up-p0025_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 2.599999999999998e-11,
+              "offset_s": 2.6036750319816814e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.55935765875756e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.49888015575,
+              "energy_sample_j": 6.055320373520803e-15,
+              "t_data_s": 4.6696193989656504e-09,
+              "corner_id": "tt-f-up-p0026_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 2.6999999999999984e-11,
+              "offset_s": 2.7041095493974022e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.247386708425583e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.47696347094,
+              "energy_sample_j": 5.592887619615754e-15,
+              "t_data_s": 4.669623744139807e-09,
+              "corner_id": "tt-f-up-p0027_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 2.799999999999998e-11,
+              "offset_s": 2.8038157912660917e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.049209439755863e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.45881374545,
+              "energy_sample_j": 5.296509171664341e-15,
+              "t_data_s": 4.669620806558494e-09,
+              "corner_id": "tt-f-up-p0028_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 2.8999999999999984e-11,
+              "offset_s": 2.9042518849761303e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 3.9017942470413674e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.44225277471,
+              "energy_sample_j": 5.074388605975195e-15,
+              "t_data_s": 4.669625167495595e-09,
+              "corner_id": "tt-f-up-p0029_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 2.9999999999999974e-11,
+              "offset_s": 3.003961480308063e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 3.784834808368759e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.42664525485,
+              "energy_sample_j": 4.893349501052787e-15,
+              "t_data_s": 4.669622263448914e-09,
+              "corner_id": "tt-c-up-p0030_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 3.999999999999999e-11,
+              "offset_s": 4.00475740971081e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 3.2272928472024897e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.30099532456,
+              "energy_sample_j": 3.8581745052598525e-15,
+              "t_data_s": 4.6696302227429415e-09,
+              "corner_id": "tt-c-up-p0040_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 4.9999999999999957e-11,
+              "offset_s": 5.0056576771852176e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.9742258424927014e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.2049827832,
+              "energy_sample_j": 3.2071731220157832e-15,
+              "t_data_s": 4.669639225417686e-09,
+              "corner_id": "tt-c-up-p0050_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 5.999999999999997e-11,
+              "offset_s": 6.006522599581783e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.11512802724,
+              "energy_sample_j": 2.623624819127362e-15,
+              "t_data_s": 4.669647874641651e-09,
+              "corner_id": "tt-c-up-p0060_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 6.999999999999999e-11,
+              "offset_s": 7.006861235377734e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.061466815962,
+              "energy_sample_j": 2.0734657132591853e-15,
+              "t_data_s": 4.669651260999611e-09,
+              "corner_id": "tt-c-up-p0070_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 7.999999999999996e-11,
+              "offset_s": 8.005712730177744e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.0616880105,
+              "energy_sample_j": 1.6623528913387476e-15,
+              "t_data_s": 4.669639775947611e-09,
+              "corner_id": "tt-c-up-p0080_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 8.999999999999997e-11,
+              "offset_s": 9.001759717803873e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.061803621148,
+              "energy_sample_j": 1.4541221765936533e-15,
+              "t_data_s": 4.669600245823872e-09,
+              "corner_id": "tt-c-up-p0090_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999999e-11,
+              "offset_s": 9.993412076939733e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.061873654613,
+              "energy_sample_j": 1.411002711587221e-15,
+              "t_data_s": 4.6695167694152306e-09,
+              "corner_id": "tt-c-up-p0100_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.0999999999999996e-10,
+              "offset_s": 1.0978480312822408e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.061925543507,
+              "energy_sample_j": 1.5065332004826605e-15,
+              "t_data_s": 4.6693674517740576e-09,
+              "corner_id": "tt-c-up-p0110_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.1999999999999997e-10,
+              "offset_s": 1.1954136462384578e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.061964116525,
+              "energy_sample_j": 1.8380661745834785e-15,
+              "t_data_s": 4.6691240132696795e-09,
+              "corner_id": "tt-c-up-p0120_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.3e-10,
+              "offset_s": 1.2917416007501929e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.061989215738,
+              "energy_sample_j": 2.4942552445297605e-15,
+              "t_data_s": 4.6687568087208524e-09,
+              "corner_id": "tt-c-up-p0130_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.3999999999999996e-10,
+              "offset_s": 1.3868016054977409e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.062001782053,
+              "energy_sample_j": 3.908384198441495e-15,
+              "t_data_s": 4.6682628091956075e-09,
+              "corner_id": "tt-c-up-p0140_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.4999999999999997e-10,
+              "offset_s": 1.4809549224357263e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.06200781189,
+              "energy_sample_j": 5.899403326706159e-15,
+              "t_data_s": 4.667678140889406e-09,
+              "corner_id": "tt-c-up-p0150_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.6e-10,
+              "offset_s": 1.5747158701269111e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.062008699639,
+              "energy_sample_j": 6.637355894457902e-15,
+              "t_data_s": 4.667054235658524e-09,
+              "corner_id": "tt-c-up-p0160_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.6999999999999996e-10,
+              "offset_s": 1.6686246832799462e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.062003058316,
+              "energy_sample_j": 6.903030513192018e-15,
+              "t_data_s": 4.666445116973828e-09,
+              "corner_id": "tt-c-up-p0170_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.7999999999999997e-10,
+              "offset_s": 1.7640695381084184e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.061991692645,
+              "energy_sample_j": 7.047041262816181e-15,
+              "t_data_s": 4.665989602456675e-09,
+              "corner_id": "tt-c-up-p0180_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.9e-10,
+              "offset_s": 1.863665637926223e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.061978848987,
+              "energy_sample_j": 7.135378049227518e-15,
+              "t_data_s": 4.665949212438456e-09,
+              "corner_id": "tt-c-up-p0190_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.9999999999999996e-10,
+              "offset_s": 1.973174009630139e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.061967173038,
+              "energy_sample_j": 7.19347599984488e-15,
+              "t_data_s": 4.666900049608847e-09,
+              "corner_id": "tt-c-up-p0200_25c_1.20v"
+            }
+          ],
+          "energy": {
+            "e_toggle_j": 8.985787480985618e-14,
+            "e_hold_j": 4.724902415988116e-15
+          },
+          "checks": [
+            {
+              "name": "window_bracketed_up",
+              "pass": true,
+              "detail": "last clean capture at offset 24.0 ps, first clean hold at 25.0 ps, 0 offsets inside, 0 never resolved"
+            },
+            {
+              "name": "plateau_delay_stable_up",
+              "pass": true,
+              "detail": "10 setup-plateau captures, clock-to-Q 328.0 ps to 328.5 ps, spread 1.44e-03 (<= 0.1)"
+            },
+            {
+              "name": "data_edge_unchanged_by_pulse_up",
+              "pass": true,
+              "detail": "the sampling pulse moves the swept ring edge by at most 3.633 ps across 50 decks (<= 5.0 ps)"
+            },
+            {
+              "name": "fine_pass_resolved_boundaries_up",
+              "pass": true,
+              "detail": "window 1.00 ps (lower bound -1.00 ps): each boundary within 1.0 ps of a simulated offset"
+            }
+          ]
+        },
+        "down": {
+          "aperture": {
+            "last_clean_capture_offset_s": 3.49947316462113e-11,
+            "first_clean_hold_offset_s": 3.599446106596368e-11,
+            "capture_bracket_s": [
+              3.49947316462113e-11,
+              3.599446106596368e-11
+            ],
+            "hold_bracket_s": [
+              3.49947316462113e-11,
+              3.599446106596368e-11
+            ],
+            "capture_bracket_nominal_s": [
+              3.4999999999999976e-11,
+              3.599999999999997e-11
+            ],
+            "hold_bracket_nominal_s": [
+              3.4999999999999976e-11,
+              3.599999999999997e-11
+            ],
+            "aperture_s": 9.99729419752377e-13,
+            "aperture_inner_s": -9.99729419752377e-13,
+            "nominal_clk_to_q_s": 2.6458616451623706e-10,
+            "clk_to_q_limit_s": 5.291723290324741e-10,
+            "plateau_clk_to_q_s": [
+              2.64774190128646e-10,
+              2.647503828789041e-10,
+              2.647191256651529e-10,
+              2.646801423368946e-10,
+              2.646362047530932e-10,
+              2.6458616451623706e-10,
+              2.6452984197736473e-10,
+              2.644648970901631e-10,
+              2.643869947217258e-10,
+              2.642917151758545e-10,
+              2.6417695722943124e-10
+            ],
+            "n_points": 50,
+            "n_inside": 0,
+            "inside": [],
+            "unresolved_offsets_s": [],
+            "disturbance_max_v": 0.0,
+            "hold_disturbance_max_v": 0.48647158102
+          },
+          "points": [
+            {
+              "nominal_offset_s": -2e-10,
+              "offset_s": -2.0000026133960003e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.64774190128646e-10,
+              "clean": "new",
+              "q_delay_s": 5.244211975823592e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7530310176679482e-14,
+              "t_data_s": 5.200341388014567e-09,
+              "corner_id": "tt-c-down-m0200_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.9000000000000002e-10,
+              "offset_s": -1.9000025798099718e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.647503828789041e-10,
+              "clean": "new",
+              "q_delay_s": 5.243971304342605e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7511259598649476e-14,
+              "t_data_s": 5.2003413913731695e-09,
+              "corner_id": "tt-c-down-m0190_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.8e-10,
+              "offset_s": -1.8000023249740157e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.647191256651529e-10,
+              "clean": "new",
+              "q_delay_s": 5.243674851872532e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.749051353395977e-14,
+              "t_data_s": 5.200341416856765e-09,
+              "corner_id": "tt-c-down-m0180_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.7e-10,
+              "offset_s": -1.700002163508685e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.646801423368946e-10,
+              "clean": "new",
+              "q_delay_s": 5.243319142352045e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7468135400969657e-14,
+              "t_data_s": 5.200341433003299e-09,
+              "corner_id": "tt-c-down-m0170_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.6000000000000002e-10,
+              "offset_s": -1.600002312842449e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.646362047530932e-10,
+              "clean": "new",
+              "q_delay_s": 5.242902820397716e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7444111995331058e-14,
+              "t_data_s": 5.200341418069922e-09,
+              "corner_id": "tt-c-down-m0160_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.5e-10,
+              "offset_s": -1.5000028617322007e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.6458616451623706e-10,
+              "clean": "new",
+              "q_delay_s": 5.242418850303003e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.741776356499389e-14,
+              "t_data_s": 5.200341363180947e-09,
+              "corner_id": "tt-c-down-m0150_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.4e-10,
+              "offset_s": -1.400003650892865e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.6452984197736473e-10,
+              "clean": "new",
+              "q_delay_s": 5.241854581869322e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7387529683162422e-14,
+              "t_data_s": 5.2003412842648805e-09,
+              "corner_id": "tt-c-down-m0140_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.3000000000000002e-10,
+              "offset_s": -1.3000044989875258e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.644648970901631e-10,
+              "clean": "new",
+              "q_delay_s": 5.241178422955477e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7350012179661917e-14,
+              "t_data_s": 5.200341199455414e-09,
+              "corner_id": "tt-c-down-m0130_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.2e-10,
+              "offset_s": -1.2000052808618208e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.643869947217258e-10,
+              "clean": "new",
+              "q_delay_s": 5.240347023440575e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7297802463688676e-14,
+              "t_data_s": 5.200341121267985e-09,
+              "corner_id": "tt-c-down-m0120_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.1000000000000001e-10,
+              "offset_s": -1.1000060223140244e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.642917151758545e-10,
+              "clean": "new",
+              "q_delay_s": 5.239312121018582e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7215447510294165e-14,
+              "t_data_s": 5.2003410471227645e-09,
+              "corner_id": "tt-c-down-m0110_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.0000000000000002e-10,
+              "offset_s": -1.0000065895787993e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.6417695722943124e-10,
+              "clean": "new",
+              "q_delay_s": 5.238037019971537e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7047245545509898e-14,
+              "t_data_s": 5.200340990396287e-09,
+              "corner_id": "tt-c-down-m0100_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -9.000000000000001e-11,
+              "offset_s": -9.00006955382305e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.640450396438015e-10,
+              "clean": "new",
+              "q_delay_s": 5.236525427145004e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6738602387809435e-14,
+              "t_data_s": 5.200340953815936e-09,
+              "corner_id": "tt-c-down-m0090_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -8.000000000000001e-11,
+              "offset_s": -8.000073638038101e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.6391296502423644e-10,
+              "clean": "new",
+              "q_delay_s": 5.234849462732245e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.644503858735579e-14,
+              "t_data_s": 5.200340912973786e-09,
+              "corner_id": "tt-c-down-m0080_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -7.000000000000002e-11,
+              "offset_s": -7.000079358053852e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.6379487162659066e-10,
+              "clean": "new",
+              "q_delay_s": 5.233154998591638e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6356081736881937e-14,
+              "t_data_s": 5.2003408557736286e-09,
+              "corner_id": "tt-c-down-m0070_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -6.000000000000003e-11,
+              "offset_s": -6.000088812548696e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.637106743325082e-10,
+              "clean": "new",
+              "q_delay_s": 5.23162492715001e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.647694545618487e-14,
+              "t_data_s": 5.2003407612286795e-09,
+              "corner_id": "tt-c-down-m0060_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -5.000000000000001e-11,
+              "offset_s": -5.00010384521599e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.636848287484756e-10,
+              "clean": "new",
+              "q_delay_s": 5.230402774382546e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6668369327937263e-14,
+              "t_data_s": 5.200340610902007e-09,
+              "corner_id": "tt-c-down-m0050_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -4.000000000000002e-11,
+              "offset_s": -4.0001253487824684e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.6374394218863174e-10,
+              "clean": "new",
+              "q_delay_s": 5.229580278922422e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6804619737943357e-14,
+              "t_data_s": 5.200340395866342e-09,
+              "corner_id": "tt-c-down-m0040_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -3.0000000000000026e-11,
+              "offset_s": -3.0001540278238675e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.6394232255814974e-10,
+              "clean": "new",
+              "q_delay_s": 5.22941008612235e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6839563077091477e-14,
+              "t_data_s": 5.2003401090759285e-09,
+              "corner_id": "tt-c-down-m0030_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -2.000000000000001e-11,
+              "offset_s": -2.0001911735721017e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.644567702851817e-10,
+              "clean": "new",
+              "q_delay_s": 5.23085180040733e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6837816903520597e-14,
+              "t_data_s": 5.200339737618446e-09,
+              "corner_id": "tt-c-down-m0020_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -1.0000000000000017e-11,
+              "offset_s": -1.0002374822302681e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.656206428024959e-10,
+              "clean": "new",
+              "q_delay_s": 5.236493325735389e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.684398361735006e-14,
+              "t_data_s": 5.200339274531864e-09,
+              "corner_id": "tt-c-down-m0010_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": -2.5849394142282115e-26,
+              "offset_s": -2.925565542249257e-15,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.6817768488099283e-10,
+              "clean": "new",
+              "q_delay_s": 5.251975209969581e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6866330973104027e-14,
+              "t_data_s": 5.200338723788625e-09,
+              "corner_id": "tt-c-down-m0000_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999991e-12,
+              "offset_s": 9.99644697947831e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.734820954918086e-10,
+              "clean": "new",
+              "q_delay_s": 5.289197534730909e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6889872931882248e-14,
+              "t_data_s": 5.200338096333645e-09,
+              "corner_id": "tt-c-down-p0010_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.9999999999999983e-11,
+              "offset_s": 1.999575357850557e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.8509221903479175e-10,
+              "clean": "new",
+              "q_delay_s": 5.384286534247194e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.688641091032655e-14,
+              "t_data_s": 5.200337402932672e-09,
+              "corner_id": "tt-c-down-p0020_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 2.9999999999999974e-11,
+              "offset_s": 2.9994974866726056e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 3.21205514370647e-10,
+              "clean": "new",
+              "q_delay_s": 5.707675552247103e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6903471082281035e-14,
+              "t_data_s": 5.200336624220893e-09,
+              "corner_id": "tt-c-down-p0030_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 3.099999999999998e-11,
+              "offset_s": 3.0995066742500044e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 3.2976975962918357e-10,
+              "clean": "new",
+              "q_delay_s": 5.782646979825572e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6925978379735405e-14,
+              "t_data_s": 5.200336716096667e-09,
+              "corner_id": "tt-f-down-p0031_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 3.1999999999999974e-11,
+              "offset_s": 3.199480274390439e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 3.4129335001105237e-10,
+              "clean": "new",
+              "q_delay_s": 5.882611958782167e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6966670526315967e-14,
+              "t_data_s": 5.200336452098072e-09,
+              "corner_id": "tt-f-down-p0032_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 3.2999999999999977e-11,
+              "offset_s": 3.2994899118421734e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 3.58168242601281e-10,
+              "clean": "new",
+              "q_delay_s": 6.028542564438655e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7049493663629492e-14,
+              "t_data_s": 5.200336548472589e-09,
+              "corner_id": "tt-f-down-p0033_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 3.399999999999997e-11,
+              "offset_s": 3.3994634978900145e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 3.873688954650482e-10,
+              "clean": "new",
+              "q_delay_s": 6.282018417921347e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7245769493605844e-14,
+              "t_data_s": 5.200336284333067e-09,
+              "corner_id": "tt-f-down-p0034_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 3.4999999999999976e-11,
+              "offset_s": 3.49947316462113e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.72926045577248e-10,
+              "clean": "new",
+              "q_delay_s": 7.040570644838275e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.804819481022487e-14,
+              "t_data_s": 5.2003363810003784e-09,
+              "corner_id": "tt-f-down-p0035_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 3.599999999999997e-11,
+              "offset_s": 3.599446106596368e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 4.1509878726437075e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.48647158102,
+              "energy_sample_j": 4.996887221073352e-15,
+              "t_data_s": 5.2003361104201305e-09,
+              "corner_id": "tt-f-down-p0036_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 3.6999999999999976e-11,
+              "offset_s": 3.699455590718926e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.711714440857998e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.42438118491,
+              "energy_sample_j": 4.402627918579387e-15,
+              "t_data_s": 5.200336205261356e-09,
+              "corner_id": "tt-f-down-p0037_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 3.799999999999997e-11,
+              "offset_s": 3.799428127098558e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.4699157879051705e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.38021974892,
+              "energy_sample_j": 4.067453251874881e-15,
+              "t_data_s": 5.200335930625153e-09,
+              "corner_id": "tt-f-down-p0038_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 3.8999999999999975e-11,
+              "offset_s": 3.8994377283949726e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.3024414173320614e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.34506285761,
+              "energy_sample_j": 3.832078362451129e-15,
+              "t_data_s": 5.2003360266381165e-09,
+              "corner_id": "tt-f-down-p0039_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 3.999999999999999e-11,
+              "offset_s": 3.9994097332448866e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.175720442804183e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.31626570752999994,
+              "energy_sample_j": 3.6543715336091104e-15,
+              "t_data_s": 5.200335746686616e-09,
+              "corner_id": "tt-c-down-p0040_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 4.9999999999999957e-11,
+              "offset_s": 4.999316122668958e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.636286711995694e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.17431744319999987,
+              "energy_sample_j": 3.003528570363356e-15,
+              "t_data_s": 5.200334810580856e-09,
+              "corner_id": "tt-c-down-p0050_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 5.999999999999997e-11,
+              "offset_s": 5.999249414496363e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.4586857156268163e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.12590337389999995,
+              "energy_sample_j": 3.0145466947193744e-15,
+              "t_data_s": 5.2003341434991305e-09,
+              "corner_id": "tt-c-down-p0060_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 6.999999999999999e-11,
+              "offset_s": 6.999314814294587e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.10627906519999986,
+              "energy_sample_j": 3.353932571195219e-15,
+              "t_data_s": 5.200334797497113e-09,
+              "corner_id": "tt-c-down-p0070_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 7.999999999999996e-11,
+              "offset_s": 7.999707626009224e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09743881819999989,
+              "energy_sample_j": 4.381734856529797e-15,
+              "t_data_s": 5.200338725614259e-09,
+              "corner_id": "tt-c-down-p0080_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 8.999999999999997e-11,
+              "offset_s": 9.000677860172346e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09341595260000002,
+              "energy_sample_j": 5.7570622917841976e-15,
+              "t_data_s": 5.20034842795589e-09,
+              "corner_id": "tt-c-down-p0090_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999999e-11,
+              "offset_s": 1.0002520845957182e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09710516710000006,
+              "energy_sample_j": 6.384425511359766e-15,
+              "t_data_s": 5.200366857813739e-09,
+              "corner_id": "tt-c-down-p0100_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.0999999999999996e-10,
+              "offset_s": 1.100565133293452e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.10054064920000005,
+              "energy_sample_j": 6.646021196206351e-15,
+              "t_data_s": 5.200398162683512e-09,
+              "corner_id": "tt-c-down-p0110_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.1999999999999997e-10,
+              "offset_s": 1.2010638856544027e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.10262523150000002,
+              "energy_sample_j": 6.830526329533792e-15,
+              "t_data_s": 5.200448037919607e-09,
+              "corner_id": "tt-c-down-p0120_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.3e-10,
+              "offset_s": 1.3018094895374965e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.1035653205,
+              "energy_sample_j": 7.004014944904946e-15,
+              "t_data_s": 5.200522598307917e-09,
+              "corner_id": "tt-c-down-p0130_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.3999999999999996e-10,
+              "offset_s": 1.4027909664931507e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.10317941310000012,
+              "energy_sample_j": 7.141221485029101e-15,
+              "t_data_s": 5.200620746003482e-09,
+              "corner_id": "tt-c-down-p0140_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.4999999999999997e-10,
+              "offset_s": 1.5039264234100645e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.10219814449999998,
+              "energy_sample_j": 7.21950548431382e-15,
+              "t_data_s": 5.200734291695173e-09,
+              "corner_id": "tt-c-down-p0150_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.6e-10,
+              "offset_s": 1.6051563407190777e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.10084100500000015,
+              "energy_sample_j": 7.233132666759931e-15,
+              "t_data_s": 5.200857283426075e-09,
+              "corner_id": "tt-c-down-p0160_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.6999999999999996e-10,
+              "offset_s": 1.7064046582374496e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09938476890000003,
+              "energy_sample_j": 7.197722288985817e-15,
+              "t_data_s": 5.200982115177912e-09,
+              "corner_id": "tt-c-down-p0170_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.7999999999999997e-10,
+              "offset_s": 1.807241525306423e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09800316910000006,
+              "energy_sample_j": 7.140265157669312e-15,
+              "t_data_s": 5.201065801884809e-09,
+              "corner_id": "tt-c-down-p0180_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.9e-10,
+              "offset_s": 1.9065381470960097e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09691908299999996,
+              "energy_sample_j": 7.083164389567972e-15,
+              "t_data_s": 5.200995464063768e-09,
+              "corner_id": "tt-c-down-p0190_25c_1.20v"
+            },
+            {
+              "nominal_offset_s": 1.9999999999999996e-10,
+              "offset_s": 2.0034531228004398e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09625184710000001,
+              "energy_sample_j": 7.0381341437586215e-15,
+              "t_data_s": 5.200686961634211e-09,
+              "corner_id": "tt-c-down-p0200_25c_1.20v"
+            }
+          ],
+          "energy": {
+            "e_toggle_j": 1.737819378662731e-14,
+            "e_hold_j": 7.053370808672966e-15
+          },
+          "checks": [
+            {
+              "name": "window_bracketed_down",
+              "pass": true,
+              "detail": "last clean capture at offset 35.0 ps, first clean hold at 36.0 ps, 0 offsets inside, 0 never resolved"
+            },
+            {
+              "name": "plateau_delay_stable_down",
+              "pass": true,
+              "detail": "11 setup-plateau captures, clock-to-Q 264.2 ps to 264.8 ps, spread 2.26e-03 (<= 0.1)"
+            },
+            {
+              "name": "data_edge_unchanged_by_pulse_down",
+              "pass": true,
+              "detail": "the sampling pulse moves the swept ring edge by at most 0.724 ps across 50 decks (<= 5.0 ps)"
+            },
+            {
+              "name": "fine_pass_resolved_boundaries_down",
+              "pass": true,
+              "detail": "window 1.00 ps (lower bound -1.00 ps): each boundary within 1.0 ps of a simulated offset"
+            }
+          ]
+        }
+      },
+      "union": {
+        "start_s": 2.4035385484199135e-11,
+        "end_s": 3.599446106596368e-11,
+        "aperture_s": 1.1959075581764544e-11,
+        "aperture_inner_s": 9.955011330295163e-12
+      },
+      "sizing": {
+        "margin": 1.5,
+        "ratio": {
+          "up": 563.240527418927,
+          "down": 565.8351841457246
+        },
+        "ratio_union": 47.301488852871614,
+        "required_period_s": 3.587722674529363e-11,
+        "holds": true
+      },
+      "energy": {
+        "e_toggle_j": 5.361803429824174e-14,
+        "e_hold_j": 5.889136612330541e-15,
+        "e_sample_balanced_j": 2.975358545528614e-14,
+        "p_tracking_w": 7.460738249583058e-06,
+        "p_static_w": 2.08747532676e-10,
+        "e_per_sample_at_fs_j": 9.623719600947528e-13,
+        "fs_hz": 8000000.0,
+        "load_capacitance_f": 5e-14,
+        "load_toggle_energy_j": 7.2e-14
+      },
+      "fine_pass": true,
+      "checks": [
+        {
+          "name": "ring_reaches_both_rails",
+          "pass": true,
+          "detail": "bare -0.057 / 1.288 V of a 1.2 V rail; ref-up -0.049 / 1.244 V of a 1.2 V rail; ref-down -0.049 / 1.244 V of a 1.2 V rail (low <= 0.1, high >= 0.9 of VDD)"
+        },
+        {
+          "name": "ring_period_settled",
+          "pass": true,
+          "detail": "bare 1010.913 ps over 6 periods, spread 9.61e-06; ref-up 1131.364 ps over 6 periods, spread 3.27e-06; ref-down 1131.364 ps over 6 periods, spread 3.28e-06 (spread <= 0.005)"
+        },
+        {
+          "name": "sampler_holds_between_edges",
+          "pass": true,
+          "detail": "holding 0 while the ring runs: slave node leaves its rail by 2.00e-03 of VDD; holding 1 while the ring runs: slave node leaves its rail by 2.24e-03 of VDD (<= 0.1)"
+        },
+        {
+          "name": "window_bracketed_up",
+          "pass": true,
+          "detail": "last clean capture at offset 24.0 ps, first clean hold at 25.0 ps, 0 offsets inside, 0 never resolved"
+        },
+        {
+          "name": "plateau_delay_stable_up",
+          "pass": true,
+          "detail": "10 setup-plateau captures, clock-to-Q 328.0 ps to 328.5 ps, spread 1.44e-03 (<= 0.1)"
+        },
+        {
+          "name": "data_edge_unchanged_by_pulse_up",
+          "pass": true,
+          "detail": "the sampling pulse moves the swept ring edge by at most 3.633 ps across 50 decks (<= 5.0 ps)"
+        },
+        {
+          "name": "fine_pass_resolved_boundaries_up",
+          "pass": true,
+          "detail": "window 1.00 ps (lower bound -1.00 ps): each boundary within 1.0 ps of a simulated offset"
+        },
+        {
+          "name": "window_bracketed_down",
+          "pass": true,
+          "detail": "last clean capture at offset 35.0 ps, first clean hold at 36.0 ps, 0 offsets inside, 0 never resolved"
+        },
+        {
+          "name": "plateau_delay_stable_down",
+          "pass": true,
+          "detail": "11 setup-plateau captures, clock-to-Q 264.2 ps to 264.8 ps, spread 2.26e-03 (<= 0.1)"
+        },
+        {
+          "name": "data_edge_unchanged_by_pulse_down",
+          "pass": true,
+          "detail": "the sampling pulse moves the swept ring edge by at most 0.724 ps across 50 decks (<= 5.0 ps)"
+        },
+        {
+          "name": "fine_pass_resolved_boundaries_down",
+          "pass": true,
+          "detail": "window 1.00 ps (lower bound -1.00 ps): each boundary within 1.0 ps of a simulated offset"
+        },
+        {
+          "name": "ring_period_covers_aperture",
+          "pass": true,
+          "detail": "loaded T_0 1131.36 ps against 2 A_s margin = 35.88 ps for the union window 11.96 ps (T_0 / 2 A_s = 47.30 against margin 1.5; per direction up 563.24, down 565.84)"
+        }
+      ]
+    },
+    {
+      "tuple": "slow_hot_low",
+      "corner": "ss",
+      "temp_c": 125.0,
+      "vdd": 1.08,
+      "ring": {
+        "t0_loaded_s": 1.996027985823969e-09,
+        "t0_bare_s": 1.7898454550943154e-09,
+        "t0_ratio": 1.115195717117816,
+        "rise_slew_s": 6.836898885232165e-10,
+        "fall_slew_s": 2.87843941589975e-10,
+        "out_min_v": -0.043817764522,
+        "out_max_v": 1.1265731052,
+        "n_edges": 8,
+        "hold_disturbance_v": {
+          "up": 0.0019412154578,
+          "down": 0.002163523899999964
+        },
+        "t_data_s": {
+          "up": 8.22414419189984e-09,
+          "down": 9.175510634995188e-09
+        },
+        "edge_index": 5
+      },
+      "static": [
+        {
+          "i_static_a": -1.2276652133e-09,
+          "p_static_w": 1.325878430364e-09,
+          "q_final_v": 8.8404249397e-07,
+          "sa_final_v": 1.3479673645e-06
+        },
+        {
+          "i_static_a": -1.1747667414e-09,
+          "p_static_w": 1.268748080712e-09,
+          "q_final_v": 1.0799995658,
+          "sa_final_v": 1.0799996141
+        }
+      ],
+      "load": {
+        "q_up_c": 9.941257564704742e-16,
+        "q_down_c": 9.952382592040365e-16,
+        "c_up_f": 9.204868115467352e-16,
+        "c_down_f": 9.21516906670404e-16,
+        "n_up": 2,
+        "n_down": 2
+      },
+      "directions": {
+        "up": {
+          "aperture": {
+            "last_clean_capture_offset_s": 3.0254447666573274e-12,
+            "first_clean_hold_offset_s": 5.026176679097599e-12,
+            "capture_bracket_s": [
+              3.0254447666573274e-12,
+              4.02367537571214e-12
+            ],
+            "hold_bracket_s": [
+              4.02367537571214e-12,
+              5.026176679097599e-12
+            ],
+            "capture_bracket_nominal_s": [
+              2.9999999999999743e-12,
+              3.999999999999974e-12
+            ],
+            "hold_bracket_nominal_s": [
+              3.999999999999974e-12,
+              4.999999999999974e-12
+            ],
+            "aperture_s": 2.0007319124402717e-12,
+            "aperture_inner_s": 0.0,
+            "nominal_clk_to_q_s": 5.213719402078777e-10,
+            "clk_to_q_limit_s": 1.0427438804157554e-09,
+            "plateau_clk_to_q_s": [
+              5.20915052066913e-10,
+              5.210271928356586e-10,
+              5.211365576984573e-10,
+              5.212385466815608e-10,
+              5.213305128947362e-10,
+              5.214133675210192e-10,
+              5.214913742478439e-10,
+              5.215689657298092e-10,
+              5.216469165140567e-10,
+              5.21722198849369e-10
+            ],
+            "n_points": 50,
+            "n_inside": 1,
+            "inside": [
+              {
+                "nominal_offset_s": 3.999999999999974e-12,
+                "offset_s": 4.02367537571214e-12,
+                "captured_bit": 0,
+                "clk_to_q_s": 1.0764030955782633e-09,
+                "clean": null,
+                "q_delay_s": null,
+                "disturbance_v": 0.5031580675,
+                "energy_sample_j": 1.1437006672119978e-14,
+                "t_data_s": 8.22416786727386e-09,
+                "corner_id": "ss-f-up-p0004_125c_1.08v"
+              }
+            ],
+            "unresolved_offsets_s": [],
+            "disturbance_max_v": 0.5031580675,
+            "hold_disturbance_max_v": 0.5031580675
+          },
+          "points": [
+            {
+              "nominal_offset_s": -2e-10,
+              "offset_s": -1.9999995455478827e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.20915052066913e-10,
+              "clean": "new",
+              "q_delay_s": 9.224239709568179e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.1239034729907e-14,
+              "t_data_s": 8.22414423734336e-09,
+              "corner_id": "ss-c-up-m0200_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.9000000000000002e-10,
+              "offset_s": -1.8999977610997867e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.210271928356586e-10,
+              "clean": "new",
+              "q_delay_s": 9.22536106496849e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.128534857703326e-14,
+              "t_data_s": 8.224144415788169e-09,
+              "corner_id": "ss-c-up-m0190_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.8e-10,
+              "offset_s": -1.7999955532631818e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.211365576984573e-10,
+              "clean": "new",
+              "q_delay_s": 9.226455941094539e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.133056842406721e-14,
+              "t_data_s": 8.22414463657183e-09,
+              "corner_id": "ss-c-up-m0180_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.7e-10,
+              "offset_s": -1.6999928598743037e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.212385466815608e-10,
+              "clean": "new",
+              "q_delay_s": 9.227477976780892e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.138354896604105e-14,
+              "t_data_s": 8.224144905910718e-09,
+              "corner_id": "ss-c-up-m0170_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.6000000000000002e-10,
+              "offset_s": -1.5999896357473359e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.213305128947362e-10,
+              "clean": "new",
+              "q_delay_s": 9.228399045664453e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.144665896100944e-14,
+              "t_data_s": 8.224145228323415e-09,
+              "corner_id": "ss-c-up-m0160_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.5e-10,
+              "offset_s": -1.499985856595081e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.214133675210192e-10,
+              "clean": "new",
+              "q_delay_s": 9.229226465885768e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.15159612928472e-14,
+              "t_data_s": 8.224145606238639e-09,
+              "corner_id": "ss-c-up-m0150_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.4e-10,
+              "offset_s": -1.399981452115128e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.214913742478439e-10,
+              "clean": "new",
+              "q_delay_s": 9.230000684433899e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.158512371663682e-14,
+              "t_data_s": 8.224146046686635e-09,
+              "corner_id": "ss-c-up-m0140_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.3000000000000002e-10,
+              "offset_s": -1.2999763574332236e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.215689657298092e-10,
+              "clean": "new",
+              "q_delay_s": 9.230766478898422e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.164981879393604e-14,
+              "t_data_s": 8.224146556154825e-09,
+              "corner_id": "ss-c-up-m0130_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.2e-10,
+              "offset_s": -1.1999704969065295e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.216469165140567e-10,
+              "clean": "new",
+              "q_delay_s": 9.231528877560794e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.171085622702128e-14,
+              "t_data_s": 8.224147142207495e-09,
+              "corner_id": "ss-c-up-m0120_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.1000000000000001e-10,
+              "offset_s": -1.0999638058639148e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.21722198849369e-10,
+              "clean": "new",
+              "q_delay_s": 9.232252048646443e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.177419030732594e-14,
+              "t_data_s": 8.224147811311757e-09,
+              "corner_id": "ss-c-up-m0110_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.0000000000000002e-10,
+              "offset_s": -9.999561245076509e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.217964043681416e-10,
+              "clean": "new",
+              "q_delay_s": 9.232940764184279e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.18481612932337e-14,
+              "t_data_s": 8.224148579447383e-09,
+              "corner_id": "ss-c-up-m0100_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -9.000000000000001e-11,
+              "offset_s": -8.999473649215743e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.218916622917557e-10,
+              "clean": "new",
+              "q_delay_s": 9.233795216356398e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.194075554417952e-14,
+              "t_data_s": 8.224149455405991e-09,
+              "corner_id": "ss-c-up-m0090_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -8.000000000000001e-11,
+              "offset_s": -7.999373835600372e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.220742315895397e-10,
+              "clean": "new",
+              "q_delay_s": 9.235418170145295e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.205985989169376e-14,
+              "t_data_s": 8.224150453542143e-09,
+              "corner_id": "ss-c-up-m0080_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -7.000000000000002e-11,
+              "offset_s": -6.999259170602139e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.22487455312093e-10,
+              "clean": "new",
+              "q_delay_s": 9.239104439146036e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.22142336482891e-14,
+              "t_data_s": 8.224151600192126e-09,
+              "corner_id": "ss-c-up-m0070_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -6.000000000000003e-11,
+              "offset_s": -5.999128686730249e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.234019342399022e-10,
+              "clean": "new",
+              "q_delay_s": 9.247455934205574e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.241185985534919e-14,
+              "t_data_s": 8.224152905030845e-09,
+              "corner_id": "ss-c-up-m0060_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -5.000000000000001e-11,
+              "offset_s": -4.998978347014427e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.254102428777274e-10,
+              "clean": "new",
+              "q_delay_s": 9.265906458849816e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.265640849645578e-14,
+              "t_data_s": 8.224154408428004e-09,
+              "corner_id": "ss-c-up-m0050_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -4.000000000000002e-11,
+              "offset_s": -3.998806257536317e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.298719439927813e-10,
+              "clean": "new",
+              "q_delay_s": 9.307067148157438e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.294894142227669e-14,
+              "t_data_s": 8.224156129322785e-09,
+              "corner_id": "ss-c-up-m0040_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -3.0000000000000026e-11,
+              "offset_s": -2.99860707110067e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.39868992620925e-10,
+              "clean": "new",
+              "q_delay_s": 9.39943929580102e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.332217082792291e-14,
+              "t_data_s": 8.224158121187142e-09,
+              "corner_id": "ss-c-up-m0030_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -2.000000000000001e-11,
+              "offset_s": -1.998371204330067e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 5.616208550508817e-10,
+              "clean": "new",
+              "q_delay_s": 9.60051964587728e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 7.391170484144123e-14,
+              "t_data_s": 8.224160479854846e-09,
+              "corner_id": "ss-c-up-m0020_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.0000000000000017e-11,
+              "offset_s": -9.980965555943187e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 6.093973237954203e-10,
+              "clean": "new",
+              "q_delay_s": 1.0041801969130031e-09,
+              "disturbance_v": null,
+              "energy_sample_j": 7.483382759835398e-14,
+              "t_data_s": 8.224163226342204e-09,
+              "corner_id": "ss-c-up-m0010_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -2.5849394142282115e-26,
+              "offset_s": 2.2244095991408493e-14,
+              "captured_bit": 1,
+              "clk_to_q_s": 7.433778106179237e-10,
+              "clean": "new",
+              "q_delay_s": 1.128951882112116e-09,
+              "disturbance_v": null,
+              "energy_sample_j": 7.601092199540222e-14,
+              "t_data_s": 8.224166435994139e-09,
+              "corner_id": "ss-c-up-m0000_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999741e-13,
+              "offset_s": 1.0247354806144377e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 7.752424027962806e-10,
+              "clean": "new",
+              "q_delay_s": 1.1589046808762576e-09,
+              "disturbance_v": null,
+              "energy_sample_j": 7.617066861988892e-14,
+              "t_data_s": 8.224168927378762e-09,
+              "corner_id": "ss-f-up-p0001_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.999999999999974e-12,
+              "offset_s": 2.022948716829942e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 8.206864089413878e-10,
+              "clean": "new",
+              "q_delay_s": 1.2018056962413797e-09,
+              "disturbance_v": null,
+              "energy_sample_j": 7.638903174935894e-14,
+              "t_data_s": 8.224167140614978e-09,
+              "corner_id": "ss-f-up-p0002_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 2.9999999999999743e-12,
+              "offset_s": 3.0254447666573274e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 9.016578661743966e-10,
+              "clean": "new",
+              "q_delay_s": 1.2787204227840163e-09,
+              "disturbance_v": null,
+              "energy_sample_j": 7.676728295183075e-14,
+              "t_data_s": 8.224169636664805e-09,
+              "corner_id": "ss-f-up-p0003_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 3.999999999999974e-12,
+              "offset_s": 4.02367537571214e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.0764030955782633e-09,
+              "clean": null,
+              "q_delay_s": null,
+              "disturbance_v": 0.5031580675,
+              "energy_sample_j": 1.1437006672119978e-14,
+              "t_data_s": 8.22416786727386e-09,
+              "corner_id": "ss-f-up-p0004_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 4.999999999999974e-12,
+              "offset_s": 5.026176679097599e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 8.549843052125332e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.47458125112,
+              "energy_sample_j": 1.0244540217222412e-14,
+              "t_data_s": 8.224170368577246e-09,
+              "corner_id": "ss-f-up-p0005_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 5.9999999999999744e-12,
+              "offset_s": 6.024423990472498e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 7.870453200856148e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.45791565139,
+              "energy_sample_j": 9.892003291713333e-15,
+              "t_data_s": 8.22416861588862e-09,
+              "corner_id": "ss-f-up-p0006_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 6.999999999999974e-12,
+              "offset_s": 7.026930555353656e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 7.446722222747405e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.44412104381,
+              "energy_sample_j": 9.675736422678204e-15,
+              "t_data_s": 8.224171122453501e-09,
+              "corner_id": "ss-f-up-p0007_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 7.999999999999974e-12,
+              "offset_s": 8.025196317324645e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 7.135661953772628e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.43169991206,
+              "energy_sample_j": 9.518855578861189e-15,
+              "t_data_s": 8.224169388215473e-09,
+              "corner_id": "ss-f-up-p0008_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 8.999999999999974e-12,
+              "offset_s": 9.027708404063217e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 6.889881895022525e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.42012985438,
+              "energy_sample_j": 9.394618303636082e-15,
+              "t_data_s": 8.22417190030221e-09,
+              "corner_id": "ss-f-up-p0009_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999991e-12,
+              "offset_s": 1.0025992408513307e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 6.687300217868645e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.40917318644,
+              "energy_sample_j": 9.292102206493875e-15,
+              "t_data_s": 8.224170184306661e-09,
+              "corner_id": "ss-c-up-p0010_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.9999999999999983e-11,
+              "offset_s": 2.0030355225612697e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 5.631785977339938e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.31983676767,
+              "energy_sample_j": 8.686851036099052e-15,
+              "t_data_s": 8.22417454712376e-09,
+              "corner_id": "ss-c-up-p0020_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 2.9999999999999974e-11,
+              "offset_s": 3.003542326530736e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 5.178916525260171e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.25248655658,
+              "energy_sample_j": 8.291804272956405e-15,
+              "t_data_s": 8.224179615163456e-09,
+              "corner_id": "ss-c-up-p0030_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 3.999999999999999e-11,
+              "offset_s": 4.004125618687566e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.888118492032438e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.19621867567,
+              "energy_sample_j": 7.941268697086941e-15,
+              "t_data_s": 8.224185448085024e-09,
+              "corner_id": "ss-c-up-p0040_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 4.9999999999999957e-11,
+              "offset_s": 5.004788180262954e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.621600795568623e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.14497158253,
+              "energy_sample_j": 7.60382438388251e-15,
+              "t_data_s": 8.224192073700777e-09,
+              "corner_id": "ss-c-up-p0050_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 5.999999999999997e-11,
+              "offset_s": 6.005533069797911e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.096020799613,
+              "energy_sample_j": 7.272145650295298e-15,
+              "t_data_s": 8.224199522596126e-09,
+              "corner_id": "ss-c-up-p0060_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 6.999999999999999e-11,
+              "offset_s": 7.006366049154818e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065796578974,
+              "energy_sample_j": 6.950226387052811e-15,
+              "t_data_s": 8.224207852389696e-09,
+              "corner_id": "ss-c-up-p0070_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 7.999999999999996e-11,
+              "offset_s": 8.007297891698747e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065794726277,
+              "energy_sample_j": 6.649836763855589e-15,
+              "t_data_s": 8.224217170815135e-09,
+              "corner_id": "ss-c-up-p0080_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 8.999999999999997e-11,
+              "offset_s": 9.008344877461012e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065801978558,
+              "energy_sample_j": 6.384617030836939e-15,
+              "t_data_s": 8.224227640672758e-09,
+              "corner_id": "ss-c-up-p0090_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999999e-11,
+              "offset_s": 1.000952652180841e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065816392717,
+              "energy_sample_j": 6.163758282154285e-15,
+              "t_data_s": 8.224239457116232e-09,
+              "corner_id": "ss-c-up-p0100_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.0999999999999996e-10,
+              "offset_s": 1.1010858316042802e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065834052135,
+              "energy_sample_j": 5.986044451776766e-15,
+              "t_data_s": 8.224252775058576e-09,
+              "corner_id": "ss-c-up-p0110_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.1999999999999997e-10,
+              "offset_s": 1.201233345659786e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065850449444,
+              "energy_sample_j": 5.840706461688439e-15,
+              "t_data_s": 8.224267526464126e-09,
+              "corner_id": "ss-c-up-p0120_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.3e-10,
+              "offset_s": 1.301388232510343e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065863483108,
+              "energy_sample_j": 5.715109174356273e-15,
+              "t_data_s": 8.224283015149182e-09,
+              "corner_id": "ss-c-up-p0130_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.3999999999999996e-10,
+              "offset_s": 1.4015295655950244e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065873324649,
+              "energy_sample_j": 5.600939173705263e-15,
+              "t_data_s": 8.22429714845765e-09,
+              "corner_id": "ss-c-up-p0140_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.4999999999999997e-10,
+              "offset_s": 1.5016125458091198e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065880134449,
+              "energy_sample_j": 5.496008351414104e-15,
+              "t_data_s": 8.22430544647906e-09,
+              "corner_id": "ss-c-up-p0150_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.6e-10,
+              "offset_s": 1.601561196707516e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065884497635,
+              "energy_sample_j": 5.402383691100886e-15,
+              "t_data_s": 8.2243003115689e-09,
+              "corner_id": "ss-c-up-p0160_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.6999999999999996e-10,
+              "offset_s": 1.7012655554347397e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065887796253,
+              "energy_sample_j": 5.3243974501725065e-15,
+              "t_data_s": 8.224270747441622e-09,
+              "corner_id": "ss-c-up-p0170_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.7999999999999997e-10,
+              "offset_s": 1.8005817125659634e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065891214459,
+              "energy_sample_j": 5.265001089448507e-15,
+              "t_data_s": 8.224202363154745e-09,
+              "corner_id": "ss-c-up-p0180_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.9e-10,
+              "offset_s": 1.8993350828409375e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065895147653,
+              "energy_sample_j": 5.219599732470963e-15,
+              "t_data_s": 8.22407770018224e-09,
+              "corner_id": "ss-c-up-p0190_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.9999999999999996e-10,
+              "offset_s": 1.9973183834041432e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.065899491591,
+              "energy_sample_j": 5.180016956443987e-15,
+              "t_data_s": 8.223876030238562e-09,
+              "corner_id": "ss-c-up-p0200_125c_1.08v"
+            }
+          ],
+          "energy": {
+            "e_toggle_j": 7.149211099958252e-14,
+            "e_hold_j": 5.56308771043018e-15
+          },
+          "checks": [
+            {
+              "name": "window_bracketed_up",
+              "pass": true,
+              "detail": "last clean capture at offset 3.0 ps, first clean hold at 5.0 ps, 1 offsets inside, 0 never resolved"
+            },
+            {
+              "name": "plateau_delay_stable_up",
+              "pass": true,
+              "detail": "10 setup-plateau captures, clock-to-Q 520.9 ps to 521.7 ps, spread 1.55e-03 (<= 0.1)"
+            },
+            {
+              "name": "data_edge_unchanged_by_pulse_up",
+              "pass": true,
+              "detail": "the sampling pulse moves the swept ring edge by at most 0.268 ps across 50 decks (<= 5.0 ps)"
+            },
+            {
+              "name": "fine_pass_resolved_boundaries_up",
+              "pass": true,
+              "detail": "window 2.00 ps (lower bound 0.00 ps): each boundary within 1.0 ps of a simulated offset"
+            }
+          ]
+        },
+        "down": {
+          "aperture": {
+            "last_clean_capture_offset_s": 4.599190241285105e-11,
+            "first_clean_hold_offset_s": 4.799166911668955e-11,
+            "capture_bracket_s": [
+              4.599190241285105e-11,
+              4.6991808978768666e-11
+            ],
+            "hold_bracket_s": [
+              4.6991808978768666e-11,
+              4.799166911668955e-11
+            ],
+            "capture_bracket_nominal_s": [
+              4.599999999999999e-11,
+              4.699999999999999e-11
+            ],
+            "hold_bracket_nominal_s": [
+              4.699999999999999e-11,
+              4.799999999999999e-11
+            ],
+            "aperture_s": 1.9997667038384967e-12,
+            "aperture_inner_s": 0.0,
+            "nominal_clk_to_q_s": 4.257192357984709e-10,
+            "clk_to_q_limit_s": 8.514384715969418e-10,
+            "plateau_clk_to_q_s": [
+              4.2616395738607283e-10,
+              4.2608764603422214e-10,
+              4.26001919570361e-10,
+              4.259126119573311e-10,
+              4.2581707046371255e-10,
+              4.257192357984709e-10,
+              4.256254320428061e-10,
+              4.25544045231548e-10,
+              4.254849453128344e-10,
+              4.2545854848986294e-10,
+              4.2547474910125714e-10
+            ],
+            "n_points": 50,
+            "n_inside": 1,
+            "inside": [
+              {
+                "nominal_offset_s": 4.699999999999999e-11,
+                "offset_s": 4.6991808978768666e-11,
+                "captured_bit": 0,
+                "clk_to_q_s": 8.759994181792053e-10,
+                "clean": null,
+                "q_delay_s": 1.2547414573354838e-09,
+                "disturbance_v": null,
+                "energy_sample_j": 1.92655688432858e-14,
+                "t_data_s": 9.175502443978769e-09,
+                "corner_id": "ss-f-down-p0047_125c_1.08v"
+              }
+            ],
+            "unresolved_offsets_s": [],
+            "disturbance_max_v": 0.0,
+            "hold_disturbance_max_v": 0.4542546229400001
+          },
+          "points": [
+            {
+              "nominal_offset_s": -2e-10,
+              "offset_s": -2.0000015289318266e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.2616395738607283e-10,
+              "clean": "new",
+              "q_delay_s": 8.513558714474638e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.2724807668370023e-14,
+              "t_data_s": 9.175510482106818e-09,
+              "corner_id": "ss-c-down-m0200_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.9000000000000002e-10,
+              "offset_s": -1.9000020294665105e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.2608764603422214e-10,
+              "clean": "new",
+              "q_delay_s": 8.512705244521114e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.271856837441409e-14,
+              "t_data_s": 9.17551043205335e-09,
+              "corner_id": "ss-c-down-m0190_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.8e-10,
+              "offset_s": -1.800002552386141e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.26001919570361e-10,
+              "clean": "new",
+              "q_delay_s": 8.511732493947406e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.272057896961399e-14,
+              "t_data_s": 9.175510379761387e-09,
+              "corner_id": "ss-c-down-m0180_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.7e-10,
+              "offset_s": -1.7000030997830054e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.259126119573311e-10,
+              "clean": "new",
+              "q_delay_s": 8.510639922457469e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.2733371008645772e-14,
+              "t_data_s": 9.1755103250217e-09,
+              "corner_id": "ss-c-down-m0170_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.6000000000000002e-10,
+              "offset_s": -1.6000036887620075e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.2581707046371255e-10,
+              "clean": "new",
+              "q_delay_s": 8.509442071969437e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.2758810627134236e-14,
+              "t_data_s": 9.175510266123799e-09,
+              "corner_id": "ss-c-down-m0160_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.5e-10,
+              "offset_s": -1.5000043253083617e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.257192357984709e-10,
+              "clean": "new",
+              "q_delay_s": 8.50817250407973e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.2798066318528346e-14,
+              "t_data_s": 9.175510202469164e-09,
+              "corner_id": "ss-c-down-m0150_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.4e-10,
+              "offset_s": -1.400005046673303e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.256254320428061e-10,
+              "clean": "new",
+              "q_delay_s": 8.506884662308168e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.285162937401173e-14,
+              "t_data_s": 9.17551013033267e-09,
+              "corner_id": "ss-c-down-m0140_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.3000000000000002e-10,
+              "offset_s": -1.3000059321041256e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.25544045231548e-10,
+              "clean": "new",
+              "q_delay_s": 8.50564865644801e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.291943817550285e-14,
+              "t_data_s": 9.175510041789588e-09,
+              "corner_id": "ss-c-down-m0130_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.2e-10,
+              "offset_s": -1.200006945932785e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.254849453128344e-10,
+              "clean": "new",
+              "q_delay_s": 8.504543524449187e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.3001393039702861e-14,
+              "t_data_s": 9.175509940406722e-09,
+              "corner_id": "ss-c-down-m0120_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.1000000000000001e-10,
+              "offset_s": -1.1000080836605103e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.2545854848986294e-10,
+              "clean": "new",
+              "q_delay_s": 8.503645438888051e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.3098801508190372e-14,
+              "t_data_s": 9.17550982663395e-09,
+              "corner_id": "ss-c-down-m0110_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.0000000000000002e-10,
+              "offset_s": -1.0000094876939054e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.2547474910125714e-10,
+              "clean": "new",
+              "q_delay_s": 8.503014667985182e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.3215160735484297e-14,
+              "t_data_s": 9.17550968623061e-09,
+              "corner_id": "ss-c-down-m0100_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -9.000000000000001e-11,
+              "offset_s": -9.00011042731487e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.2554279925861603e-10,
+              "clean": "new",
+              "q_delay_s": 8.502690046927254e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.335752184177794e-14,
+              "t_data_s": 9.175509530726851e-09,
+              "corner_id": "ss-c-down-m0090_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -8.000000000000001e-11,
+              "offset_s": -8.000128111991202e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.256726180209699e-10,
+              "clean": "new",
+              "q_delay_s": 8.502700689871007e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.3539239199803294e-14,
+              "t_data_s": 9.175509353880088e-09,
+              "corner_id": "ss-c-down-m0080_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -7.000000000000002e-11,
+              "offset_s": -7.000148162043435e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.258793646315218e-10,
+              "clean": "new",
+              "q_delay_s": 8.503106671299426e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.3778815235582255e-14,
+              "t_data_s": 9.175509153379566e-09,
+              "corner_id": "ss-c-down-m0070_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -6.000000000000003e-11,
+              "offset_s": -6.000170861321078e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.262022103543639e-10,
+              "clean": "new",
+              "q_delay_s": 8.504071730990989e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.4087582990038871e-14,
+              "t_data_s": 9.17550892638679e-09,
+              "corner_id": "ss-c-down-m0060_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -5.000000000000001e-11,
+              "offset_s": -5.000197198458984e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.266974760833835e-10,
+              "clean": "new",
+              "q_delay_s": 8.505974185693473e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.446560149159431e-14,
+              "t_data_s": 9.175508663015411e-09,
+              "corner_id": "ss-c-down-m0050_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -4.000000000000002e-11,
+              "offset_s": -4.0002276555055885e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.2745127018774175e-10,
+              "clean": "new",
+              "q_delay_s": 8.509553880772117e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.4949803331862663e-14,
+              "t_data_s": 9.175508358444945e-09,
+              "corner_id": "ss-c-down-m0040_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -3.0000000000000026e-11,
+              "offset_s": -3.0002628665019445e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.286392391412147e-10,
+              "clean": "new",
+              "q_delay_s": 8.516070603912509e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.586372054807506e-14,
+              "t_data_s": 9.175508006334982e-09,
+              "corner_id": "ss-c-down-m0030_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -2.000000000000001e-11,
+              "offset_s": -2.0003040337152025e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.305050309241307e-10,
+              "clean": "new",
+              "q_delay_s": 8.527478231297485e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.704848292063402e-14,
+              "t_data_s": 9.175507594662848e-09,
+              "corner_id": "ss-c-down-m0020_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -1.0000000000000017e-11,
+              "offset_s": -1.0003520622311686e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.334108511860156e-10,
+              "clean": "new",
+              "q_delay_s": 8.546696647490569e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7581310796613385e-14,
+              "t_data_s": 9.175507114377688e-09,
+              "corner_id": "ss-c-down-m0010_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": -2.5849394142282115e-26,
+              "offset_s": -4.084184844007985e-15,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.3786896893175954e-10,
+              "clean": "new",
+              "q_delay_s": 8.578372346360519e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7903862199174224e-14,
+              "t_data_s": 9.175506550815156e-09,
+              "corner_id": "ss-c-down-m0000_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999991e-12,
+              "offset_s": 9.995253215480069e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.447892336101042e-10,
+              "clean": "new",
+              "q_delay_s": 8.631034316556088e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.8065320499291867e-14,
+              "t_data_s": 9.17550588821548e-09,
+              "corner_id": "ss-c-down-p0010_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.9999999999999983e-11,
+              "offset_s": 1.9994482245130053e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.563438542572857e-10,
+              "clean": "new",
+              "q_delay_s": 8.725681058776264e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.816362342892601e-14,
+              "t_data_s": 9.175505117245131e-09,
+              "corner_id": "ss-c-down-p0020_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 2.9999999999999974e-11,
+              "offset_s": 2.999358952770705e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 4.793889315562079e-10,
+              "clean": "new",
+              "q_delay_s": 8.92664201546385e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.8224831320208737e-14,
+              "t_data_s": 9.175504224527708e-09,
+              "corner_id": "ss-c-down-p0030_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 3.999999999999999e-11,
+              "offset_s": 3.9992572339184525e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 5.407002373160217e-10,
+              "clean": "new",
+              "q_delay_s": 9.473218878593744e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.8288259279375473e-14,
+              "t_data_s": 9.175503207339184e-09,
+              "corner_id": "ss-c-down-p0040_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 4.0999999999999994e-11,
+              "offset_s": 4.0992485192847736e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 5.530409930364345e-10,
+              "clean": "new",
+              "q_delay_s": 9.58314873578113e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.830267980589748e-14,
+              "t_data_s": 9.175503120192848e-09,
+              "corner_id": "ss-f-down-p0041_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 4.199999999999999e-11,
+              "offset_s": 4.199235376389647e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 5.68032183860114e-10,
+              "clean": "new",
+              "q_delay_s": 9.71703535540788e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.8321767426335258e-14,
+              "t_data_s": 9.175502988763897e-09,
+              "corner_id": "ss-f-down-p0042_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 4.2999999999999994e-11,
+              "offset_s": 4.299226448405243e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 5.868127508504488e-10,
+              "clean": "new",
+              "q_delay_s": 9.88533864992661e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.8350859297525828e-14,
+              "t_data_s": 9.175502899484054e-09,
+              "corner_id": "ss-f-down-p0043_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 4.399999999999999e-11,
+              "offset_s": 4.3992130257242155e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 6.114807765925083e-10,
+              "clean": "new",
+              "q_delay_s": 1.0107474292480117e-09,
+              "disturbance_v": null,
+              "energy_sample_j": 1.839622126927675e-14,
+              "t_data_s": 9.175502765257242e-09,
+              "corner_id": "ss-f-down-p0044_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 4.4999999999999993e-11,
+              "offset_s": 4.499203888146968e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 6.466666844447085e-10,
+              "clean": "new",
+              "q_delay_s": 1.0426193232875918e-09,
+              "disturbance_v": null,
+              "energy_sample_j": 1.8477012563011106e-14,
+              "t_data_s": 9.17550267388147e-09,
+              "corner_id": "ss-f-down-p0045_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 4.599999999999999e-11,
+              "offset_s": 4.599190241285105e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 7.057659804321109e-10,
+              "clean": "new",
+              "q_delay_s": 1.0966020181983279e-09,
+              "disturbance_v": null,
+              "energy_sample_j": 1.8644549248709635e-14,
+              "t_data_s": 9.175502537412852e-09,
+              "corner_id": "ss-f-down-p0046_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 4.699999999999999e-11,
+              "offset_s": 4.6991808978768666e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 8.759994181792053e-10,
+              "clean": null,
+              "q_delay_s": 1.2547414573354838e-09,
+              "disturbance_v": null,
+              "energy_sample_j": 1.92655688432858e-14,
+              "t_data_s": 9.175502443978769e-09,
+              "corner_id": "ss-f-down-p0047_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 4.799999999999999e-11,
+              "offset_s": 4.799166911668955e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 7.502761226332667e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.4542546229400001,
+              "energy_sample_j": 8.664336089586518e-15,
+              "t_data_s": 9.17550230411669e-09,
+              "corner_id": "ss-f-down-p0048_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 4.899999999999999e-11,
+              "offset_s": 4.8991573650944045e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 6.66076353321224e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.41283453255,
+              "energy_sample_j": 8.221591551699722e-15,
+              "t_data_s": 9.175502208650945e-09,
+              "corner_id": "ss-f-down-p0049_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 4.9999999999999957e-11,
+              "offset_s": 4.999143095755142e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 6.21786015622967e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.3835054911800001,
+              "energy_sample_j": 7.971413180093699e-15,
+              "t_data_s": 9.175502065957551e-09,
+              "corner_id": "ss-c-down-p0050_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 5.999999999999997e-11,
+              "offset_s": 5.999016665252998e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 4.752798002109649e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.23045717776000008,
+              "energy_sample_j": 6.9428035708839534e-15,
+              "t_data_s": 9.17550080165253e-09,
+              "corner_id": "ss-c-down-p0060_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 6.999999999999999e-11,
+              "offset_s": 6.9988775565991e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 4.244679364407814e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.15523201063000003,
+              "energy_sample_j": 6.481113121139241e-15,
+              "t_data_s": 9.175499410565991e-09,
+              "corner_id": "ss-c-down-p0070_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 7.999999999999996e-11,
+              "offset_s": 7.998723506458878e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.964198199183459e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.11423772196000004,
+              "energy_sample_j": 6.1622932362050564e-15,
+              "t_data_s": 9.17549787006459e-09,
+              "corner_id": "ss-c-down-p0080_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 8.999999999999997e-11,
+              "offset_s": 8.998551261285642e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09297966443000005,
+              "energy_sample_j": 5.929407917889064e-15,
+              "t_data_s": 9.175496147612857e-09,
+              "corner_id": "ss-c-down-p0090_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999999e-11,
+              "offset_s": 9.99835692141663e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09207472389999993,
+              "energy_sample_j": 5.766207823959029e-15,
+              "t_data_s": 9.175494204214167e-09,
+              "corner_id": "ss-c-down-p0100_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.0999999999999996e-10,
+              "offset_s": 1.0998138872171133e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09308916420000002,
+              "energy_sample_j": 5.6558509432372994e-15,
+              "t_data_s": 9.175492023721711e-09,
+              "corner_id": "ss-c-down-p0110_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.1999999999999997e-10,
+              "offset_s": 1.199790281667575e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09422614060000001,
+              "energy_sample_j": 5.583654343267146e-15,
+              "t_data_s": 9.175489663166757e-09,
+              "corner_id": "ss-c-down-p0120_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.3e-10,
+              "offset_s": 1.2997669035956997e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09554091399999987,
+              "energy_sample_j": 5.53763865587117e-15,
+              "t_data_s": 9.17548732535957e-09,
+              "corner_id": "ss-c-down-p0130_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.3999999999999996e-10,
+              "offset_s": 1.3997491368145834e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09708012999999993,
+              "energy_sample_j": 5.507443005555644e-15,
+              "t_data_s": 9.175485548681459e-09,
+              "corner_id": "ss-c-down-p0140_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.4999999999999997e-10,
+              "offset_s": 1.499748262293082e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09880230049999983,
+              "energy_sample_j": 5.485170827346713e-15,
+              "t_data_s": 9.175485461229309e-09,
+              "corner_id": "ss-c-down-p0150_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.6e-10,
+              "offset_s": 1.5997827856117174e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.10052653109999987,
+              "energy_sample_j": 5.466809888511353e-15,
+              "t_data_s": 9.175488913561173e-09,
+              "corner_id": "ss-c-down-p0160_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.6999999999999996e-10,
+              "offset_s": 1.699878906579118e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.10200738939999998,
+              "energy_sample_j": 5.450278161031322e-15,
+              "t_data_s": 9.175498525657913e-09,
+              "corner_id": "ss-c-down-p0170_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.7999999999999997e-10,
+              "offset_s": 1.8000711043053038e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.1031814177999999,
+              "energy_sample_j": 5.433716401627553e-15,
+              "t_data_s": 9.17551774543053e-09,
+              "corner_id": "ss-c-down-p0180_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.9e-10,
+              "offset_s": 1.9004025207019068e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.10397152119999986,
+              "energy_sample_j": 5.415044803624068e-15,
+              "t_data_s": 9.17555088707019e-09,
+              "corner_id": "ss-c-down-p0190_125c_1.08v"
+            },
+            {
+              "nominal_offset_s": 1.9999999999999996e-10,
+              "offset_s": 2.0009260861772963e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.10434457779999984,
+              "energy_sample_j": 5.392191212126112e-15,
+              "t_data_s": 9.17560324361773e-09,
+              "corner_id": "ss-c-down-p0200_125c_1.08v"
+            }
+          ],
+          "energy": {
+            "e_toggle_j": 1.2867329618145326e-14,
+            "e_hold_j": 5.492779824219838e-15
+          },
+          "checks": [
+            {
+              "name": "window_bracketed_down",
+              "pass": true,
+              "detail": "last clean capture at offset 46.0 ps, first clean hold at 48.0 ps, 1 offsets inside, 0 never resolved"
+            },
+            {
+              "name": "plateau_delay_stable_down",
+              "pass": true,
+              "detail": "11 setup-plateau captures, clock-to-Q 425.5 ps to 426.2 ps, spread 1.66e-03 (<= 0.1)"
+            },
+            {
+              "name": "data_edge_unchanged_by_pulse_down",
+              "pass": true,
+              "detail": "the sampling pulse moves the swept ring edge by at most 0.093 ps across 50 decks (<= 5.0 ps)"
+            },
+            {
+              "name": "fine_pass_resolved_boundaries_down",
+              "pass": true,
+              "detail": "window 2.00 ps (lower bound 0.00 ps): each boundary within 1.0 ps of a simulated offset"
+            }
+          ]
+        }
+      },
+      "union": {
+        "start_s": 3.0254447666573274e-12,
+        "end_s": 4.799166911668955e-11,
+        "aperture_s": 4.496622435003222e-11,
+        "aperture_inner_s": 4.2968133603056526e-11
+      },
+      "sizing": {
+        "margin": 1.5,
+        "ratio": {
+          "up": 498.82444854629085,
+          "down": 499.0652114550784
+        },
+        "ratio_union": 22.194747442949794,
+        "required_period_s": 1.3489867305009667e-10,
+        "holds": true
+      },
+      "energy": {
+        "e_toggle_j": 4.2179720308863925e-14,
+        "e_hold_j": 5.527933767325009e-15,
+        "e_sample_balanced_j": 2.3853827038094465e-14,
+        "p_tracking_w": 3.387243802546186e-06,
+        "p_static_w": 1.325878430364e-09,
+        "e_per_sample_at_fs_j": 4.474250371601632e-13,
+        "fs_hz": 8000000.0,
+        "load_capacitance_f": 5e-14,
+        "load_toggle_energy_j": 5.832000000000001e-14
+      },
+      "fine_pass": true,
+      "checks": [
+        {
+          "name": "ring_reaches_both_rails",
+          "pass": true,
+          "detail": "bare -0.051 / 1.159 V of a 1.08 V rail; ref-up -0.044 / 1.127 V of a 1.08 V rail; ref-down -0.044 / 1.127 V of a 1.08 V rail (low <= 0.1, high >= 0.9 of VDD)"
+        },
+        {
+          "name": "ring_period_settled",
+          "pass": true,
+          "detail": "bare 1789.845 ps over 6 periods, spread 8.28e-07; ref-up 1996.028 ps over 6 periods, spread 1.68e-08; ref-down 1996.028 ps over 6 periods, spread 1.69e-08 (spread <= 0.005)"
+        },
+        {
+          "name": "sampler_holds_between_edges",
+          "pass": true,
+          "detail": "holding 0 while the ring runs: slave node leaves its rail by 1.80e-03 of VDD; holding 1 while the ring runs: slave node leaves its rail by 2.00e-03 of VDD (<= 0.1)"
+        },
+        {
+          "name": "window_bracketed_up",
+          "pass": true,
+          "detail": "last clean capture at offset 3.0 ps, first clean hold at 5.0 ps, 1 offsets inside, 0 never resolved"
+        },
+        {
+          "name": "plateau_delay_stable_up",
+          "pass": true,
+          "detail": "10 setup-plateau captures, clock-to-Q 520.9 ps to 521.7 ps, spread 1.55e-03 (<= 0.1)"
+        },
+        {
+          "name": "data_edge_unchanged_by_pulse_up",
+          "pass": true,
+          "detail": "the sampling pulse moves the swept ring edge by at most 0.268 ps across 50 decks (<= 5.0 ps)"
+        },
+        {
+          "name": "fine_pass_resolved_boundaries_up",
+          "pass": true,
+          "detail": "window 2.00 ps (lower bound 0.00 ps): each boundary within 1.0 ps of a simulated offset"
+        },
+        {
+          "name": "window_bracketed_down",
+          "pass": true,
+          "detail": "last clean capture at offset 46.0 ps, first clean hold at 48.0 ps, 1 offsets inside, 0 never resolved"
+        },
+        {
+          "name": "plateau_delay_stable_down",
+          "pass": true,
+          "detail": "11 setup-plateau captures, clock-to-Q 425.5 ps to 426.2 ps, spread 1.66e-03 (<= 0.1)"
+        },
+        {
+          "name": "data_edge_unchanged_by_pulse_down",
+          "pass": true,
+          "detail": "the sampling pulse moves the swept ring edge by at most 0.093 ps across 50 decks (<= 5.0 ps)"
+        },
+        {
+          "name": "fine_pass_resolved_boundaries_down",
+          "pass": true,
+          "detail": "window 2.00 ps (lower bound 0.00 ps): each boundary within 1.0 ps of a simulated offset"
+        },
+        {
+          "name": "ring_period_covers_aperture",
+          "pass": true,
+          "detail": "loaded T_0 1996.03 ps against 2 A_s margin = 134.90 ps for the union window 44.97 ps (T_0 / 2 A_s = 22.19 against margin 1.5; per direction up 498.82, down 499.07)"
+        }
+      ]
+    },
+    {
+      "tuple": "fast_cold_high",
+      "corner": "ff",
+      "temp_c": -40.0,
+      "vdd": 1.32,
+      "ring": {
+        "t0_loaded_s": 7.233911233056638e-10,
+        "t0_bare_s": 6.43960636463181e-10,
+        "t0_ratio": 1.1233468046723136,
+        "rise_slew_s": 2.8249934150531337e-10,
+        "fall_slew_s": 1.1430483172154578e-10,
+        "out_min_v": -0.049414033243,
+        "out_max_v": 1.3448526366,
+        "n_edges": 13,
+        "hold_disturbance_v": {
+          "up": 0.002731867885,
+          "down": 0.0029203646000000028
+        },
+        "t_data_s": {
+          "up": 2.9942068832993847e-09,
+          "down": 3.326787506612657e-09
+        },
+        "edge_index": 5
+      },
+      "static": [
+        {
+          "i_static_a": -3.2156971232e-10,
+          "p_static_w": 4.244720202624e-10,
+          "q_final_v": 6.2592242077e-08,
+          "sa_final_v": 1.9024261073e-07
+        },
+        {
+          "i_static_a": -2.788049199e-10,
+          "p_static_w": 3.6802249426800005e-10,
+          "q_final_v": 1.3199999543,
+          "sa_final_v": 1.3199996365
+        }
+      ],
+      "load": {
+        "q_up_c": 1.3655987783316702e-15,
+        "q_down_c": 1.3763136952882732e-15,
+        "c_up_f": 1.034544529039144e-15,
+        "c_down_f": 1.0426618903699039e-15,
+        "n_up": 2,
+        "n_down": 2
+      },
+      "directions": {
+        "up": {
+          "aperture": {
+            "last_clean_capture_offset_s": 9.030010916792151e-12,
+            "first_clean_hold_offset_s": 1.0023052580130261e-11,
+            "capture_bracket_s": [
+              9.030010916792151e-12,
+              1.0023052580130261e-11
+            ],
+            "hold_bracket_s": [
+              9.030010916792151e-12,
+              1.0023052580130261e-11
+            ],
+            "capture_bracket_nominal_s": [
+              8.999999999999974e-12,
+              9.999999999999991e-12
+            ],
+            "hold_bracket_nominal_s": [
+              8.999999999999974e-12,
+              9.999999999999991e-12
+            ],
+            "aperture_s": 9.930416633381106e-13,
+            "aperture_inner_s": -9.930416633381106e-13,
+            "nominal_clk_to_q_s": 1.9835819688358543e-10,
+            "clk_to_q_limit_s": 3.9671639376717086e-10,
+            "plateau_clk_to_q_s": [
+              1.983926371559553e-10,
+              1.9841619039798349e-10,
+              1.9826262831786539e-10,
+              1.9803891137586748e-10,
+              1.980289026139429e-10,
+              1.981452945891667e-10,
+              1.9828475548333202e-10,
+              1.9835819688358543e-10,
+              1.984106014622102e-10,
+              1.9845823465463167e-10,
+              1.985167216763656e-10
+            ],
+            "n_points": 50,
+            "n_inside": 0,
+            "inside": [],
+            "unresolved_offsets_s": [],
+            "disturbance_max_v": 0.0,
+            "hold_disturbance_max_v": 0.5350332193
+          },
+          "points": [
+            {
+              "nominal_offset_s": -2e-10,
+              "offset_s": -2.0000098714665722e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.983926371559553e-10,
+              "clean": "new",
+              "q_delay_s": 3.5896089615423927e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0520404597711987e-13,
+              "t_data_s": 2.9942058961487973e-09,
+              "corner_id": "ff-c-up-m0200_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.9000000000000002e-10,
+              "offset_s": -1.9000084295692541e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.9841619039798349e-10,
+              "clean": "new",
+              "q_delay_s": 3.5895614221221053e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0515213742206507e-13,
+              "t_data_s": 2.9942060403385293e-09,
+              "corner_id": "ff-c-up-m0190_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.8e-10,
+              "offset_s": -1.8000067870713607e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.9826262831786539e-10,
+              "clean": "new",
+              "q_delay_s": 3.589895938275118e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0509952918049024e-13,
+              "t_data_s": 2.9942062045883185e-09,
+              "corner_id": "ff-c-up-m0180_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.7e-10,
+              "offset_s": -1.7000051276569454e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.9803891137586748e-10,
+              "clean": "new",
+              "q_delay_s": 3.590334863634177e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0504088545218101e-13,
+              "t_data_s": 2.9942063705297603e-09,
+              "corner_id": "ff-c-up-m0170_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.6000000000000002e-10,
+              "offset_s": -1.60000307278071e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.980289026139429e-10,
+              "clean": "new",
+              "q_delay_s": 3.590722792467163e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0498848310144105e-13,
+              "t_data_s": 2.9942065760173836e-09,
+              "corner_id": "ff-c-up-m0160_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.5e-10,
+              "offset_s": -1.5000005792593804e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.981452945891667e-10,
+              "clean": "new",
+              "q_delay_s": 3.59105353241563e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.049458559660566e-13,
+              "t_data_s": 2.9942068253695164e-09,
+              "corner_id": "ff-c-up-m0150_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.4e-10,
+              "offset_s": -1.3999978580520253e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.9828475548333202e-10,
+              "clean": "new",
+              "q_delay_s": 3.591370668092968e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0491599352885538e-13,
+              "t_data_s": 2.994207097490252e-09,
+              "corner_id": "ff-c-up-m0140_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.3000000000000002e-10,
+              "offset_s": -1.299994629987227e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.9835819688358543e-10,
+              "clean": "new",
+              "q_delay_s": 3.591715578907242e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0490307687215052e-13,
+              "t_data_s": 2.994207420296732e-09,
+              "corner_id": "ff-c-up-m0130_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.2e-10,
+              "offset_s": -1.1999906406922853e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.984106014622102e-10,
+              "clean": "new",
+              "q_delay_s": 3.592107880255733e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.049124437404285e-13,
+              "t_data_s": 2.9942078192262263e-09,
+              "corner_id": "ff-c-up-m0120_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.1000000000000001e-10,
+              "offset_s": -1.0999855685759506e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.9845823465463167e-10,
+              "clean": "new",
+              "q_delay_s": 3.592571686056492e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0497217124393394e-13,
+              "t_data_s": 2.9942083264378595e-09,
+              "corner_id": "ff-c-up-m0110_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.0000000000000002e-10,
+              "offset_s": -9.99978768540172e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.985167216763656e-10,
+              "clean": "new",
+              "q_delay_s": 3.593176912671896e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0508049558138462e-13,
+              "t_data_s": 2.9942090064414372e-09,
+              "corner_id": "ff-c-up-m0100_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -9.000000000000001e-11,
+              "offset_s": -8.999709259905066e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.9860175797578864e-10,
+              "clean": "new",
+              "q_delay_s": 3.594026655169275e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0519450653728187e-13,
+              "t_data_s": 2.994209790696404e-09,
+              "corner_id": "ff-c-up-m0090_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -8.000000000000001e-11,
+              "offset_s": -7.999604039601465e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.9872298527164474e-10,
+              "clean": "new",
+              "q_delay_s": 3.5952303926576296e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0528167278587719e-13,
+              "t_data_s": 2.99421084289944e-09,
+              "corner_id": "ff-c-up-m0080_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -7.000000000000002e-11,
+              "offset_s": -6.999467084879071e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.9888362047224034e-10,
+              "clean": "new",
+              "q_delay_s": 3.5968163190176574e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0533524844025787e-13,
+              "t_data_s": 2.994212212446664e-09,
+              "corner_id": "ff-c-up-m0070_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -6.000000000000003e-11,
+              "offset_s": -5.999286798845979e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.990636479539711e-10,
+              "clean": "new",
+              "q_delay_s": 3.598592916400638e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0534356362790957e-13,
+              "t_data_s": 2.9942140153069948e-09,
+              "corner_id": "ff-c-up-m0060_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -5.000000000000001e-11,
+              "offset_s": -4.999056007060045e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.9925194993466546e-10,
+              "clean": "new",
+              "q_delay_s": 3.600460259714163e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0526700194946279e-13,
+              "t_data_s": 2.9942163232248544e-09,
+              "corner_id": "ff-c-up-m0050_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -4.000000000000002e-11,
+              "offset_s": -3.998762989292227e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.9948064702280163e-10,
+              "clean": "new",
+              "q_delay_s": 3.6027379887931173e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0491114514881984e-13,
+              "t_data_s": 2.9942192534025324e-09,
+              "corner_id": "ff-c-up-m0040_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -3.0000000000000026e-11,
+              "offset_s": -2.998396603961436e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.9978125372238378e-10,
+              "clean": "new",
+              "q_delay_s": 3.605679331787064e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0419322668936759e-13,
+              "t_data_s": 2.99422291725584e-09,
+              "corner_id": "ff-c-up-m0030_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -2.000000000000001e-11,
+              "offset_s": -1.997955922179207e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.0028608743125191e-10,
+              "clean": "new",
+              "q_delay_s": 3.6101457486676104e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.037515910803116e-13,
+              "t_data_s": 2.9942273240736626e-09,
+              "corner_id": "ff-c-up-m0020_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.0000000000000017e-11,
+              "offset_s": -9.97475334155199e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.0212018523363305e-10,
+              "clean": "new",
+              "q_delay_s": 3.625927269387961e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0404478030969523e-13,
+              "t_data_s": 2.9942321299539026e-09,
+              "corner_id": "ff-c-up-m0010_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -2.5849394142282115e-26,
+              "offset_s": 2.8272995737154152e-14,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.123136896118436e-10,
+              "clean": "new",
+              "q_delay_s": 3.713215602030607e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0466557977170022e-13,
+              "t_data_s": 2.994235156291192e-09,
+              "corner_id": "ff-c-up-m0000_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999741e-13,
+              "offset_s": 1.0339718930723662e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.1475010301775292e-10,
+              "clean": "new",
+              "q_delay_s": 3.733796339125097e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0474967086692313e-13,
+              "t_data_s": 2.994240855188527e-09,
+              "corner_id": "ff-f-up-p0001_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.999999999999974e-12,
+              "offset_s": 2.028169037931622e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.1769468700209884e-10,
+              "clean": "new",
+              "q_delay_s": 3.758725917189438e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0484464800394993e-13,
+              "t_data_s": 2.994235052333386e-09,
+              "corner_id": "ff-f-up-p0002_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 2.9999999999999743e-12,
+              "offset_s": 3.033690114981245e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.2133275168746432e-10,
+              "clean": "new",
+              "q_delay_s": 3.7891971135062373e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0495038020954461e-13,
+              "t_data_s": 2.994240573410436e-09,
+              "corner_id": "ff-f-up-p0003_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 3.999999999999974e-12,
+              "offset_s": 4.027670019649879e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.2581546185265543e-10,
+              "clean": "new",
+              "q_delay_s": 3.826764844455815e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0507532123363422e-13,
+              "t_data_s": 2.9942345533151047e-09,
+              "corner_id": "ff-f-up-p0004_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 4.999999999999974e-12,
+              "offset_s": 5.032984746368942e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.314960933049886e-10,
+              "clean": "new",
+              "q_delay_s": 3.87400593481157e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0522544504740762e-13,
+              "t_data_s": 2.9942398680418234e-09,
+              "corner_id": "ff-f-up-p0005_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 5.9999999999999744e-12,
+              "offset_s": 6.02670104052498e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.38911839085907e-10,
+              "clean": "new",
+              "q_delay_s": 3.9358191402030233e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0542503792312582e-13,
+              "t_data_s": 2.9942335843359796e-09,
+              "corner_id": "ff-f-up-p0006_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 6.999999999999974e-12,
+              "offset_s": 7.0317828397033856e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.4935421290266953e-10,
+              "clean": "new",
+              "q_delay_s": 4.023560941538074e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0572014112715792e-13,
+              "t_data_s": 2.994238666135158e-09,
+              "corner_id": "ff-f-up-p0007_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 7.999999999999974e-12,
+              "offset_s": 8.025186878582156e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.665455712603486e-10,
+              "clean": "new",
+              "q_delay_s": 4.1705410008197813e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.062577568448845e-13,
+              "t_data_s": 2.994232070174037e-09,
+              "corner_id": "ff-f-up-p0008_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 8.999999999999974e-12,
+              "offset_s": 9.030010916792151e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 3.186614524680504e-10,
+              "clean": "new",
+              "q_delay_s": 4.63381192357405e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.0814092008592917e-13,
+              "t_data_s": 2.9942368942122467e-09,
+              "corner_id": "ff-f-up-p0009_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999991e-12,
+              "offset_s": 1.0023052580130261e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.6086875306775333e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.5350332193,
+              "energy_sample_j": 1.2911841200202278e-14,
+              "t_data_s": 2.994229935875585e-09,
+              "corner_id": "ff-c-up-p0010_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.9999999999999983e-11,
+              "offset_s": 2.000046566655479e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.9047020472358772e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.32673527768,
+              "energy_sample_j": 9.79774077502721e-15,
+              "t_data_s": 2.9942073489620092e-09,
+              "corner_id": "ff-c-up-p0020_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 2.9999999999999974e-11,
+              "offset_s": 2.995054357481137e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.682606990333764e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.173716675,
+              "energy_sample_j": 8.55069755674538e-15,
+              "t_data_s": 2.994157426870266e-09,
+              "corner_id": "ff-c-up-p0030_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 3.999999999999999e-11,
+              "offset_s": 3.985739075442683e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.050800851623,
+              "energy_sample_j": 7.332457039565885e-15,
+              "t_data_s": 2.9940642740498813e-09,
+              "corner_id": "ff-c-up-p0040_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 4.9999999999999957e-11,
+              "offset_s": 4.969673385488009e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.050777679408,
+              "energy_sample_j": 6.321043019456876e-15,
+              "t_data_s": 2.993903617150335e-09,
+              "corner_id": "ff-c-up-p0050_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 5.999999999999997e-11,
+              "offset_s": 5.943107633082111e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.054514015182,
+              "energy_sample_j": 5.685725269708999e-15,
+              "t_data_s": 2.9936379596262757e-09,
+              "corner_id": "ff-c-up-p0060_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 6.999999999999999e-11,
+              "offset_s": 6.903271337861838e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.050869597762,
+              "energy_sample_j": 5.249721196103522e-15,
+              "t_data_s": 2.993239596674073e-09,
+              "corner_id": "ff-c-up-p0070_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 7.999999999999996e-11,
+              "offset_s": 7.855741005475153e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.050516883969,
+              "energy_sample_j": 4.963465397974571e-15,
+              "t_data_s": 2.992764293350206e-09,
+              "corner_id": "ff-c-up-p0080_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 8.999999999999997e-11,
+              "offset_s": 8.813275160120477e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.050344636706,
+              "energy_sample_j": 4.848716110832001e-15,
+              "t_data_s": 2.9923396348966592e-09,
+              "corner_id": "ff-c-up-p0090_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999999e-11,
+              "offset_s": 9.79936597840109e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.050695492614,
+              "energy_sample_j": 4.78031475538505e-15,
+              "t_data_s": 2.9922005430794656e-09,
+              "corner_id": "ff-c-up-p0100_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.0999999999999996e-10,
+              "offset_s": 1.087190582697598e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.051007965695,
+              "energy_sample_j": 4.751312611913954e-15,
+              "t_data_s": 2.9929259415652143e-09,
+              "corner_id": "ff-c-up-p0110_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.1999999999999997e-10,
+              "offset_s": 1.2143260296247216e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.051212494095,
+              "energy_sample_j": 4.7518619000362824e-15,
+              "t_data_s": 2.995639486257927e-09,
+              "corner_id": "ff-c-up-p0120_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.3e-10,
+              "offset_s": 1.3387456848792828e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.051236887922,
+              "energy_sample_j": 4.76753157949944e-15,
+              "t_data_s": 2.998081451783383e-09,
+              "corner_id": "ff-c-up-p0130_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.3999999999999996e-10,
+              "offset_s": 1.4422338224261848e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.051111276447,
+              "energy_sample_j": 4.786898434131437e-15,
+              "t_data_s": 2.998430265538073e-09,
+              "corner_id": "ff-c-up-p0140_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.4999999999999997e-10,
+              "offset_s": 1.5358168083171919e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.05127061018,
+              "energy_sample_j": 4.799642768215933e-15,
+              "t_data_s": 2.997788564127174e-09,
+              "corner_id": "ff-c-up-p0150_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.6e-10,
+              "offset_s": 1.6330654752339484e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.05180009585,
+              "energy_sample_j": 4.796573047650715e-15,
+              "t_data_s": 2.9975134308188494e-09,
+              "corner_id": "ff-c-up-p0160_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.6999999999999996e-10,
+              "offset_s": 1.7333137711733203e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.051906008311,
+              "energy_sample_j": 4.784326119116517e-15,
+              "t_data_s": 2.9975382604127868e-09,
+              "corner_id": "ff-c-up-p0170_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.7999999999999997e-10,
+              "offset_s": 1.8345465840387136e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.051691203133,
+              "energy_sample_j": 4.7669366090065046e-15,
+              "t_data_s": 2.997661541699326e-09,
+              "corner_id": "ff-c-up-p0180_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.9e-10,
+              "offset_s": 1.936017946661537e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.051081091038,
+              "energy_sample_j": 4.732996168778014e-15,
+              "t_data_s": 2.9978086779616085e-09,
+              "corner_id": "ff-c-up-p0190_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.9999999999999996e-10,
+              "offset_s": 2.0375277795834725e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.050770635749,
+              "energy_sample_j": 4.665102458748395e-15,
+              "t_data_s": 2.997959661253802e-09,
+              "corner_id": "ff-c-up-p0200_-40c_1.32v"
+            }
+          ],
+          "energy": {
+            "e_toggle_j": 1.0501955618782789e-13,
+            "e_hold_j": 4.760318169709719e-15
+          },
+          "checks": [
+            {
+              "name": "window_bracketed_up",
+              "pass": true,
+              "detail": "last clean capture at offset 9.0 ps, first clean hold at 10.0 ps, 0 offsets inside, 0 never resolved"
+            },
+            {
+              "name": "plateau_delay_stable_up",
+              "pass": true,
+              "detail": "11 setup-plateau captures, clock-to-Q 198.0 ps to 198.5 ps, spread 2.46e-03 (<= 0.1)"
+            },
+            {
+              "name": "data_edge_unchanged_by_pulse_up",
+              "pass": true,
+              "detail": "the sampling pulse moves the swept ring edge by at most 4.223 ps across 50 decks (<= 5.0 ps)"
+            },
+            {
+              "name": "fine_pass_resolved_boundaries_up",
+              "pass": true,
+              "detail": "window 0.99 ps (lower bound -0.99 ps): each boundary within 1.0 ps of a simulated offset"
+            }
+          ]
+        },
+        "down": {
+          "aperture": {
+            "last_clean_capture_offset_s": 7.998832556326754e-12,
+            "first_clean_hold_offset_s": 8.999700183463053e-12,
+            "capture_bracket_s": [
+              7.998832556326754e-12,
+              8.999700183463053e-12
+            ],
+            "hold_bracket_s": [
+              7.998832556326754e-12,
+              8.999700183463053e-12
+            ],
+            "capture_bracket_nominal_s": [
+              7.999999999999974e-12,
+              8.999999999999974e-12
+            ],
+            "hold_bracket_nominal_s": [
+              7.999999999999974e-12,
+              8.999999999999974e-12
+            ],
+            "aperture_s": 1.0008676271362995e-12,
+            "aperture_inner_s": -1.0008676271362995e-12,
+            "nominal_clk_to_q_s": 1.611100662226646e-10,
+            "clk_to_q_limit_s": 3.222201324453292e-10,
+            "plateau_clk_to_q_s": [
+              1.6110767696013284e-10,
+              1.6113844373877345e-10,
+              1.6116385710129994e-10,
+              1.6117223604417273e-10,
+              1.6116270565748766e-10,
+              1.6114024777961046e-10,
+              1.611100662226646e-10,
+              1.6107536040954957e-10,
+              1.6102860880119115e-10,
+              1.6097019839078358e-10,
+              1.6089046454997503e-10
+            ],
+            "n_points": 50,
+            "n_inside": 0,
+            "inside": [],
+            "unresolved_offsets_s": [],
+            "disturbance_max_v": 0.0,
+            "hold_disturbance_max_v": 0.6221494709800001
+          },
+          "points": [
+            {
+              "nominal_offset_s": -2e-10,
+              "offset_s": -2.0000061514341873e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6110767696013284e-10,
+              "clean": "new",
+              "q_delay_s": 3.2889788192300264e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7525582878335954e-14,
+              "t_data_s": 3.3267868914664298e-09,
+              "corner_id": "ff-c-down-m0200_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.9000000000000002e-10,
+              "offset_s": -1.9000059915557159e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6113844373877345e-10,
+              "clean": "new",
+              "q_delay_s": 3.289016923535632e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.74545505281902e-14,
+              "t_data_s": 3.3267869074542767e-09,
+              "corner_id": "ff-c-down-m0190_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.8e-10,
+              "offset_s": -1.8000053389787055e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6116385710129994e-10,
+              "clean": "new",
+              "q_delay_s": 3.2890285823180166e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7370727861993544e-14,
+              "t_data_s": 3.326786972711978e-09,
+              "corner_id": "ff-c-down-m0180_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.7e-10,
+              "offset_s": -1.7000051886669377e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6117223604417273e-10,
+              "clean": "new",
+              "q_delay_s": 3.288970918784842e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7299931328807675e-14,
+              "t_data_s": 3.3267869877431546e-09,
+              "corner_id": "ff-c-down-m0170_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.6000000000000002e-10,
+              "offset_s": -1.6000054783278642e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6116270565748766e-10,
+              "clean": "new",
+              "q_delay_s": 3.2888290722499944e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.72447731800725e-14,
+              "t_data_s": 3.3267869587770622e-09,
+              "corner_id": "ff-c-down-m0160_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.5e-10,
+              "offset_s": -1.5000062210371176e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6114024777961046e-10,
+              "clean": "new",
+              "q_delay_s": 3.288606471392267e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7203515652406242e-14,
+              "t_data_s": 3.3267868845061367e-09,
+              "corner_id": "ff-c-down-m0150_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.4e-10,
+              "offset_s": -1.400006649677899e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.611100662226646e-10,
+              "clean": "new",
+              "q_delay_s": 3.2883049592677546e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.717046125328177e-14,
+              "t_data_s": 3.326786841642059e-09,
+              "corner_id": "ff-c-down-m0140_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.3000000000000002e-10,
+              "offset_s": -1.3000072022364737e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6107536040954957e-10,
+              "clean": "new",
+              "q_delay_s": 3.2879278828774345e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7139485650600985e-14,
+              "t_data_s": 3.326786786386201e-09,
+              "corner_id": "ff-c-down-m0130_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.2e-10,
+              "offset_s": -1.2000078644397454e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6102860880119115e-10,
+              "clean": "new",
+              "q_delay_s": 3.2874646053868077e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.710712436282104e-14,
+              "t_data_s": 3.326786720165874e-09,
+              "corner_id": "ff-c-down-m0120_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.1000000000000001e-10,
+              "offset_s": -1.1000082021658335e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6097019839078358e-10,
+              "clean": "new",
+              "q_delay_s": 3.286866831168593e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.707359734592318e-14,
+              "t_data_s": 3.3267866863932652e-09,
+              "corner_id": "ff-c-down-m0110_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.0000000000000002e-10,
+              "offset_s": -1.0000086077532442e-10,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6089046454997503e-10,
+              "clean": "new",
+              "q_delay_s": 3.2860395747057324e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.7038000864363397e-14,
+              "t_data_s": 3.326786645834524e-09,
+              "corner_id": "ff-c-down-m0100_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -9.000000000000001e-11,
+              "offset_s": -9.000093058455996e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.607795980567259e-10,
+              "clean": "new",
+              "q_delay_s": 3.2848563192317646e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6995362663349758e-14,
+              "t_data_s": 3.3267865760252887e-09,
+              "corner_id": "ff-c-down-m0090_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -8.000000000000001e-11,
+              "offset_s": -8.000102160387976e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6062744061464262e-10,
+              "clean": "new",
+              "q_delay_s": 3.2831961668751835e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6940459202073266e-14,
+              "t_data_s": 3.3267864850059687e-09,
+              "corner_id": "ff-c-down-m0080_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -7.000000000000002e-11,
+              "offset_s": -7.0001128834224e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6043462888162553e-10,
+              "clean": "new",
+              "q_delay_s": 3.281030795279791e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6870921359644457e-14,
+              "t_data_s": 3.3267863777756243e-09,
+              "corner_id": "ff-c-down-m0070_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -6.000000000000003e-11,
+              "offset_s": -6.000124437798361e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6022568769622714e-10,
+              "clean": "new",
+              "q_delay_s": 3.2785609437380796e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.678843117328899e-14,
+              "t_data_s": 3.326786262231865e-09,
+              "corner_id": "ff-c-down-m0060_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -5.000000000000001e-11,
+              "offset_s": -5.0001416900838124e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6005692469993921e-10,
+              "clean": "new",
+              "q_delay_s": 3.276198657378735e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6692558495723067e-14,
+              "t_data_s": 3.3267860897090103e-09,
+              "corner_id": "ff-c-down-m0050_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -4.000000000000002e-11,
+              "offset_s": -4.000171957746547e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6001612599916473e-10,
+              "clean": "new",
+              "q_delay_s": 3.274430541470646e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6550613970416346e-14,
+              "t_data_s": 3.326785787032383e-09,
+              "corner_id": "ff-c-down-m0040_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -3.0000000000000026e-11,
+              "offset_s": -3.000199836948465e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.603199743944522e-10,
+              "clean": "new",
+              "q_delay_s": 3.2745305231260993e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6224263911179962e-14,
+              "t_data_s": 3.326785508240364e-09,
+              "corner_id": "ff-c-down-m0030_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -2.000000000000001e-11,
+              "offset_s": -2.0002312137089857e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.6158720951093384e-10,
+              "clean": "new",
+              "q_delay_s": 3.281131547787781e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.5584682469734456e-14,
+              "t_data_s": 3.326785194472759e-09,
+              "corner_id": "ff-c-down-m0020_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -1.0000000000000017e-11,
+              "offset_s": -1.0002563509469668e-11,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.655117507103119e-10,
+              "clean": "new",
+              "q_delay_s": 3.307743973721856e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.496027213109531e-14,
+              "t_data_s": 3.326784943100379e-09,
+              "corner_id": "ff-c-down-m0010_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": -2.5849394142282115e-26,
+              "offset_s": -2.37547892509686e-15,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.771742293719736e-10,
+              "clean": "new",
+              "q_delay_s": 3.406298272237831e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.4869228978600915e-14,
+              "t_data_s": 3.3267851311309233e-09,
+              "corner_id": "ff-c-down-m0000_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999741e-13,
+              "offset_s": 9.982869226051526e-13,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.7937510272626482e-10,
+              "clean": "new",
+              "q_delay_s": 3.4264682029419976e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.4896881415371496e-14,
+              "t_data_s": 3.3267857935324536e-09,
+              "corner_id": "ff-f-down-p0001_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.999999999999974e-12,
+              "offset_s": 1.9977991407420627e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.8192541595428142e-10,
+              "clean": "new",
+              "q_delay_s": 3.450015857469841e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.4940364119286404e-14,
+              "t_data_s": 3.3267853057505906e-09,
+              "corner_id": "ff-f-down-p0002_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 2.9999999999999743e-12,
+              "offset_s": 2.9985033187280554e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.8492185926540926e-10,
+              "clean": "new",
+              "q_delay_s": 3.4777082408136153e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.4989554936995566e-14,
+              "t_data_s": 3.3267860099285767e-09,
+              "corner_id": "ff-f-down-p0003_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 3.999999999999974e-12,
+              "offset_s": 3.998050155211948e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.8852304194546716e-10,
+              "clean": "new",
+              "q_delay_s": 3.5108113668234866e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.5060026168912698e-14,
+              "t_data_s": 3.3267855567650603e-09,
+              "corner_id": "ff-f-down-p0004_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 4.999999999999974e-12,
+              "offset_s": 4.998802996577071e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.93038766461412e-10,
+              "clean": "new",
+              "q_delay_s": 3.551649463533939e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.5147862626019817e-14,
+              "t_data_s": 3.3267863096064256e-09,
+              "corner_id": "ff-f-down-p0005_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 5.9999999999999744e-12,
+              "offset_s": 5.998390626428679e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 1.9917131914443255e-10,
+              "clean": "new",
+              "q_delay_s": 3.605582075487693e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.528590492557634e-14,
+              "t_data_s": 3.3267858972362773e-09,
+              "corner_id": "ff-f-down-p0006_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 6.999999999999974e-12,
+              "offset_s": 6.999198218636183e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.087984010668821e-10,
+              "clean": "new",
+              "q_delay_s": 3.687308217752778e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.5518538584385348e-14,
+              "t_data_s": 3.326786704828485e-09,
+              "corner_id": "ff-f-down-p0007_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 7.999999999999974e-12,
+              "offset_s": 7.998832556326754e-12,
+              "captured_bit": 0,
+              "clk_to_q_s": 2.2860791058152916e-10,
+              "clean": "new",
+              "q_delay_s": 3.851336654655583e-10,
+              "disturbance_v": null,
+              "energy_sample_j": 1.6065670720562046e-14,
+              "t_data_s": 3.326786339166175e-09,
+              "corner_id": "ff-f-down-p0008_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 8.999999999999974e-12,
+              "offset_s": 8.999700183463053e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.8169088629062075e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.6221494709800001,
+              "energy_sample_j": 1.0630920803041784e-14,
+              "t_data_s": 3.3267872067933115e-09,
+              "corner_id": "ff-f-down-p0009_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999991e-12,
+              "offset_s": 9.999387157172284e-12,
+              "captured_bit": 1,
+              "clk_to_q_s": 2.2182911268349696e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.4792766517200001,
+              "energy_sample_j": 8.270237980259526e-15,
+              "t_data_s": 3.326786893767021e-09,
+              "corner_id": "ff-c-down-p0010_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.9999999999999983e-11,
+              "offset_s": 2.0004241943943303e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.5421998950510535e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.18924839420000006,
+              "energy_sample_j": 5.735023077952044e-15,
+              "t_data_s": 3.3267917485537917e-09,
+              "corner_id": "ff-c-down-p0020_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 2.9999999999999974e-11,
+              "offset_s": 3.001379081401946e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 1.4323564801438383e-10,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.13819945150000001,
+              "energy_sample_j": 5.162495434726937e-15,
+              "t_data_s": 3.326801297423868e-09,
+              "corner_id": "ff-c-down-p0030_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 3.999999999999999e-11,
+              "offset_s": 4.003052829347883e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.11980857450000015,
+              "energy_sample_j": 4.887728647358725e-15,
+              "t_data_s": 3.3268180349033273e-09,
+              "corner_id": "ff-c-down-p0040_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 4.9999999999999957e-11,
+              "offset_s": 5.005881354017917e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.11040484130000006,
+              "energy_sample_j": 4.759275350216971e-15,
+              "t_data_s": 3.3268463201500275e-09,
+              "corner_id": "ff-c-down-p0050_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 5.999999999999997e-11,
+              "offset_s": 6.010564303084821e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.10376745639999996,
+              "energy_sample_j": 4.695409121345659e-15,
+              "t_data_s": 3.3268931496406968e-09,
+              "corner_id": "ff-c-down-p0060_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 6.999999999999999e-11,
+              "offset_s": 7.017436040045712e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09827264729999996,
+              "energy_sample_j": 4.69313930839164e-15,
+              "t_data_s": 3.3269618670103055e-09,
+              "corner_id": "ff-c-down-p0070_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 7.999999999999996e-11,
+              "offset_s": 8.025302599257263e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.09347805530000008,
+              "energy_sample_j": 4.683393494921329e-15,
+              "t_data_s": 3.3270405326024213e-09,
+              "corner_id": "ff-c-down-p0080_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 8.999999999999997e-11,
+              "offset_s": 9.032701249664921e-11,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.08773658830000008,
+              "energy_sample_j": 4.60983798211421e-15,
+              "t_data_s": 3.3271145191064977e-09,
+              "corner_id": "ff-c-down-p0090_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 9.999999999999999e-11,
+              "offset_s": 1.0033370313866998e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.08531869459999997,
+              "energy_sample_j": 4.516912127353417e-15,
+              "t_data_s": 3.3271212097485187e-09,
+              "corner_id": "ff-c-down-p0100_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.0999999999999996e-10,
+              "offset_s": 1.1018118078210383e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.08383639450000002,
+              "energy_sample_j": 4.42928996216297e-15,
+              "t_data_s": 3.3269686873919524e-09,
+              "corner_id": "ff-c-down-p0110_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.1999999999999997e-10,
+              "offset_s": 1.1983853973787472e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.08314241609999984,
+              "energy_sample_j": 4.3530039409454786e-15,
+              "t_data_s": 3.326626046347723e-09,
+              "corner_id": "ff-c-down-p0120_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.3e-10,
+              "offset_s": 1.295639767109914e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.08289961599999995,
+              "energy_sample_j": 4.288231805121666e-15,
+              "t_data_s": 3.32635148332084e-09,
+              "corner_id": "ff-c-down-p0130_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.3999999999999996e-10,
+              "offset_s": 1.3972016351969352e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.08286861879999985,
+              "energy_sample_j": 4.234440519371669e-15,
+              "t_data_s": 3.326507670129542e-09,
+              "corner_id": "ff-c-down-p0140_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.4999999999999997e-10,
+              "offset_s": 1.5004349494276447e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.08285925269999983,
+              "energy_sample_j": 4.1833790619687774e-15,
+              "t_data_s": 3.326831001552613e-09,
+              "corner_id": "ff-c-down-p0150_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.6e-10,
+              "offset_s": 1.6009502886879482e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.08286588449999988,
+              "energy_sample_j": 4.1261157290497706e-15,
+              "t_data_s": 3.3268825354786433e-09,
+              "corner_id": "ff-c-down-p0160_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.6999999999999996e-10,
+              "offset_s": 1.7009818609275289e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.08287570489999996,
+              "energy_sample_j": 4.071958778456464e-15,
+              "t_data_s": 3.3268856927026012e-09,
+              "corner_id": "ff-c-down-p0170_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.7999999999999997e-10,
+              "offset_s": 1.8012034319691975e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.08289181609999985,
+              "energy_sample_j": 4.026786619435135e-15,
+              "t_data_s": 3.3269078498067683e-09,
+              "corner_id": "ff-c-down-p0180_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.9e-10,
+              "offset_s": 1.901494867218425e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.08294008459999991,
+              "energy_sample_j": 3.992416836886351e-15,
+              "t_data_s": 3.326936993331691e-09,
+              "corner_id": "ff-c-down-p0190_-40c_1.32v"
+            },
+            {
+              "nominal_offset_s": 1.9999999999999996e-10,
+              "offset_s": 2.001650345286411e-10,
+              "captured_bit": 1,
+              "clk_to_q_s": 0.0,
+              "clean": "old",
+              "q_delay_s": null,
+              "disturbance_v": 0.08302198329999988,
+              "energy_sample_j": 3.975934783491728e-15,
+              "t_data_s": 3.3269525411384897e-09,
+              "corner_id": "ff-c-down-p0200_-40c_1.32v"
+            }
+          ],
+          "energy": {
+            "e_toggle_j": 1.7238886446072408e-14,
+            "e_hold_j": 4.19986092402213e-15
+          },
+          "checks": [
+            {
+              "name": "window_bracketed_down",
+              "pass": true,
+              "detail": "last clean capture at offset 8.0 ps, first clean hold at 9.0 ps, 0 offsets inside, 0 never resolved"
+            },
+            {
+              "name": "plateau_delay_stable_down",
+              "pass": true,
+              "detail": "11 setup-plateau captures, clock-to-Q 160.9 ps to 161.2 ps, spread 1.75e-03 (<= 0.1)"
+            },
+            {
+              "name": "data_edge_unchanged_by_pulse_down",
+              "pass": true,
+              "detail": "the sampling pulse moves the swept ring edge by at most 0.436 ps across 50 decks (<= 5.0 ps)"
+            },
+            {
+              "name": "fine_pass_resolved_boundaries_down",
+              "pass": true,
+              "detail": "window 1.00 ps (lower bound -1.00 ps): each boundary within 1.0 ps of a simulated offset"
+            }
+          ]
+        }
+      },
+      "union": {
+        "start_s": 7.998832556326754e-12,
+        "end_s": 1.0023052580130261e-11,
+        "aperture_s": 2.024220023803508e-12,
+        "aperture_inner_s": 3.031073332909779e-14
+      },
+      "sizing": {
+        "margin": 1.5,
+        "ratio": {
+          "up": 364.2299965914742,
+          "down": 361.3820168084782
+        },
+        "ratio_union": 178.68391647129653,
+        "required_period_s": 6.072660071410524e-12,
+        "holds": true
+      },
+      "energy": {
+        "e_toggle_j": 6.112922131695015e-14,
+        "e_hold_j": 4.480089546865925e-15,
+        "e_sample_balanced_j": 3.280465543190804e-14,
+        "p_tracking_w": 1.4940143744549163e-05,
+        "p_static_w": 4.244720202624e-10,
+        "e_per_sample_at_fs_j": 1.900375682503086e-12,
+        "fs_hz": 8000000.0,
+        "load_capacitance_f": 5e-14,
+        "load_toggle_energy_j": 8.712000000000001e-14
+      },
+      "fine_pass": true,
+      "checks": [
+        {
+          "name": "ring_reaches_both_rails",
+          "pass": true,
+          "detail": "bare -0.059 / 1.407 V of a 1.32 V rail; ref-up -0.049 / 1.345 V of a 1.32 V rail; ref-down -0.049 / 1.345 V of a 1.32 V rail (low <= 0.1, high >= 0.9 of VDD)"
+        },
+        {
+          "name": "ring_period_settled",
+          "pass": true,
+          "detail": "bare 643.961 ps over 6 periods, spread 2.34e-07; ref-up 723.391 ps over 6 periods, spread 1.15e-05; ref-down 723.391 ps over 6 periods, spread 1.15e-05 (spread <= 0.005)"
+        },
+        {
+          "name": "sampler_holds_between_edges",
+          "pass": true,
+          "detail": "holding 0 while the ring runs: slave node leaves its rail by 2.07e-03 of VDD; holding 1 while the ring runs: slave node leaves its rail by 2.21e-03 of VDD (<= 0.1)"
+        },
+        {
+          "name": "window_bracketed_up",
+          "pass": true,
+          "detail": "last clean capture at offset 9.0 ps, first clean hold at 10.0 ps, 0 offsets inside, 0 never resolved"
+        },
+        {
+          "name": "plateau_delay_stable_up",
+          "pass": true,
+          "detail": "11 setup-plateau captures, clock-to-Q 198.0 ps to 198.5 ps, spread 2.46e-03 (<= 0.1)"
+        },
+        {
+          "name": "data_edge_unchanged_by_pulse_up",
+          "pass": true,
+          "detail": "the sampling pulse moves the swept ring edge by at most 4.223 ps across 50 decks (<= 5.0 ps)"
+        },
+        {
+          "name": "fine_pass_resolved_boundaries_up",
+          "pass": true,
+          "detail": "window 0.99 ps (lower bound -0.99 ps): each boundary within 1.0 ps of a simulated offset"
+        },
+        {
+          "name": "window_bracketed_down",
+          "pass": true,
+          "detail": "last clean capture at offset 8.0 ps, first clean hold at 9.0 ps, 0 offsets inside, 0 never resolved"
+        },
+        {
+          "name": "plateau_delay_stable_down",
+          "pass": true,
+          "detail": "11 setup-plateau captures, clock-to-Q 160.9 ps to 161.2 ps, spread 1.75e-03 (<= 0.1)"
+        },
+        {
+          "name": "data_edge_unchanged_by_pulse_down",
+          "pass": true,
+          "detail": "the sampling pulse moves the swept ring edge by at most 0.436 ps across 50 decks (<= 5.0 ps)"
+        },
+        {
+          "name": "fine_pass_resolved_boundaries_down",
+          "pass": true,
+          "detail": "window 1.00 ps (lower bound -1.00 ps): each boundary within 1.0 ps of a simulated offset"
+        },
+        {
+          "name": "ring_period_covers_aperture",
+          "pass": true,
+          "detail": "loaded T_0 723.39 ps against 2 A_s margin = 6.07 ps for the union window 2.02 ps (T_0 / 2 A_s = 178.68 against margin 1.5; per direction up 364.23, down 361.38)"
+        }
+      ]
+    }
+  ]
+}
