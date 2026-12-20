@@ -532,21 +532,27 @@ async def test_first_trip_on_a_ready_edge_transfers_nothing(dut, d):
     length, c_rct = m.length, m.c_rct
     healthy = dm.uniform_samples(RANDOM_SEED + 1, 3 * length + 512, m.n)
     await d.initialize()
-    base = len(d.views)
     k = length + 256 + c_rct
-    stream = healthy[: length + 256] + _raw_held(healthy[length + 256 : k], _opposite(healthy[length + 255], 0)) + healthy[k : k + 2]
-    await d.start_samples(d.words(stream[: k + 2], data_ready=0))
-    # The view before the trip edge holds the full FIFO; the trip edge is
-    # the next one, and what it reads is the directed check below.
+    stream = (
+        healthy[: length + 256]
+        + _raw_held(healthy[length + 256 : k], _opposite(healthy[length + 255], 0))
+        + healthy[k : k + length + 134]
+    )
+    # Raw sample k enters at index k - 1. Raise ready when it reaches the core.
+    ready_at = k - 1 + SYNC_STAGES
+    await d.start_samples(d.words(stream[:ready_at], data_ready=0))
+    await d.edges(d.words(stream[ready_at:], data_ready=1))
+
+    trip = d.v(k)
+    ready = (d.inputs[trip - 1].data_ready, d.inputs[trip].data_ready)
+    require(ready == (0, 1), "ready_rises_on_trip", f"data_ready before and on first-trip edge {trip}: {ready}")
+    before = d.views[trip - 1]
     queued = stream[length : length + 256]
     require(
-        d.views[-2].data_valid and d.views[-2].data == _word_of(queued[:128]),
+        before.data_valid and before.data == _word_of(queued[:128]),
         "word_queued",
-        f"before the trip edge: data_valid {d.views[-2].data_valid}, data {_h(d.views[-2].data)}",
+        f"before the trip edge: data_valid {before.data_valid}, data {_h(before.data)}",
     )
-    await d.edges(d.words(healthy[k + 2 : k + length + 134], data_ready=1))
-    trip = base + k + 1
-    require(d.v(k) == trip, "trip_edge_setup", f"the first trip landed on edge {d.v(k)}, expected {trip}")
     view = d.views[trip]
     require(
         not view.data_valid and trip not in _transfer_edges(d.transfers),
@@ -556,9 +562,9 @@ async def test_first_trip_on_a_ready_edge_transfers_nothing(dut, d):
     )
     after = d.after(trip)
     require(
-        after.trip_count == 1 and not after.fault and after.fault_src == 0 and not after.data_valid,
+        view.trip_count == 0 and after.trip_count == 1 and not after.fault and after.fault_src == 0 and not after.data_valid,
         "first_trip_counts",
-        f"after the first trip: {_flags(after)}",
+        f"trip_count before the first trip: {view.trip_count}, after the edge: {_flags(after)}",
     )
     fresh_word = _word_of(healthy[k + length : k + length + 128])
     received = d.words_received(trip)
