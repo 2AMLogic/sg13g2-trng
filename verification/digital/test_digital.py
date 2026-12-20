@@ -12,11 +12,11 @@ Protocol: the inputs for rising edge ``i`` are driven on the falling edge
 before it, and the consumer's view of edge ``i`` is read just before it, so
 a word transfers on edge ``i`` exactly when that view has ``data_valid = 1``
 and ``data_ready`` is high.  ``digital_model.DigitalPartition.cycle`` follows
-the same convention.  ``enable``, ``raw_in`` and ``ring_in`` reach the core
-through the DUT's two-flop synchronizers, so in a run of enabled edges the
-``k``-th enabled input is the ``k``-th valid sample, consumed two edges
-later: the edge that consumes valid sample ``k`` is driven with input
-``k + 1``, and the view on the edge after it is the state it left behind.
+the same convention.  ``raw_in`` and ``ring_in`` reach the core
+through two-flop synchronizers, while host controls are sampled on the
+current edge. Directed sample histories pre-load the first two crossing
+values with enable low so sample 1 reaches the core on the first enabled
+edge. The view on the edge after a sample is the state it left behind.
 
 The cases:
 
@@ -324,8 +324,7 @@ class Driver:
         dut.raw_in.value = inputs.raw
         dut.ring_in.value = _bus(inputs.ring)
         dut.data_ready.value = inputs.data_ready
-        if inputs.clear_fault or inputs.test_req:
-            await Timer(1, "ns")  # data_valid follows these two pins; let it settle
+        await Timer(1, "ns")  # let valid signals settle after driving the host pins
         index = len(self.views)
         want, _ = self.model.cycle(inputs)
         got = _pins(dut)
@@ -363,6 +362,15 @@ class Driver:
 
     async def edges(self, inputs_list) -> list[dm.Pins]:
         return [await self.edge(inputs) for inputs in inputs_list]
+
+    async def start_samples(self, inputs_list) -> list[dm.Pins]:
+        """Pre-load the directed sample history while disabled, then enable.
+
+        The first input word reaches the core on the first enabled edge.
+        Controls and raw_valid still follow the current edge.
+        """
+        prefill = [inputs.replaced(enable=0) for inputs in inputs_list[:SYNC_STAGES]]
+        return await self.edges(prefill + inputs_list[SYNC_STAGES:])
 
     async def initialize(self) -> None:
         """The diagnostic initialization: ``enable = 0`` and ``clear_fault =
@@ -406,7 +414,7 @@ async def test_block_fault_acceptance_trace(dut, d):
         + _raw_held(healthy[length + 256 : k], _opposite(healthy[length + 255], 0))
         + _ring_held(healthy[k : k + m.c_live[ring]], ring, _opposite(healthy[k - 1], ring + 1))
     )
-    await d.edges(d.words(stream[: length + 259], data_ready=0))
+    await d.start_samples(d.words(stream[: length + 259], data_ready=0))
     queued = stream[: length + 256]
     first, second = _word_of(queued[length : length + 128]), _word_of(queued[length + 128 :])
     require(not d.views[d.v(length)].data_valid, "qualification_edge_valid", "a word was valid on the L-th qualification sample")
@@ -461,30 +469,58 @@ async def test_block_fault_acceptance_trace(dut, d):
             "raw_tap",
             f"valid sample {sample}: raw_valid {view.raw_valid}, raw_bit {view.raw_bit}, input {word & 1}",
         )
-    # Disable for a rising edge: the latched flags and the count of one persist.
-    view = await d.disable()
+    # The very first disabled edge preserves the latched flags and count.
+    view = await d.edge(d.idle.replaced(data_ready=1))
     require(
-        view.fault and view.fault_src == dm.SRC_LIVE and view.trip_count == 1 and not view.data_valid and not view.raw_valid,
+        not view.raw_valid and not view.data_valid and _registers(dut) == (True, dm.SRC_LIVE, 1),
         "latched_flags_persist_disabled",
-        f"disabled: fault {view.fault}, fault_src {view.fault_src:03b}, trip_count {view.trip_count}, raw_valid {view.raw_valid}",
+        f"first disabled edge: {_flags(view)}, raw_valid {view.raw_valid}; registers {_registers(dut)}",
     )
-    # Re-enable: still latched. Then clear_fault on a rising edge clears the
-    # flags, keeps the count and restarts qualification.
-    fresh = dm.uniform_samples(RANDOM_SEED + 50, 16, m.n)
-    await d.edges(d.words(fresh[:3], data_ready=1))
-    require(d.views[-1].fault and d.views[-1].trip_count == 1 and d.views[-1].raw_valid, "relatch_persists", f"re-enabled without a clear: fault {d.views[-1].fault}")
-    await d.edges(d.words(fresh[3:4], data_ready=1, clear_fault=1) + d.words(fresh[4:7], data_ready=1))
-    view = d.views[-1]
+    # Re-enable without a clear: the latch and count must persist.
+    view = await d.edge(dm.Inputs.sample(healthy[-1], m.n, enable=1, data_ready=1))
     require(
-        not view.fault and view.fault_src == 0 and view.trip_count == 1 and not view.data_valid and m.state == "qualify",
-        "enabled_clear",
-        f"after the enabled clear: {_flags(view)}, model state {m.state}, qual_count {m.qual_count}",
+        view.raw_valid == 1 and not view.data_valid and _registers(dut) == (True, dm.SRC_LIVE, 1),
+        "relatch_persists",
+        f"first re-enabled edge without a clear: {_flags(view)}, registers {_registers(dut)}",
     )
-    # The disabled clear edge zeroes the count.
     await d.disable()
-    await d.edges([d.idle.replaced(clear_fault=1), d.idle])
-    view = d.views[-1]
-    require(view.trip_count == 0 and not view.fault and view.fault_src == 0, "disabled_clear", f"after the disabled clear: {_flags(view)}")
+    # Clear on the very first enabled edge, while the sample synchronizers
+    # still contain disabled samples. The count must survive the pulse.
+    fresh = dm.uniform_samples(RANDOM_SEED + 50, 2 * (length + 256), m.n)
+    view = await d.edge(dm.Inputs.sample(fresh[0], m.n, enable=1, clear_fault=1, data_ready=1))
+    require(
+        view.raw_valid == 1 and not view.data_valid and _registers(dut) == (False, 0, 1)
+        and m.state == "qualify" and m.qual_count == 0,
+        "enabled_clear",
+        f"first enabled edge with clear: {_flags(view)}, raw_valid {view.raw_valid}; registers {_registers(dut)}",
+    )
+    # Queue a word again, then withdraw enable on the edge that raises ready.
+    await d.edges(d.words(fresh[1 : length + 132], data_ready=0))
+    require(d.views[-1].data_valid, "disable_ready_setup", "no queued word before disable")
+    disable_edge = len(d.views)
+    view = await d.edge(d.idle.replaced(data_ready=1))
+    require(
+        not view.raw_valid and not view.data_valid and not d.words_received(disable_edge)
+        and _registers(dut) == (False, 0, 1),
+        "disable_ready_edge",
+        f"first disabled edge with ready high: {_flags(view)}, raw_valid {view.raw_valid}",
+    )
+    # Re-enable for four edges, then disable with a one-edge clear. Count one
+    # must be zeroed at that first disabled edge even with enabled samples
+    # still in the synchronizers.
+    view = await d.edge(dm.Inputs.sample(fresh[length + 132], m.n, enable=1, data_ready=1))
+    require(
+        view.raw_valid == 1 and not view.data_valid and not d.words_received(disable_edge),
+        "reenable_empty",
+        f"first re-enabled edge: {_flags(view)}, raw_valid {view.raw_valid}",
+    )
+    await d.edges(d.words(fresh[length + 133 : length + 136], data_ready=0))
+    view = await d.edge(d.idle.replaced(clear_fault=1))
+    require(
+        not view.raw_valid and not view.data_valid and _registers(dut) == (False, 0, 0),
+        "disabled_clear",
+        f"first disabled edge with clear: {_flags(view)}, registers {_registers(dut)}",
+    )
 
 
 @case(strict=False)
@@ -499,7 +535,7 @@ async def test_first_trip_on_a_ready_edge_transfers_nothing(dut, d):
     base = len(d.views)
     k = length + 256 + c_rct
     stream = healthy[: length + 256] + _raw_held(healthy[length + 256 : k], _opposite(healthy[length + 255], 0)) + healthy[k : k + 2]
-    await d.edges(d.words(stream[: k + 2], data_ready=0))
+    await d.start_samples(d.words(stream[: k + 2], data_ready=0))
     # The view before the trip edge holds the full FIFO; the trip edge is
     # the next one, and what it reads is the directed check below.
     queued = stream[length : length + 256]
@@ -559,7 +595,7 @@ async def test_retrip_on_the_last_rerun_sample_latches_fault(dut, d):
         stream += source[k : k + clean]
         stream += _ring_held(source[k + clean : k + clean + m.c_live[ring]], ring, _opposite(stream[-1], ring + 1))
         stream += source[k + clean + m.c_live[ring] : k + clean + m.c_live[ring] + 4]
-        await d.edges(d.words(stream, data_ready=1))
+        await d.start_samples(d.words(stream, data_ready=1))
         return k + m.c_live[ring] + clean
 
     sample = await attempt(1, 0)
@@ -600,7 +636,7 @@ async def test_single_transient_trip_recovers_into_a_fresh_word(dut, d):
         + _raw_held(healthy[length + 128 : k], _opposite(healthy[length + 127], 0))
         + healthy[k : k + length + 132]
     )
-    await d.edges(d.words(stream, data_ready=1))
+    await d.start_samples(d.words(stream, data_ready=1))
     trip = d.v(k)
     earlier = _word_of(healthy[length : length + 128])
     require(
@@ -643,10 +679,10 @@ async def test_raw_tap_is_never_gated(dut, d):
         + healthy[k + c_rct : k + c_rct + 4]
         + _ring_held(healthy[k + c_rct + 4 : k + c_rct + 4 + m.c_live[ring] + 8], ring, _opposite(healthy[k + c_rct + 3], ring + 1))
     )
-    await d.edges(d.words(stream, data_ready=0))
+    await d.start_samples(d.words(stream, data_ready=0))
     retrip = k + c_rct + 4 + m.c_live[ring]
     require(d.after(d.v(retrip)).fault, "tap_setup", f"the scenario did not latch: {_flags(d.after(d.v(retrip)))}")
-    enabled = [view for view in d.views if view.raw_valid]
+    enabled = [view for view, inputs in zip(d.views, d.inputs) if inputs.enable]
     require(enabled and all(view.raw_valid == 1 for view in enabled), "raw_valid_enabled", "raw_valid dropped while enabled")
     require(any(view.fault for view in enabled), "raw_valid_in_fault", "no enabled edge with fault latched")
     require(any(d.reruns[edge] for edge in d.valid), "raw_valid_in_rerun", "no enabled edge inside a re-run")
@@ -654,10 +690,10 @@ async def test_raw_tap_is_never_gated(dut, d):
     for edge in range(SYNC_STAGES, len(d.views)):
         source = d.inputs[edge - SYNC_STAGES]
         require(
-            (d.views[edge].raw_valid, d.views[edge].raw_bit) == (source.enable, source.raw),
+            (d.views[edge].raw_valid, d.views[edge].raw_bit) == (d.inputs[edge].enable, source.raw),
             "raw_tap_synchronized",
             f"edge {edge}: raw_valid {d.views[edge].raw_valid}, raw_bit {d.views[edge].raw_bit}; "
-            f"enable {source.enable}, raw {source.raw} on edge {edge - SYNC_STAGES}",
+            f"enable {d.inputs[edge].enable} on this edge, raw {source.raw} on edge {edge - SYNC_STAGES}",
         )
     view = await d.disable()
     require(not view.raw_valid and not view.data_valid, "raw_valid_disabled", f"disabled: raw_valid {view.raw_valid}, data_valid {view.data_valid}")
@@ -672,7 +708,7 @@ async def _host_restart(d, control: str, check: str, seed: int) -> None:
     healthy = dm.uniform_samples(seed, 2 * length + 512, m.n)
     await d.initialize()
     queued_at = length + 128
-    await d.edges(d.words(healthy[: queued_at + 3], data_ready=0))
+    await d.start_samples(d.words(healthy[: queued_at + 3], data_ready=0))
     queued = _word_of(healthy[length:queued_at])
     view = d.views[-1]
     require(view.data_valid and view.data == queued, f"{check}_setup", f"before the control edge: data_valid {view.data_valid}, data {_h(view.data)}, expected {queued:#010x}")
@@ -760,7 +796,7 @@ async def test_each_ring_liveness_rct_trips_at_its_own_cutoff(dut, d):
         cursor += m.c_live[ring] + 1
         trips.append((ring, start + m.c_live[ring] - 1))
     stream += healthy[len(stream) : len(stream) + 4]
-    await d.edges(d.words(stream, data_ready=1))
+    await d.start_samples(d.words(stream, data_ready=1))
     for count, (ring, sample) in enumerate(trips, start=1):
         before = d.after(d.v(sample - 1))
         require(
@@ -784,7 +820,7 @@ async def test_rct_and_apt_trip_at_their_cutoffs(dut, d):
     m = d.model
     await d.initialize()
     healthy = dm.uniform_samples(RANDOM_SEED + 8, m.c_rct + 8, m.n)
-    await d.edges(d.words(_raw_held(healthy, 1), data_ready=1))
+    await d.start_samples(d.words(_raw_held(healthy, 1), data_ready=1))
     before, after = d.after(d.v(m.c_rct - 1)), d.after(d.v(m.c_rct))
     require(before.trip_count == 0, "rct_c_minus_1", f"the RCT tripped before C_RCT = {m.c_rct}: {_flags(before)}")
     require(
@@ -808,7 +844,7 @@ async def test_rct_and_apt_trip_at_their_cutoffs(dut, d):
     )
     healthy = dm.uniform_samples(RANDOM_SEED + 9, m.w + 8, m.n)
     await d.initialize()
-    await d.edges(d.words(_biased(healthy[: apt_sample + 4], period), data_ready=1))
+    await d.start_samples(d.words(_biased(healthy[: apt_sample + 4], period), data_ready=1))
     before, after = d.after(d.v(apt_sample - 1)), d.after(d.v(apt_sample))
     require(before.trip_count == 0, "apt_c_minus_1", f"a test tripped before the C_APT-th match: {_flags(before)}")
     require(
@@ -835,7 +871,7 @@ async def test_test_req_acceptance_rules(dut, d):
     stream = healthy[:length] + _raw_held(healthy[length : t1], _opposite(healthy[length - 1], 0)) + healthy[t1 : t1 + length + 132]
     inputs = d.words(stream, data_ready=1)
     inputs[t1 + 6] = inputs[t1 + 6].replaced(test_req=1)
-    await d.edges(inputs)
+    await d.start_samples(inputs)
     block = _word_of(healthy[t1 + length : t1 + length + 128])
     require(
         d.v(t1 + 5) == base + t1 + 6
@@ -856,7 +892,7 @@ async def test_test_req_acceptance_rules(dut, d):
     inputs = d.words(healthy[:length] + _raw_held(healthy[length : length + 4 * c_rct + 24], held), data_ready=1)
     inputs[retrip + 4] = inputs[retrip + 4].replaced(test_req=1)
     inputs[clear_at + 1] = inputs[clear_at + 1].replaced(clear_fault=1)
-    await d.edges(inputs)
+    await d.start_samples(inputs)
     require(d.v(first) == base + first + 1, "latch_setup", "the first trip landed elsewhere")
     latched = d.after(d.v(retrip))
     require(latched.fault and latched.fault_src == dm.SRC_RCT and latched.trip_count == 1, "latch_setup", f"the scenario did not latch on the RCT: {_flags(latched)}")
@@ -878,7 +914,7 @@ async def test_test_req_acceptance_rules(dut, d):
     since = len(d.views)
     inputs = d.words(healthy[: 12 + length + 132], data_ready=1)
     inputs[11] = inputs[11].replaced(test_req=1)
-    await d.edges(inputs)
+    await d.start_samples(inputs)
     block = _word_of(healthy[10 + length : 10 + length + 128])
     require(
         d.words_received(since) == [block] and _transfer_edges(d.transfers, since) == [d.v(10 + length + 128) + 1],
@@ -906,7 +942,7 @@ async def test_a_trip_takes_priority_over_a_coincident_clear(dut, d):
     coincident, quiet = t1 + 2 * c_rct, t1 + 2 * c_rct + 1
     inputs[coincident + 1] = inputs[coincident + 1].replaced(clear_fault=1)
     inputs[quiet + 1] = inputs[quiet + 1].replaced(clear_fault=1)
-    await d.edges(inputs)
+    await d.start_samples(inputs)
     require(d.v(t1) == base + t1 + 1, "priority_setup", "the first trip landed elsewhere")
     latched = d.after(d.v(t1 + c_rct))
     require(latched.fault and latched.fault_src == dm.SRC_RCT and latched.trip_count == 1, "priority_setup", f"the scenario did not latch: {_flags(latched)}")

@@ -5,16 +5,15 @@
 //
 // The partition boundary is crossed by N + 1 bits per sample clock: the
 // XOR-combined raw bit and each ring's own sampled bit, every one through its
-// own two-flop synchronizer on clk, and enable with them. raw_bit / raw_valid
-// are the last stage of that synchronizer and are never gated: raw_valid is
-// high in every enabled state -- start-up, re-run, backpressure and fault --
-// and low only while enable is low.
+// own two-flop synchronizer on clk. raw_bit is the last stage of the raw
+// synchronizer, and raw_valid follows the synchronous host enable pin on
+// every edge, including start-up, re-run, backpressure and fault.
 //
 //   enable         1 = operating. A disable flushes the conditioned path and
 //                  preserves trip_count and the sticky flags.
-//   clear_fault    sampled on a rising edge. With raw_valid low it is the
+//   clear_fault    sampled on a rising edge. With enable low it is the
 //                  diagnostic initialization: trip_count, fault and fault_src
-//                  are zeroed. With raw_valid high it clears the flags,
+//                  are zeroed. With enable high it clears the flags,
 //                  flushes the conditioned path and starts qualification on
 //                  the next valid sample; it preserves the count.
 //   test_req       pulse: re-runs the start-up test while enabled, not
@@ -107,23 +106,18 @@ module trng_digital #(
     localparam integer QW     = (L <= 1) ? 1 : $clog2(L);
     localparam [QW-1:0] L_LAST = L - 1;
 
-    // The N + 1 partition crossings and enable, two flops each. The last
-    // stage is the raw tap and what the tests and the controller consume.
-    reg         en_m, en_s;
+    // The N + 1 partition crossings, two flops each. The last stage is
+    // the sample consumed by the tests and conditioner on enabled edges.
     reg         raw_m, raw_s;
     reg [N-1:0] ring_m, ring_s;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            en_m   <= 1'b0;
-            en_s   <= 1'b0;
             raw_m  <= 1'b0;
             raw_s  <= 1'b0;
             ring_m <= {N{1'b0}};
             ring_s <= {N{1'b0}};
         end else begin
-            en_m   <= enable;
-            en_s   <= en_m;
             raw_m  <= raw_in;
             raw_s  <= raw_m;
             ring_m <= ring_in;
@@ -131,9 +125,10 @@ module trng_digital #(
         end
     end
 
-    wire en = en_s;
+    // Host controls are sampled together on the current rising edge.
+    wire en = enable;
 
-    assign raw_valid = en_s;
+    assign raw_valid = en;
     assign raw_bit   = raw_s;
 
     // Repetition count test on the raw stream.

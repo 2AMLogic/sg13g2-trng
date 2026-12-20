@@ -12,14 +12,16 @@ short; the design-point set is used where the spec states a number.
 Timing is asserted relative to observed events.  ``views[e]`` is what the
 consumer sees on edge ``e``, read before it, so ``views[e]`` is the state
 edge ``e - 1`` left behind; ``edge_to(condition)`` is the first edge whose
-after-state meets ``condition``.  ``enable`` and the samples reach the core
-through two synchronizer flops, so an input driven on edge ``x`` is consumed
-on edge ``x + 2``, and the edge that consumes valid sample ``s`` is
-``valid[s - 1]``.
+after-state meets ``condition``. The sample bits reach the core through
+two synchronizer flops, so a sample driven on edge ``x`` is consumed on
+edge ``x + 2`` if enabled. Host
+controls apply on the current edge. The edge that consumes valid sample
+``s`` is ``valid[s - 1]``.
 """
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -90,6 +92,13 @@ class Harness:
     def run(self, words, **pins) -> list[dm.Pins]:
         return [self.edge(word, **pins) for word in words]
 
+    def start_samples(self, words, **pins) -> None:
+        """Fill the synchronizer while disabled, then consume sample 1 on
+        the first enabled edge of a directed sample history."""
+        for word in words[:dm.SYNC_STAGES]:
+            self.edge(word, enable=0, **pins)
+        self.run(words[dm.SYNC_STAGES:], **pins)
+
     def idle(self, count: int = 1, clear_fault: int = 0) -> None:
         for _ in range(count):
             view, _ = self.m.cycle(dm.Inputs(enable=0, clear_fault=clear_fault, ring=(0,) * self.n))
@@ -123,7 +132,7 @@ class Harness:
         queued; ``extra = 131`` with ``ready = 1`` has delivered it."""
         words = self.healthy(seed, 900)
         self.initialize()
-        self.run(words[: L + extra], data_ready=ready)
+        self.start_samples(words[: L + extra], data_ready=ready)
         return words
 
     def trip_on_held_raw(self, seed: int, ready: int = 1) -> int:
@@ -160,7 +169,7 @@ class ParameterTests(unittest.TestCase):
     def test_parameters_are_validated(self):
         for bad in (
             dict(n=0), dict(n=True), dict(w=0), dict(c_rct=2.5), dict(c_apt=0), dict(c_live=()),
-            dict(c_apt=1025), dict(c_live=(0, 1, 1)), dict(c_live=(4, 2)), dict(k=0), dict(sync_stages=0),
+            dict(c_apt=1025), dict(c_live=(0, 1, 1)), dict(c_live=(65536, 1, 1)), dict(c_live=(4, 2)), dict(k=0), dict(sync_stages=0),
         ):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 dm.DigitalPartition(**{**DESIGN, **bad})
@@ -186,6 +195,10 @@ class ParameterTests(unittest.TestCase):
     def test_pack_c_live_is_little_endian_in_16_bit_fields(self):
         self.assertEqual(dm.pack_c_live((1076, 639, 87)), 1076 | 639 << 16 | 87 << 32)
         self.assertEqual(dm.pack_c_live((1,)), 1)
+        self.assertEqual(dm.pack_c_live((65535, 1)), 0x1FFFF)
+        for cutoff in (0, -1, 65536, 1.5, True):
+            with self.subTest(cutoff=cutoff), self.assertRaises(ValueError):
+                dm.pack_c_live((cutoff, 1))
 
     def test_the_bench_stream_is_reproducible_and_made_of_five_stretches(self):
         words = dm.bench_stream(dm.BENCH_STREAM_SEED, 3, 87, (1076, 639, 87))
@@ -206,20 +219,21 @@ class SynchronizerTests(unittest.TestCase):
         h.initialize()
         h.run(words[:6])
         h.idle(4)
-        # The k-th enabled input is the k-th valid sample, on the pins from
-        # the edge after the one that consumed it.
+        # Raw bits reach the tap two edges later, even across disable.
+        # Valid follows the host pin on the current edge.
         for k, word in enumerate(words[:6], start=1):
             view = h.views[IDLE_EDGES + k + 1]
-            self.assertEqual((view.raw_valid, view.raw_bit), (1, word & 1))
-        self.assertEqual([view.raw_valid for view in h.views[IDLE_EDGES : IDLE_EDGES + 2]], [0, 0])
-        self.assertEqual([view.raw_valid for view in h.views[IDLE_EDGES + 6 :]], [1, 1, 0, 0])
+            self.assertEqual(view.raw_bit, word & 1)
+        self.assertEqual([view.raw_valid for view in h.views[IDLE_EDGES : IDLE_EDGES + 6]], [1] * 6)
+        self.assertEqual([view.raw_bit for view in h.views[IDLE_EDGES : IDLE_EDGES + 2]], [0, 0])
+        self.assertEqual([view.raw_valid for view in h.views[IDLE_EDGES + 6 :]], [0] * 4)
 
     def test_reset_clears_everything(self):
         h = Harness(**SMALL)
         h.initialize()
         h.run(h.healthy(2, 40)[:30])
         h.m.reset()
-        view = h.edge(0xF)
+        view = h.edge(0xF, enable=0)
         self.assertEqual((view.raw_valid, view.raw_bit, view.fault, view.trip_count), (0, 0, False, 0))
         self.assertEqual(h.m.state, "idle")
 
@@ -229,7 +243,7 @@ class InitializationTests(unittest.TestCase):
         h = Harness(**SMALL)
         h.initialize()
         h.m.trip_count, h.m.fault, h.m.fault_src = 7, True, 0b011
-        h.idle(2)
+        h.run([1, 2, 3])
         self.assertEqual(h.flags(), (7, True, 0b011))
         h.idle(1, clear_fault=1)
         self.assertEqual(h.flags(), (0, False, 0))
@@ -245,22 +259,55 @@ class InitializationTests(unittest.TestCase):
         self.assertEqual(h.flags(), (1, True, dm.SRC_RCT))
         self.assertEqual((h.m.qualified, h.m.cond.words, h.m.state), (False, [], "idle"))
 
+    def test_clear_on_first_enabled_edge_preserves_count(self):
+        h = Harness(**SMALL)
+        h.initialize()
+        h.m.trip_count, h.m.fault, h.m.fault_src = 7, True, 0b011
+        view = h.edge(1, enable=1, clear_fault=1, data_ready=1)
+        self.assertEqual((view.raw_valid, view.data_valid), (1, False))
+        self.assertEqual(h.flags(), (7, False, 0))
+        self.assertEqual((h.m.qualified, h.m.qual_count, h.words()), (False, 0, []))
+
+    def test_first_disabled_edge_flushes_without_transfer(self):
+        h = Harness(**SMALL)
+        h.qualified(25, 131, 0)
+        h.m.trip_count = 1
+        self.assertEqual(len(h.m.cond.words), 1)
+        view = h.edge(0, enable=0, data_ready=1)
+        self.assertEqual((view.raw_valid, view.data_valid), (0, False))
+        self.assertEqual((h.flags(), h.words(), h.m.cond.words), ((1, False, 0), [], []))
+        self.assertEqual((h.m.qualified, h.m.qual_count, h.m.cond.reserved), (False, 0, False))
+
 
 class QualificationTests(unittest.TestCase):
     def test_qualification_needs_l_trip_free_samples_and_the_next_block_starts_after_it(self):
         h = Harness(**SMALL)
-        words = h.healthy(6, L + 128 + 6)
+        words = h.healthy(6, L + 128 + 1)
         h.initialize()
+        # Count the first enabled edge even with the sample pipeline still
+        # holding its disabled values.
         h.run(words, data_ready=1)
         self.assertEqual(h.m.length, L)
         enqueued = h.edge_to(lambda view: view.data_valid)
         # The word is queued on the edge that consumed the 128th sample
         # after the L qualification samples, and leaves on the next edge.
         self.assertEqual(enqueued, h.valid[L + 128 - 1])
-        self.assertEqual((h.views[enqueued + 1].data, h.words()), (word_of(words[L : L + 128]), [word_of(words[L : L + 128])]))
+        expected = word_of(words[L - dm.SYNC_STAGES : L + 128 - dm.SYNC_STAGES])
+        self.assertEqual((h.views[enqueued + 1].data, h.words()), (expected, [expected]))
         self.assertEqual(edges_of(h.transfers), [enqueued + 1])
         self.assertEqual((h.views[h.valid[L - 1]].data_valid, h.views[h.valid[L - 1]].raw_valid), (False, 1))
-        self.assertTrue(all(view.raw_valid for view in h.views[IDLE_EDGES + 2 :]))
+        self.assertTrue(all(view.raw_valid for view in h.views[IDLE_EDGES:]))
+
+    def test_conditioner_advances_under_python_optimization(self):
+        result = subprocess.run(
+            [
+                sys.executable, "-O", str(Path(__file__).resolve()),
+                "QualificationTests.test_qualification_needs_l_trip_free_samples_and_the_next_block_starts_after_it",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class FailurePolicyTests(unittest.TestCase):
@@ -388,7 +435,7 @@ class FailurePolicyTests(unittest.TestCase):
         h.m.trip_count = dm.TRIP_COUNT_MAX - 3
         raw = [1] + [1, 0, 1] * 8
         stream = [raw[index % len(raw)] | ((index & 1) << 1) for index in range(2 * len(raw))]
-        h.run(stream, data_ready=1)
+        h.start_samples(stream, data_ready=1)
         self.assertEqual(h.flags(), (dm.TRIP_COUNT_MAX, False, 0))
         self.assertEqual(max(view.trip_count for view in h.views), dm.TRIP_COUNT_MAX)
 
@@ -474,7 +521,7 @@ class HostControlTests(unittest.TestCase):
         # Eight qualification samples so far; test_req on the next edge
         # restarts from that edge's input, the first sample of the new
         # qualification, so the fresh block is the 128 samples after its L.
-        h.run(words[:10], data_ready=1)
+        h.start_samples(words[:10], data_ready=1)
         self.assertEqual(h.m.qual_count, 8)
         h.edge(words[10], data_ready=1, test_req=1)
         self.assertEqual((h.m.qual_count, h.m.qualified, h.m.trip_count), (0, False, 0))
@@ -543,7 +590,7 @@ class BackpressureTests(unittest.TestCase):
         h = Harness(**SMALL)
         words = h.healthy(19, 900)
         h.initialize()
-        h.run(words[: L + 258], data_ready=0)
+        h.start_samples(words[: L + 258], data_ready=0)
         first, second = word_of(words[L : L + 128]), word_of(words[L + 128 : L + 256])
         self.assertEqual((h.m.cond.words, h.words()), ([first, second], []))
         for view in h.views[-16:]:
@@ -560,7 +607,7 @@ class BackpressureTests(unittest.TestCase):
         h = Harness(**SMALL)
         words = h.healthy(22, 900)
         h.initialize()
-        h.run(words[: L + 258], data_ready=0)
+        h.start_samples(words[: L + 258], data_ready=0)
         h.run(words[L + 258 : L + 261], data_ready=1)
         self.assertEqual(h.words(), [word_of(words[L : L + 128]), word_of(words[L + 128 : L + 256])])
         self.assertEqual(edges_of(h.transfers), [len(h.views) - 3, len(h.views) - 2])
@@ -580,7 +627,7 @@ class StuckSourceTests(unittest.TestCase):
                 h = Harness(**DESIGN)
                 words = h.healthy(23, 1200)
                 h.initialize()
-                h.run([degrade(w, index) for index, w in enumerate(words)], data_ready=1)
+                h.start_samples([degrade(w, index) for index, w in enumerate(words)], data_ready=1)
                 trip = h.edge_to(lambda view: view.trip_count == 1)
                 self.assertEqual(trip, h.valid[cutoff - 1])
                 after = h.views[trip + 1]

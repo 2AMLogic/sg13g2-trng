@@ -116,10 +116,11 @@ missing vector setup produces a JUnit failure and fails the control.
 ## The digital partition bench
 
 `rtl/trng_digital.v` implements the digital partition of rows `IF` and
-`HT` (issue #29): from the partition crossings onward. `enable`, the
+`HT` (issue #29): from the partition crossings onward. The
 XOR-combined raw bit and each ring's sampled bit each pass through a
-two-flop synchronizer; the last stage is the raw tap, never gated and
-high in every enabled state. On the synchronized samples run a raw RCT,
+two-flop synchronizer. The raw tap exposes the last stage, and
+`raw_valid` follows the host `enable` pin on the current edge. Host
+controls take effect on the rising edge on which they are sampled. On the synchronized samples run a raw RCT,
 the reference-inclusive APT and one RCT per ring; the controller qualifies
 on `L = max(W, C_RCT, max C_LIVE)` consecutive trip-free samples, flushes
 and requalifies on a first trip, latches `fault` and the `fault_src` bits
@@ -132,7 +133,7 @@ its tests in counters, the model is a procedure that evaluates the tests
 on the synchronized sample, derives the consumer's view of the edge, and
 applies the conditioned path and the control state in a fixed order. The
 choices the spec leaves open are fixed in the model's docstring and
-graded by `verification/tests/test_digital_model.py` (25 tests stated
+graded by `verification/tests/test_digital_model.py` (28 tests stated
 from the spec).
 
 The smoke builds the bench twice, with the parameters passed as Icarus
@@ -141,7 +142,8 @@ them. Icarus reports a vector parameter wider than 32 bits through VPI
 truncated, so the per-ring cutoffs also reach the bench in
 `TRNG_DIGITAL_C_LIVE`; the DUT's derived `L` and `LIVE_MAX` are read back
 and must match the model, and each ring's cutoff is checked by its own
-directed case.
+directed case. Cutoffs must be in the range 1 through 65535 to fit
+in their 16-bit fields.
 
 | Bench | Parameters (bench values, not ratified numbers) | `L` |
 |---|---|---|
@@ -160,11 +162,11 @@ identical pins on every cycle -- `raw_bit`, `raw_valid`, `data_valid`,
 
 | Case | What the bench requires |
 |---|---|
-| block fault acceptance trace | The spec's trace edge for edge: `data_valid = 0` on the `L` qualification samples, `data_valid = 1` with both words queued, `data_valid = 0` and no transfer on the first-trip edge with two words queued, `trip_count = 1` and no latch through the re-run with `data_ready` high, the retrip on a per-ring liveness RCT latching `fault` with `fault_src = 100` and the count unchanged, the raw tap on every valid sample, the latched flags and count persisting through a disable, the enabled clear keeping the count, and the disabled clear zeroing it |
+| block fault acceptance trace | The spec's trace edge for edge: `data_valid = 0` on the `L` qualification samples, `data_valid = 1` with both words queued, `data_valid = 0` and no transfer on the first-trip edge with two words queued, `trip_count = 1` and no latch through the re-run with `data_ready` high, the retrip on a per-ring liveness RCT latching `fault` with `fault_src = 100` and the count unchanged, the raw tap on every valid sample, the latched flags and count persisting on the first disabled edge, a clear on the first enabled edge preserving the count, a disable with a word queued and ready high suppressing both valid signals and any transfer, and a clear on the first disabled edge zeroing the count |
 | first trip on a ready edge | With `data_ready` rising on the first-trip edge and two words queued: `data_valid = 0`, zero transfers, and the first word after recovery a fresh block |
 | retrip on the last re-run sample | A ring stopped from re-run sample 1 with `C_LIVE = L` trips on re-run sample `L` and latches; stopped from sample 2 it trips one sample after the re-run passed, which is a first trip |
 | single transient trip | No latch after one trip and `L` clean samples; the next word is conditioned from the 128 samples after requalification and leaves on the next edge |
-| raw tap never gated | `raw_valid` high and `raw_bit` the synchronized input through start-up, a re-run, backpressure and a latched fault, low when disabled; each of the `N + 1` crossings two clocks deep |
+| raw tap never gated | `raw_valid` high and `raw_bit` the synchronized input through start-up, a re-run, backpressure and a latched fault, low on the first disabled edge and high on the first enabled edge; each of the `N + 1` crossings two clocks deep |
 | `test_req` / enabled `clear_fault` on a ready edge | The spec's second table for each control: `data_valid = 0` and zero transfers on the control edge with a word queued, FIFO and CRC cleared, qualification pending, the count unchanged, and a fresh block the first word received |
 | per-ring liveness cutoffs | Each ring trips on exactly the `C_LIVE[i]`-th equal sample of its own bit, `C - 1` versus `C`, while the raw bit and the other rings toggle |
 | RCT and APT cutoffs | The raw RCT on the `C_RCT`-th equal sample and the APT on the `C_APT`-th reference match, `C - 1` versus `C`, without tripping each other |

@@ -15,11 +15,11 @@ this model with the same stimulus and requires identical pins on every cycle.
 Structure
 ---------
 
-* **Synchronizer.**  The partition crossings -- ``enable`` (as ``raw_valid``),
-  the XOR-combined raw bit and each ring's sampled bit -- each pass through a
-  two-flop synchronizer.  The pins ``raw_bit`` / ``raw_valid`` are its last
-  stage; the core consumes that stage.  ``raw_valid`` is high exactly while
-  the block is enabled, in every state, and the raw tap is never gated.
+* **Synchronizer.**  The partition crossings -- the XOR-combined raw bit
+  and each ring's sampled bit -- each pass through a two-flop synchronizer.
+  The core and ``raw_bit`` see the last stage. The host controls are sampled
+  together on each rising edge; ``raw_valid`` follows the current
+  ``enable`` pin in every state.
 * **Health tests.**  A raw RCT, a reference-inclusive APT on non-overlapping
   ``w``-sample windows and one RCT per ring, from :mod:`health_model`.
 * **Controller** (the failure policy, SP 800-90B section 4.3 items 2 and 6):
@@ -36,7 +36,10 @@ Structure
     that tripped on that sample;
   - the latched path reopens only after an accepted ``clear_fault`` and a
     passing start-up test;
-  - a trip takes priority over a coincident ``clear_fault`` or ``test_req``.
+  - a trip takes priority over a coincident ``clear_fault`` or ``test_req``;
+  - ``clear_fault`` on an edge with ``enable = 0`` initializes
+    ``trip_count``, ``fault`` and ``fault_src`` to zero. An accepted clear
+    with ``enable = 1`` clears the flags and preserves the count.
 
 * **Conditioned path.**  :class:`conditioner_model.Conditioner` (row ``COND``)
   behind the block's admission rule: a sample is admitted only while
@@ -56,10 +59,6 @@ the bench and the model agree
   landing while ``rerun`` is set (inside the ``L`` samples of a trip-triggered
   re-run) is a retrip, whatever ``fault``; any other trip is a first trip and
   counts.  A re-run that passes clears ``rerun``, latched or not.
-* ``enable = 0`` with ``clear_fault = 1`` is the diagnostic initialization
-  and is judged on ``raw_valid`` (the synchronized enable): it zeroes
-  ``trip_count``, ``fault`` and ``fault_src``.  With ``raw_valid`` high the
-  same pulse is an enabled clear: flags cleared, count preserved.
 * ``test_req`` is accepted while enabled, not latched and not inside a
   trip-triggered re-run; accepted, it restarts qualification like a clear
   that preserves the flags.  An enabled ``clear_fault`` subsumes a coincident
@@ -135,7 +134,7 @@ BENCH_STREAM_SEED = 29_029
 
 def pack_c_live(c_live) -> int:
     """Per-ring cutoffs as the packed ``C_LIVE`` parameter of ``rtl/trng_digital.v``."""
-    return sum(cutoff << (16 * index) for index, cutoff in enumerate(c_live))
+    return sum(_live_cutoff(index, cutoff) << (16 * index) for index, cutoff in enumerate(c_live))
 
 
 def bench_stream(seed: int, n: int, c_rct: int, c_live) -> list[int]:
@@ -214,6 +213,14 @@ def _positive(name: str, value) -> int:
     return value
 
 
+def _live_cutoff(index: int, value) -> int:
+    name = f"C_LIVE[{index}]"
+    value = _positive(name, value)
+    if value > 0xFFFF:
+        raise ValueError(f"{name} exceeds its 16-bit field: {value}")
+    return value
+
+
 class DigitalPartition:
     """Cycle-level model of the digital partition.
 
@@ -240,7 +247,7 @@ class DigitalPartition:
         self.c_apt = _positive("C_APT", c_apt)
         if c_live is None:
             c_live = (DEFAULTS["c_live"][0],) * self.n
-        self.c_live = tuple(_positive(f"C_LIVE[{index}]", c) for index, c in enumerate(c_live))
+        self.c_live = tuple(_live_cutoff(index, c) for index, c in enumerate(c_live))
         if len(self.c_live) != self.n:
             raise ValueError(f"C_LIVE needs one cutoff per ring: {len(self.c_live)} for N={self.n}")
         if self.c_apt > self.w:
@@ -264,7 +271,8 @@ class DigitalPartition:
         self.fault_src = 0
         self.trip_count = 0
         self.qual_count = 0
-        idle = (0, 0, (0,) * self.n)
+        self.enabled = False
+        idle = (0, (0,) * self.n)
         self._pipe: deque = deque([idle] * self.sync_stages, maxlen=self.sync_stages)
 
     # -- state helpers ---------------------------------------------------
@@ -279,7 +287,7 @@ class DigitalPartition:
     @property
     def state(self) -> str:
         """``idle`` while disabled, ``qualify`` until ``L`` trip-free samples, ``run`` after."""
-        if not self._pipe[0][0]:
+        if not self.enabled:
             return "idle"
         return "run" if self.qualified else "qualify"
 
@@ -290,8 +298,10 @@ class DigitalPartition:
         transferred on it."""
         if len(inputs.ring) != self.n:
             raise ValueError(f"ring needs {self.n} bits, got {len(inputs.ring)}")
-        # What the core sees on this edge: the last synchronizer stage.
-        enable, raw, ring = self._pipe[0]
+        # Sample bits come from the last synchronizer stage. Host controls
+        # apply on the current rising edge.
+        raw, ring = self._pipe[0]
+        enable = inputs.enable & 1
 
         # 1. Every valid sample runs through every test, on the histories the
         #    previous edge left behind.
@@ -330,9 +340,9 @@ class DigitalPartition:
             trip_count=self.trip_count,
         )
         transferred = data_valid and bool(inputs.data_ready)
-        assert transferred == self.cond.edge(raw, not flush and self.qualified, inputs.data_ready, flush), (
-            "the conditioner model disagrees with the block's view of the edge"
-        )
+        conditioner_transfer = self.cond.edge(raw, not flush and self.qualified, inputs.data_ready, flush)
+        if transferred != conditioner_transfer:
+            raise AssertionError("the conditioner model disagrees with the block's view of the edge")
 
         # 4. The failure policy.
         if not enable:
@@ -377,7 +387,8 @@ class DigitalPartition:
                     self.rerun = False
 
         # 5. The partition crossings advance one stage.
-        self._pipe.append((inputs.enable & 1, inputs.raw & 1, tuple(bit & 1 for bit in inputs.ring)))
+        self.enabled = bool(enable)
+        self._pipe.append((inputs.raw & 1, tuple(bit & 1 for bit in inputs.ring)))
         return pins, transferred
 
 

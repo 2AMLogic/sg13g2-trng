@@ -30,8 +30,13 @@ the module through `verification/smoke.py`, which builds it twice more
 with a planted fault (a wrong polynomial, a missing state clear) and
 requires the bench to fail on each.
 
+The sample crossings are synchronized through two flops. On each rising
+edge the current host `enable` determines valid signals and whether a
+coincident `clear_fault` initializes diagnostics or requests fresh
+qualification. Disable flushes the conditioned path on that edge.
+
 `trng_digital` is parameterized in `N`, `W`, `C_RCT`, `C_APT`, the per-ring
-`C_LIVE` (a packed vector, 16 bits per ring, bit 0 ring 0) and `K`. Its
+`C_LIVE` (a packed vector, 16 bits per ring, bit 0 ring 0, cutoffs 1 through 65535) and `K`. Its
 in-file defaults are the spec's design-point cutoffs -- bench values, not
 ratified numbers: `W = 1024`, `C_RCT = 87`, `C_APT = 828` at `H = 0.5` and
 `alpha_test = 2^-43`, and `C_LIVE = 1076` at `H_ring = 0.04`, which is
