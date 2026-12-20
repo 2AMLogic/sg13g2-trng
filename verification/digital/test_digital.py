@@ -62,6 +62,16 @@ bits in its VPI readback, so those are not read back; the DUT's derived
 ``L`` and ``LIVE_MAX`` are, and each ring's cutoff is checked by its own
 directed case).
 
+The same bench runs on the mapped netlist ``flow/trng_digital_synth.v``
+(``verification/gate_level.py``, which sets ``TRNG_DIGITAL_NETLIST`` to the
+netlist's SHA-256 and compiles this bench with ``-DTRNG_DUT_NETLIST``).  The
+netlist carries no parameters: it was synthesized at the RTL's in-file
+defaults, so the model is built from the parameters the runner passed to the
+bench top and the derived ``L`` and ``LIVE_MAX`` are not read back.  The
+runner asks ``digital_cases.inapplicable`` which cases that parameter set
+cannot drive and does not run them, recording each with its reason; on the
+RTL the same unmet precondition fails the case.
+
 Written for cocotb 1.9 and 2.x alike (only the API both share is used).
 Run through ``python3 verification/smoke.py``.
 """
@@ -81,9 +91,11 @@ from cocotb.triggers import FallingEdge, RisingEdge, Timer
 HERE = Path(__file__).resolve().parent
 VERIFICATION_DIR = HERE.parent
 sys.path.insert(0, str(VERIFICATION_DIR))
+sys.path.insert(0, str(HERE))
 
 import conditioner_model as cm  # noqa: E402
 import digital_model as dm  # noqa: E402
+from digital_cases import TAP_RERUN_HEAD  # noqa: E402
 
 CLK_NS = 10
 RANDOM_SEED = 29
@@ -91,6 +103,9 @@ RANDOM_SEED = 29
 LONG_DRAIN = 8
 #: The DUT's synchronizer depth, checked against the inputs it delays.
 SYNC_STAGES = dm.SYNC_STAGES
+#: The SHA-256 of the mapped netlist this bench is compiled with, set by
+#: ``verification/gate_level.py``; empty when the DUT is the RTL.
+NETLIST = os.environ.get("TRNG_DIGITAL_NETLIST", "")
 
 _CASE = ""
 _DETECT = os.environ.get("TRNG_DIGITAL_DETECT")
@@ -178,12 +193,19 @@ def _config(dut) -> dm.DigitalPartition:
     32 bits through VPI truncated to its low word, so ``C_LIVE`` is not read
     back.  The DUT's derived ``L`` and ``LIVE_MAX`` are, and must equal the
     model's; each ring's own cutoff is then checked by its directed case.
+
+    A netlist has no parameters to read back: it was synthesized at the
+    RTL's in-file defaults, which the runner bound to the values it passed
+    before building.  ``L`` and each ring's cutoff are then exercised by the
+    directed cases alone.
     """
     values = {name: _parameter(getattr(dut, name)) for name in ("N", "W", "C_RCT", "C_APT", "K")}
     c_live = tuple(int(cutoff) for cutoff in os.environ["TRNG_DIGITAL_C_LIVE"].split(","))
     model = dm.DigitalPartition(
         n=values["N"], w=values["W"], c_rct=values["C_RCT"], c_apt=values["C_APT"], c_live=c_live, k=values["K"]
     )
+    if NETLIST:
+        return model
     derived = (_parameter(dut.dut.L), _parameter(dut.dut.LIVE_MAX))
     require(
         derived == (model.length, max(model.c_live)),
@@ -679,14 +701,23 @@ async def test_raw_tap_is_never_gated(dut, d):
     d.crossings = True
     await d.initialize()
     k = length + c_rct
+    head = TAP_RERUN_HEAD
+    require(
+        m.c_live[ring] + head <= length,
+        "tap_setup",
+        f"ring {ring} held from re-run sample {head + 1} trips on re-run sample {head + m.c_live[ring]}, "
+        f"past the re-run of L = {length} samples: a first trip, so nothing latches",
+    )
     stream = (
         healthy[:k]
         + _raw_held(healthy[k : k + c_rct], _opposite(healthy[k - 1], 0))
-        + healthy[k + c_rct : k + c_rct + 4]
-        + _ring_held(healthy[k + c_rct + 4 : k + c_rct + 4 + m.c_live[ring] + 8], ring, _opposite(healthy[k + c_rct + 3], ring + 1))
+        + healthy[k + c_rct : k + c_rct + head]
+        + _ring_held(
+            healthy[k + c_rct + head : k + c_rct + head + m.c_live[ring] + 8], ring, _opposite(healthy[k + c_rct + head - 1], ring + 1)
+        )
     )
     await d.start_samples(d.words(stream, data_ready=0))
-    retrip = k + c_rct + 4 + m.c_live[ring]
+    retrip = k + c_rct + head + m.c_live[ring]
     require(d.after(d.v(retrip)).fault, "tap_setup", f"the scenario did not latch: {_flags(d.after(d.v(retrip)))}")
     enabled = [view for view, inputs in zip(d.views, d.inputs) if inputs.enable]
     require(enabled and all(view.raw_valid == 1 for view in enabled), "raw_valid_enabled", "raw_valid dropped while enabled")

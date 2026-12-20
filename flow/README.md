@@ -87,10 +87,36 @@ PDK host to pin the deck too, and add `--rerun` to re-synthesize and diff
 every verdict-bearing field. CI runs the pure-Python equivalent of these
 checks on a cold checkout in `verification/tests/test_flow_evidence.py`.
 
-**Not shown by this record.** The mapped netlist is not checked against the
-RTL by equivalence proving or gate-level simulation; that is the
-gate-level simulation the `RATE` row's test condition names, and it is
-still open.
+**Gate-level simulation.** The mapped netlist is checked against the
+normative behavioural model (`verification/digital_model.py`) by the digital
+partition's own cocotb bench run at gate level:
+`python3 verification/gate_level.py --record verification/records`
+(`verification/README.md`, "Gate-level run"). The bench top is compiled with
+`flow/trng_digital_synth.v` and the `sg13g2_stdcell` Verilog cell models of
+the pinned IHP-Open-PDK 0.3.0 install — the path resolved as the Liberty
+decks above are — instead of the RTL, and only after the netlist's SHA-256
+is checked against this record's `netlist_sha256`. **Recorded result**
+(`verification/records/20261220-221732-6b840763.json`, 2026-12-20; netlist
+sha256 `6b840763…`, cell models `sg13g2_stdcell.v` `9c91c531…` and
+`sg13g2_udp.v` `5491a3ed…`, Icarus Verilog 13.0, cocotb 1.9.2, zero delay):
+
+| Reading | Value |
+|---|---|
+| parameter set | the in-file defaults this netlist was synthesized at: `N = 3`, `W = 1024`, `C_RCT = 87`, `C_APT = 828`, `C_LIVE = 1076` on every ring, `K = 4`, so `L = 1076` |
+| cases | 11 of the bench's 13 pass, 1,597,560 ns of simulated time in all; the other 2 need a ring with `C_LIVE < L` and are recorded as not applicable, not run |
+| reset | all 214 `sg13g2_dfrbpq_1` instances reset on `rst_n`; the bench's own reset defines every state bit |
+| compiler | 68 Icarus notices, all `ifnone with an edge-sensitive path is not supported` from the cell models' `specify` blocks, which a zero-delay run does not time; no other diagnostic |
+| planted netlist faults | the trip input of the restart OR stuck at 0 fails `trip_edge_data_valid`; the set input of the `fault` latch stuck at 1 fails `retrip_last_sample` |
+
+**Not shown by this record.** Formal equivalence proving between the RTL
+and the netlist, timing-annotated (SDF) simulation, and — at this netlist —
+the two bench cases that need a shorter liveness cutoff
+(`test_block_fault_acceptance_trace` and `test_raw_tap_is_never_gated`,
+which the RTL bench runs with its `C_LIVE = (1076, 639, 87)` override).
+The gate-level run is the *functional* simulation the `RATE` row's test
+condition names, at the in-file defaults; the row's own count of accepted
+words over ≥ 10⁶ sample periods with `data_ready` high, at 8 MHz and
+40 MHz, is still open.
 
 ## Multi-corner STA: `klt sta` (issue #36)
 
