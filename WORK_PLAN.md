@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-20T02:57:40Z (snapshot; compare against live labels)_
+_Generated: 2026-12-20T04:27:50Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -42,13 +42,13 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#31**: Add custom sg13_lv sampler cell and paired setup/hold aperture bench across the three fixed PVT tuples
+_None._
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **PR #33**: feat: add candidate sampler cell and paired setup/hold aperture bench with its first record *(reviewing)*
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -61,7 +61,6 @@ _None._
 Issues carrying `loom:curated`.
 
 - **#15**: CI never runs the digital smoke bench: cocotb/Icarus results are local-only evidence *(curated)* *(held)*
-- **#31**: Add custom sg13_lv sampler cell and paired setup/hold aperture bench across the three fixed PVT tuples *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -79,11 +78,11 @@ _None._
 | Very important | 0 |
 | Important | 0 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 1 |
+| In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 2 |
-| PRs awaiting review | 1 |
+| PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 2 |
+| Curated | 1 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
