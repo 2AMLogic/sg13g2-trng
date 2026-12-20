@@ -105,9 +105,16 @@ rows"), so every corner analyses the same netlist. `klt sta` takes no
 | `pdk.corners` | `typ_1p20V_25C`, `slow_1p08V_125C`, `fast_1p32V_m40C` | exactly the three paired 1.2 V-class corners; the 1.5 V overdrive decks beside them are outside the operating box |
 | `clock_port` / `clock_period_ns` | `clk` / 125.0 | the RATE row's baseline `f_s` = 8.0 MHz, at every corner (the corners are Liberty corners, not frequency corners) |
 | `wire_load_model` / `wire_load_mode` | `5k` / `top` | a from-scratch netlist has no wires to extract from, and the pinned OpenROAD estimates zero wire capacitance when no model is set; the library's own `wire_load_selection("4_metls_routing")` maps the mapped 17,387 µm² to `5k` (12,701–31,752 µm²), and `top` is its `default_wire_load_mode` |
-| `input_transition_ns` | 0.75 | the external boundary drives every input with a 10–90 % slew of at most 1 ns; this library measures slew at 20–80 % (`slew_lower/upper_threshold_pct` 20/80), so that boundary is 1 ns × 60/80 here |
-| `output_load_pf` | 0.05 | the same boundary loads every output with 50 fF |
-| I/O delays | absent | the boundary fixes slew and load but states no arrival-time budget, and the sampler clock-to-Q that launches the N + 1 crossings is uncharacterized (`ENT-SRC`, `GATE`). Inventing one (0 ns) times the `enable → raw_valid` feed-through at exactly 0 ns hold slack and hides the netlist's own worst register-to-register hold path |
+| `input_transition_ns` / `input_transitions` | 0.75 ns on every input | the external boundary drives every input with a 10–90 % slew of at most 1 ns; this library measures slew at 20–80 % (`slew_lower/upper_threshold_pct` 20/80), so that boundary is 1 ns × 60/80 here |
+| `output_load_pf` / `output_loads` | 0.05 pF on every output | the same boundary loads every output with 50 fF |
+| `driving_cell`, `driving_cells`, `clock_driving_cell` | absent | the request specifies input slew directly and names no external driver |
+| `input_delay_ns`, `output_delay_ns`, `input_delays`, `output_delays` | absent | the boundary fixes slew and load but states no arrival-time budget, and the sampler clock-to-Q that launches the N + 1 crossings is uncharacterized (`ENT-SRC`, `GATE`). Inventing one (0 ns) times the `enable → raw_valid` feed-through at exactly 0 ns hold slack and hides the netlist's own worst register-to-register hold path |
+| `clock_transition_ns` | absent | the ideal clock uses the engine's default slew |
+| `clock_uncertainty_ns` | absent | the reported setup and hold slack include no clock uncertainty margin |
+| `timing_derate` | absent | the analysis uses each Liberty corner's delays without an early or late derate |
+| `false_path_from`, `multicycle_paths` | absent | the request excludes no input paths and gives no register path extra clock cycles |
+| `generated_clocks`, `clock_groups` | absent | `clk` is the only timing clock, so there are no derived clocks or asynchronous clock groups |
+| `power_activity`, `power_activity_pins` | absent | the power estimate uses OpenSTA's default switching activity with no global or per-pin override |
 
 ```sh
 klt sta flow/sta-request.json --format json > flow/sta-report.json
@@ -156,7 +163,10 @@ klt sta flow/sta-request.json --check flow/sta-report.json
 ```
 
 Add `--rerun` to re-time and diff; tool versions and the run-scoped
-`engine_log` are excluded from that diff.
+`engine_log` are excluded from that diff. The Python evidence check also
+compares the report's `clock_transition`, `clock_uncertainty` and
+`timing_derate` blocks with the request and checks that the path exceptions,
+additional clock declarations and activity overrides listed above are absent.
 
 **What this evidence is.** Digital evidence for T1 items 1 and 5 toward the
 tracker in #4: the partition maps cleanly to `sg13g2_stdcell`, and its one
