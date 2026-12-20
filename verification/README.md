@@ -17,6 +17,7 @@ cocotb testbenches. Recorded results are append-only evidence.
 | `digital/trng_digital_bench.v` | The digital bench top: the DUT behind a clock, a sample-vector memory, a periodic consumer stall and a transfer log, all generated in the simulator. |
 | `smoke.py` | The digital smoke runner: compiles the RTL with Icarus, runs the four benches and the two planted-fault negative controls, reports JUnit counts. |
 | `tests/` | Hermetic unit tests of the models, the fixture, the bench configurations and the runner (no simulator needed). |
+| `tests/test_flow_evidence.py` | Cold-start freshness and schema tests for the committed `flow/` synthesis and multi-corner STA records (issue #36). Re-derives in pure Python the hash checks of `klt synthesize --check --skip-deck --netlist` and `klt sta --check` — the three RTL sources, the mapped netlist, each corner's Liberty deck — and checks what the two reports claim: a clean structural verdict with no latch warning, a gate-level `sg13g2_*` netlist whose cell counts match the record, the three paired corners in spec order, finite setup and hold slack, and the `klt` build pinned in `layout/toolchain.json`. Needs no `klt`, Yosys, OpenROAD or PDK; negative controls pin each refusal against a mutated copy of the tree. On a host with the PDK, the recorded deck hashes are also checked against the installed Liberty files. |
 
 
 ## The fixture

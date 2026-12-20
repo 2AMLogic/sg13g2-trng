@@ -1,6 +1,170 @@
 # flow
 
-Synthesis and place-and-route recipes (Yosys, OpenROAD), driven through klt.
+Synthesis, static timing analysis and place-and-route recipes (Yosys,
+OpenROAD), driven through klt.
+
+## Toolchain and PDK
+
+Every command below runs from the repository root with the `klt` commit
+pinned in `layout/toolchain.json` — `7e828bd942921e45841a7eec6bd02011212700d8`
+when this record was made — taken through `uvx` from the pin itself rather
+than whatever `klt` is on `PATH`. That is the same invocation
+`sim/harness/signoff_check.py` uses for the grader, and it is why both
+committed reports record `provenance.klt_git_commit` equal to the pin. The
+digital library is the IHP-Open-PDK `ihp-sg13g2` variant (release `0.3.0`,
+the install `sim/toolchain.json` pins); its 1.2 V-class `sg13g2_stdcell`
+Liberty corners live under `libs.ref/sg13g2_stdcell/lib/`.
+
+```sh
+KLT_INSTALL=$(python3 -c 'import json; print(json.load(open("layout/toolchain.json"))["klt_install"])')
+klt() { uvx --from "$KLT_INSTALL" klt "$@"; }
+# `openroad` on PATH is the container wrapper (openroad/orfs, OpenROAD
+# 26Q3-1510-g6cb3f2b704); it bind-mounts $PDK_ROOT, so name the install.
+export PDK_ROOT=$(klt pdk find --pdk ihp-sg13g2 --format json | jq -r .root)
+```
+
+`PDK_ROOT` is exported for both steps so the wrapper mounts the Liberty
+files and both records name the same PDK resolution
+(`provenance.pdk.source: "PDK_ROOT environment variable"`).
+
+## Digital synthesis: `klt synthesize` (issue #36)
+
+`synthesize-request.json` maps the committed digital partition —
+`trng_digital`, over `trng_conditioner` — from the three RTL files of
+`rtl/` onto `sg13g2_stdcell` at the typical corner, with ABC given the
+RATE row's baseline clock as its delay target (`clock_period_ns: 125.0`).
+All three RTL files are declared as `sources`, `trng_health_test.v`
+included although `trng_digital` does not instantiate it, so
+`provenance.input.content_hash` binds every RTL file of the partition: an
+edit to any of them drifts the record. The design is elaborated at the
+in-file parameter defaults (`parameters: {}`, `defines: {}` in the report):
+`N = 3`, `W = 1024`, `C_RCT = 87`, `C_APT = 828`, `C_LIVE = 1076` per ring,
+`K = 4` — the design-point bench values of `rtl/README.md`, not ratified
+numbers; `N` and `C_LIVE` wait on analog characterization, and the area
+moves with `N`.
+
+```sh
+rm -rf flow/build/synth        # outputs.dir is claimed exclusively
+klt synthesize flow/synthesize-request.json --format json > flow/synthesize-report.json
+cp flow/build/synth/trng_digital_synth.v flow/trng_digital_synth.v
+```
+
+`outputs.dir` lands the run in the git-ignored `flow/build/synth/`; the
+committed netlist is the copy at `flow/trng_digital_synth.v`, bound to the
+report by `netlist_sha256`. **Recorded result** (`synthesize-report.json`,
+2026-12-20; klt `0.10.6.dev12+g7e828bd94292`, Yosys `0.67+post`
+`b8e7da6f`, deck `sg13g2_stdcell__typ_1p20V_25C`, Liberty sha256
+`7677a891…`):
+
+| Reading | Value |
+|---|---|
+| `status` / exit | `ok` / 0 |
+| `instance_count` / `area_um2` | 940 / 17,387.09 µm² (`sequential_area_um2` 10,483.60 µm²) |
+| cell types | 25, all `sg13g2_*`; 214 `sg13g2_dfrbpq_1` registers, the rest combinational |
+| `structural` | `latches` 0, `comb_loops` 0, `multi_driven` 0, `has_critical: false` |
+| `blackbox_modules` | `[]` (`memory_mapping.status: none_detected`) |
+| `warnings` | 2, both `other`: Yosys's `Replacing memory \live_ref with list of registers` (the N-bit `live_ref` array becomes N registers); **0 latch warnings** |
+| `cell_exclusions` | IHP's five LibreLane-excluded cells (`lgcp_1`, `sighold`, `slgcp_1`, `sdfbbp_1`, `dfrbp_2`) absent from the netlist |
+| `timing` (ABC `stime`, region-local, **not STA**) | 2002.33 ps against the 125,000 ps target |
+| `leakage_power_nw` | 194.0 nW (`cell_leakage_power` roll-up at this corner; not a `PWR` reading) |
+| `provenance.input.content_hash` | `sha256:30b2386f…` (the three RTL files) |
+| `netlist_sha256` | `6b84076386dc8b57be0a90a780b916c3c71d4605ebe20d67507f7fbc15a714fc` |
+
+`sta` is `null` in the report: the `klt_statime_native` extension is not
+shipped with the installed package, which is what `klt sta` below is for.
+
+**Freshness.** With no Yosys and no PDK, the cheap check re-hashes the RTL
+sources and the committed netlist against the record (exit 0 `match`, 3
+`drifted`):
+
+```sh
+klt synthesize flow/synthesize-request.json \
+    --check flow/synthesize-report.json --skip-deck --netlist flow/trng_digital_synth.v
+```
+
+`--skip-deck` omits the Liberty hash (listed in `skipped[]`); drop it on a
+PDK host to pin the deck too, and add `--rerun` to re-synthesize and diff
+every verdict-bearing field. CI runs the pure-Python equivalent of these
+checks on a cold checkout in `verification/tests/test_flow_evidence.py`.
+
+**Not shown by this record.** The mapped netlist is not checked against the
+RTL by equivalence proving or gate-level simulation; that is the
+gate-level simulation the `RATE` row's test condition names, and it is
+still open.
+
+## Multi-corner STA: `klt sta` (issue #36)
+
+`sta-request.json` times the committed `flow/trng_digital_synth.v` — the
+exact bytes the synthesis record pins — in one Verilog-mode request at the
+three paired `sg13g2_stdcell` corners of `spec/target-spec.md` ("Digital
+rows"), so every corner analyses the same netlist. `klt sta` takes no
+`_comment`, so the request's choices are recorded here:
+
+| Field | Value | Why |
+|---|---|---|
+| `pdk.corners` | `typ_1p20V_25C`, `slow_1p08V_125C`, `fast_1p32V_m40C` | exactly the three paired 1.2 V-class corners; the 1.5 V overdrive decks beside them are outside the operating box |
+| `clock_port` / `clock_period_ns` | `clk` / 125.0 | the RATE row's baseline `f_s` = 8.0 MHz, at every corner (the corners are Liberty corners, not frequency corners) |
+| `wire_load_model` / `wire_load_mode` | `5k` / `top` | a from-scratch netlist has no wires to extract from, and the pinned OpenROAD estimates zero wire capacitance when no model is set; the library's own `wire_load_selection("4_metls_routing")` maps the mapped 17,387 µm² to `5k` (12,701–31,752 µm²), and `top` is its `default_wire_load_mode` |
+| `input_transition_ns` | 0.75 | the external boundary drives every input with a 10–90 % slew of at most 1 ns; this library measures slew at 20–80 % (`slew_lower/upper_threshold_pct` 20/80), so that boundary is 1 ns × 60/80 here |
+| `output_load_pf` | 0.05 | the same boundary loads every output with 50 fF |
+| I/O delays | absent | the boundary fixes slew and load but states no arrival-time budget, and the sampler clock-to-Q that launches the N + 1 crossings is uncharacterized (`ENT-SRC`, `GATE`). Inventing one (0 ns) times the `enable → raw_valid` feed-through at exactly 0 ns hold slack and hides the netlist's own worst register-to-register hold path |
+
+```sh
+klt sta flow/sta-request.json --format json > flow/sta-report.json
+```
+
+**Recorded result** (`sta-report.json`, 2026-12-20; klt
+`0.10.6.dev12+g7e828bd94292`, OpenROAD `26Q3-1510-g6cb3f2b704`; PDK
+`ihp-sg13g2` `fetched:0.3.0`). This is a **pre-layout netlist estimate**
+(`geometry_source: netlist_estimate`, `clock_mode: ideal`): wire-load-model
+parasitics, no placement, no clock tree, no SPEF. It is not a post-route
+number.
+
+| Corner | Liberty deck (sha256) | Setup slack WNS / TNS (ns) | Hold slack WNS / TNS (ns) | `fmax_mhz` | Setup / hold viol. |
+|---|---|---|---|---|---|
+| `typ_1p20V_25C` | `sg13g2_stdcell_typ_1p20V_25C` (`7677a891…`) | 118.974 / 0 | 0.19726 / 0 | 165.953 | 0 / 0 |
+| `slow_1p08V_125C` | `sg13g2_stdcell_slow_1p08V_125C` (`1ac6a030…`) | 115.370 / 0 | 0.31241 / 0 | 103.843 | 0 / 0 |
+| `fast_1p32V_m40C` | `sg13g2_stdcell_fast_1p32V_m40C` (`f191a313…`) | 121.070 / 0 | 0.13203 / 0 | 254.478 | 0 / 0 |
+
+Every corner reports `timing_status: "constrained"` (real measurements, not
+OpenSTA's `1e+39` sentinel), `liberty_warnings.count: 0`, 0 unclocked
+registers, and 0 `max_transition` / `max_capacitance` violations under the
+stated loads. The worst setup path launches at the synchronized raw sample
+(`raw_s/Q`, the second synchronizer stage) and ends in the conditioner's
+queued-word register (`u_conditioner/_699_/D` at typ and slow,
+`_721_/D` at fast); the worst hold path at every corner is the raw
+synchronizer's own second stage, `raw_m/Q → raw_s/D`, a register-to-register
+wire with no logic between them. `fmax_mhz` is OpenROAD's estimate from
+same-edge setup paths and excludes rise-to-fall and fall-to-rise paths, so
+it can overstate the achievable clock. `estimated_power_mw` (0.098 / 0.080 /
+0.118) is OpenSTA's default-activity figure over estimate-only parasitics
+and is not a `PWR` reading.
+
+`constraint_completeness` reports `incomplete` by construction: the 59
+unconstrained endpoints are the 55 output-port bits and the four
+first-stage synchronizer register inputs the crossings drive directly
+(`raw_m`, `ring_m[2:0]`), left untimed because no arrival budget exists for
+them (above). The slacks in the table are therefore the partition's
+register-to-register paths. `rst_n` recovery/removal is likewise untimed.
+
+**Freshness.** The cheap check re-hashes the netlist and each corner's
+Liberty against the record with no OpenROAD run (exit 0 `match`, 3
+`drifted`); it needs the PDK for the three decks:
+
+```sh
+klt sta flow/sta-request.json --check flow/sta-report.json
+```
+
+Add `--rerun` to re-time and diff; tool versions and the run-scoped
+`engine_log` are excluded from that diff.
+
+**What this evidence is.** Digital evidence for T1 items 1 and 5 toward the
+tracker in #4: the partition maps cleanly to `sg13g2_stdcell`, and its one
+mapped netlist links and closes at the three paired corners at 8 MHz with
+at least 115 ns of register-to-register setup slack and 0.132 ns of hold
+slack. It claims no row: `RATE` still needs the gate-level throughput
+simulation, `IF` the boundary arrival times, and `TTFV` the ring start-up.
+Performance ratification and full T1 closure stay in #4.
 
 ## Structural power delivery (T1 item 11)
 
