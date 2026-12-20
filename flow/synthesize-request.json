@@ -1,0 +1,56 @@
+{
+  "_comment": [
+    "klt synthesize request (klayout-tools docs/cli/synthesize.md): the",
+    "committed digital partition mapped onto IHP SG13G2 sg13g2_stdcell.",
+    "",
+    "Run from the repository root with the klt commit pinned in",
+    "layout/toolchain.json (flow/README.md, 'Digital synthesis'):",
+    "",
+    "  rm -rf flow/build/synth",
+    "  klt synthesize flow/synthesize-request.json --format json \\",
+    "      > flow/build/synthesize-report.json",
+    "  cp flow/build/synth/trng_digital_synth.v flow/trng_digital_synth.v",
+    "",
+    "sources        resolve against this file's directory. All three digital",
+    "               RTL files are declared even though trng_digital does not",
+    "               instantiate trng_health_test: provenance.input.content_hash",
+    "               then binds every RTL file of the digital partition, so an",
+    "               edit to any of them drifts the committed report.",
+    "pdk.corner     the typical corner, the nominal corner of the three paired",
+    "               sg13g2_stdcell Liberty decks of spec/target-spec.md",
+    "               ('Digital rows'). Synthesis maps once, against one deck;",
+    "               the three-corner analysis of that one netlist is",
+    "               sta-request.json.",
+    "constraints    the baseline sample clock of the RATE row: f_s = 8.0 MHz",
+    "               on clk, 125 ns, handed to ABC as its delay target so the",
+    "               mapping is targeted at the clock the partition runs at.",
+    "outputs.dir    scratch (git-ignored flow/build/). The directory is",
+    "               claimed exclusively, so clear it before re-running. The",
+    "               committed netlist is the copy at flow/trng_digital_synth.v,",
+    "               bound to the report by netlist_sha256.",
+    "",
+    "Report: synthesize-report.json. Freshness check with no Yosys and no PDK:",
+    "",
+    "  klt synthesize flow/synthesize-request.json \\",
+    "      --check flow/synthesize-report.json --skip-deck \\",
+    "      --netlist flow/trng_digital_synth.v"
+  ],
+  "schema": "klt.synthesize.request/1",
+  "engine": "yosys",
+  "sources": [
+    "../rtl/trng_digital.v",
+    "../rtl/trng_conditioner.v",
+    "../rtl/trng_health_test.v"
+  ],
+  "hdl_toplevel": "trng_digital",
+  "pdk": {
+    "cell_library": "sg13g2_stdcell",
+    "corner": "typ_1p20V_25C"
+  },
+  "constraints": {
+    "clock_period_ns": 125.0
+  },
+  "outputs": {
+    "dir": "build/synth"
+  }
+}
