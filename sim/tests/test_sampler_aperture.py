@@ -633,6 +633,81 @@ class ExtractorTests(unittest.TestCase):
                         for p in pts if b_su - 2 * PS <= p.offset_s < b_su)
                 )
 
+    def test_a_window_narrower_than_a_coarse_step_shares_its_bracket(self):
+        # The last clean capture and the first clean hold are neighbouring
+        # coarse offsets: one bracket, simulated once.
+        def answer(o):
+            return bench_mod.Point(
+                offset_s=o, captured_bit=1 if o < 0 else 0, clk_to_q_s=T_SETTLE, nominal_offset_s=o
+            )
+
+        points = [answer(o) for o in (-30 * PS, -20 * PS, -10 * PS, 0.0, 10 * PS)]
+        ap = bench_mod.extract_aperture(points, 1)
+        self.assertEqual(ap["capture_bracket_nominal_s"], [-10 * PS, 0.0])
+        self.assertEqual(ap["hold_bracket_nominal_s"], [-10 * PS, 0.0])
+        self.assertAlmostEqual(ap["aperture_s"], 10 * PS, places=19)
+        fine = bench_mod.fine_offsets(ap, 10 * PS, PS)
+        self.assertEqual(len(fine), 9)  # -9 ps .. -1 ps, once
+        for got, want in zip(fine, [(-9 + k) * PS for k in range(9)]):
+            self.assertAlmostEqual(got, want, places=20)
+        merged = bench_mod.extract_aperture(points + [answer(o) for o in fine], 1)
+        self.assertAlmostEqual(merged["aperture_s"], PS, places=19)  # -1 ps .. 0 ps
+        self.assertEqual(merged["n_inside"], 0)
+        self.assertAlmostEqual(ap["hold_disturbance_max_v"], 0.0)
+
+    def test_boundary_check_judges_the_simulated_grid_not_the_measured_offsets(self):
+        # The sampling pulse moves the swept ring edge by a fraction of a
+        # picosecond, so the measured offsets sit off the fine grid; the
+        # boundary check must judge the grid the fine pass simulated.
+        bench = bench_mod.load_bench(BENCH_PATH)
+        tup, direction, t_ref = bench.tuples[0], "up", 4.67e-9
+        fine, coarse_step = bench.sweep["fine_step_s"], bench.sweep["coarse_step_s"]
+        grid = coarse()
+        ap = bench_mod.extract_aperture(synthetic_sweep(direction, grid), 1)
+        grid += bench_mod.fine_offsets(ap, coarse_step, fine)
+
+        def measured(points):
+            # What read_sweep hands back: the measured offset and data edge
+            # carry the pulse's shift, which steps up at the hold boundary.
+            def shift(o):
+                return (0.3 if o < H_UP else 0.4) * PS
+
+            return [
+                dataclasses.replace(
+                    p,
+                    offset_s=p.nominal_offset_s + shift(p.nominal_offset_s),
+                    t_data_s=t_ref + shift(p.nominal_offset_s),
+                    energy_sample_j=1.0e-15,
+                )
+                for p in points
+            ]
+
+        r = bench_mod.direction_result(
+            bench, tup, direction, measured(synthetic_sweep(direction, grid)),
+            with_fine=True, t_data_ref_s=t_ref,
+        )
+        self.assertEqual(
+            [c["name"] for c in r["checks"]],
+            [
+                "window_bracketed_up",
+                "plateau_delay_stable_up",
+                "data_edge_unchanged_by_pulse_up",
+                "fine_pass_resolved_boundaries_up",
+            ],
+        )
+        self.assertEqual([c for c in r["checks"] if not c["pass"]], [])
+        # The measured hold bracket is a fine step plus the pulse's shift.
+        slack = r["aperture"]["aperture_s"] - r["aperture"]["aperture_inner_s"]
+        self.assertAlmostEqual(slack, 2 * fine + 0.1 * PS, places=16)
+        # A fine pass that left a boundary a coarse step wide is caught.
+        r = bench_mod.direction_result(
+            bench, tup, direction, measured(synthetic_sweep(direction, coarse())),
+            with_fine=True, t_data_ref_s=t_ref,
+        )
+        (bad,) = [c for c in r["checks"] if c["name"] == "fine_pass_resolved_boundaries_up"]
+        self.assertFalse(bad["pass"])
+        self.assertIn("more than", bad["detail"])
+
     def test_fine_offsets_are_refused_for_an_incommensurate_grid(self):
         ap = bench_mod.extract_aperture(synthetic_sweep("up", coarse()), 1)
         with self.assertRaises(bench_mod.ApertureError):

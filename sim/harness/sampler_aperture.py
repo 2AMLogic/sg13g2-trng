@@ -549,12 +549,22 @@ def extract_aperture(points, new_bit: int) -> dict:
             (p.disturbance_v or 0.0 for p in inside if p.captured_bit == 1 - new_bit),
             default=0.0,
         ),
+        # The first clean holds sit just past the hold boundary and are the
+        # most disturbed held values of the sweep, clean by the criterion or not.
+        "hold_disturbance_max_v": max(
+            (p.disturbance_v or 0.0 for p in pts if p.captured_bit == 1 - new_bit),
+            default=0.0,
+        ),
     }
 
 
 def fine_offsets(aperture: dict, coarse_step_s: float, fine_step_s: float) -> list[float]:
-    """Nominal offsets of the fine pass: the interior of the two coarse
-    intervals that bracket the window, on the fine grid."""
+    """Nominal offsets of the fine pass: the interior of the coarse
+    intervals that bracket the window, on the fine grid, each once.
+
+    A window narrower than one coarse step has the last clean capture and
+    the first clean hold on neighbouring offsets, so both brackets are the
+    same interval and its interior is simulated once."""
     n = coarse_step_s / fine_step_s
     if not math.isfinite(n) or n < 2 or abs(n - round(n)) > 1e-9:
         raise ApertureError(
@@ -562,11 +572,11 @@ def fine_offsets(aperture: dict, coarse_step_s: float, fine_step_s: float) -> li
             f"least two fine steps ({fine_step_s:g} s)"
         )
     n = int(round(n))
-    out = []
+    out = set()
     for lo, hi in (aperture["capture_bracket_nominal_s"], aperture["hold_bracket_nominal_s"]):
         if not hi > lo:
             raise ApertureError(f"bracket [{lo!r}, {hi!r}] is empty")
-        out += [lo + k * fine_step_s for k in range(1, n)]
+        out.update(lo + k * fine_step_s for k in range(1, n))
     return sorted(out)
 
 
@@ -1275,21 +1285,32 @@ def direction_result(
     ]
     if with_fine:
         # Each boundary lies between a clean and a non-clean offset; after the
-        # fine pass both neighbours of each boundary are fine-step apart.
-        slack = aperture["aperture_s"] - aperture["aperture_inner_s"]
-        bound = 2 * bench.sweep["fine_step_s"] + 1e-18
+        # fine pass both neighbours of each boundary are fine-step apart on
+        # the grid the fine pass simulated.  The nominal offsets are judged,
+        # not the measured ones: the sampling pulse moves the swept ring edge
+        # by a fraction of a picosecond, so a measured gap is one fine step
+        # plus that shift.
+        fine = bench.sweep["fine_step_s"]
+        gaps = [
+            hi - lo
+            for lo, hi in (
+                aperture["capture_bracket_nominal_s"],
+                aperture["hold_bracket_nominal_s"],
+            )
+        ]
+        resolved = max(gaps) <= fine + 1e-18
         checks.append(
             {
                 "name": f"fine_pass_resolved_boundaries_{direction}",
-                "pass": slack <= bound,
+                "pass": resolved,
                 "detail": (
                     f"window {_ps(aperture['aperture_s'], 2)} (lower bound "
                     f"{_ps(aperture['aperture_inner_s'], 2)}): each boundary within "
-                    f"{_ps(bench.sweep['fine_step_s'])} of a simulated offset"
-                    if slack <= bound
+                    f"{_ps(fine)} of a simulated offset"
+                    if resolved
                     else f"window {_ps(aperture['aperture_s'], 2)}, lower bound "
                     f"{_ps(aperture['aperture_inner_s'], 2)}: a boundary is more than "
-                    f"{_ps(bench.sweep['fine_step_s'])} from its neighbours"
+                    f"{_ps(fine)} from its neighbours"
                 ),
             }
         )
@@ -1786,9 +1807,15 @@ def render_evidence(
         "aperture a ring output presents, since it carries both. `T_0` / (2 `A_s`) is compared "
         "with the sizing law's margin, `M` = 1.5: the constraint `T_0 >= 2 A_s M` holds when "
         "the ratio is at least the margin. Energy: the cell's supply charge of one sampling "
-        "pulse (both clock edges) less the same interval without it; toggle = the output "
-        "changes, hold = it does not; per sample at 8.0 MHz adds the tracking and static power "
-        "over one sample period. The output's 50 fF accounts for `C VDD^2` of every toggle.",
+        "pulse (both clock edges) less the same interval of the reference deck without it. "
+        "That difference is the pulse's own cost less the tracking energy it saves by holding "
+        "the master while the clock is high, which varies with where the ring's edges fall in "
+        "the window (about one ring edge's worth, a few fJ); toggle = the output changes, "
+        "hold = it does not, each the mean over both data directions. Per sample at 8.0 MHz "
+        "adds the tracking power, measured with the clock parked low (the master transparent "
+        "all of the time, an upper bound for a clock whose high time holds it), and the static "
+        "power over one sample period. The output's 50 fF costs `C VDD^2` each time it "
+        "charges, so a rising toggle costs more than a falling one.",
         "",
     ]
     for r in results:
@@ -1875,7 +1902,8 @@ def _tuple_lines(r: dict) -> list[str]:
             f"load alone is {_fj(energy['load_toggle_energy_j'])} per toggle; per sample at "
             f"{energy['fs_hz'] / 1e6:g} MHz with a balanced stream "
             f"{_fj(energy['e_per_sample_at_fs_j'])} (half toggle, half hold, plus tracking and "
-            "static power over one sample period)"
+            "static power over one sample period; the tracking power is an upper bound, "
+            "measured with the master transparent all of the time)"
         )
     for d in DIRECTIONS:
         out += _direction_lines(d, dirs[d])
@@ -1912,7 +1940,9 @@ def _direction_lines(direction: str, d: dict) -> list[str]:
         f"clock-to-Q {_ps(ap['nominal_clk_to_q_s'])}, resolution limit "
         f"{_ps(ap['clk_to_q_limit_s'])}; {ap['n_inside']} offsets inside, "
         f"{len(ap['unresolved_offsets_s'])} never resolved; the largest disturbance of a held "
-        f"value inside the window {ap['disturbance_max_v']:.3f} V. Pin-referenced: setup time "
+        f"value inside the window {ap['disturbance_max_v']:.3f} V, of any held value in the "
+        f"sweep {ap['hold_disturbance_max_v']:.3f} V (the output pin does not move). "
+        "Pin-referenced: setup time "
         f"{_ps(setup, 2)} (between {_ps(setup_bracket[0], 2)} and {_ps(setup_bracket[1], 2)}), "
         f"hold time {_ps(hold, 2)} (between {_ps(hold_bracket[0], 2)} and "
         f"{_ps(hold_bracket[1], 2)}); their sum is the width, whatever the clock buffer's "
