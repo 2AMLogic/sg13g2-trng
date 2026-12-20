@@ -14,10 +14,12 @@ import hashlib
 import json
 import math
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
@@ -266,10 +268,14 @@ def fake_run_point():
     """A ``run_point`` that answers every deck from the synthetic model."""
 
     def run_point(
-        tb, pdk, point, workdir, timeout_s=None, num_threads=None, extra_subckts=None, seed=None
+        tb, pdk, point, workdir, timeout_s=None, num_threads=None, extra_subckts=None, seed=None,
+        *, freeze_fragment=False,
     ):
         workdir = Path(workdir)
-        workdir.mkdir(parents=True, exist_ok=True)
+        staged = runner.stage_point(
+            tb, pdk, point, workdir, num_threads=num_threads, extra_subckts=extra_subckts,
+            seed=seed, freeze_fragment=freeze_fragment,
+        )
         kind = kind_of(tb)
         direction = "up" if tb.params.get("old") == 0 else ("down" if "old" in tb.params else "")
         t_data = data_edge(direction) if direction else None
@@ -277,18 +283,12 @@ def fake_run_point():
             kind, tb.params, tb.analyses[0], point.vdd, direction, t_data
         )
         (workdir / "wave.txt").write_text(wave_text(t, vectors))
-        deck = workdir / f"{point.corner_id}.spice"
-        deck.write_text("* synthetic deck\n")
-        log = deck.with_suffix(".log")
-        log.write_text("synthetic log\n" + measure_lines(tb.measure, values))
+        staged.log_path.write_text("synthetic log\n" + measure_lines(tb.measure, values))
         return runner.PointResult(
             point=point,
             status="ok",
             measurements={n: values[n] for n in tb.measure},
-            deck=deck.name,
-            deck_path=deck,
-            log=log.name,
-            log_path=log,
+            **staged.refs,
             seconds=0.5,
         )
 
@@ -302,12 +302,16 @@ class FakeFleet:
         self.drop = drop
         self.pdk_versions = iter(pdk_versions)
         self.calls = []
+        self.backends = []
+        self.pdk_roots = []
 
-    def __call__(self, request_path, *, backend, outdir, capacity_wait_s):
+    def __call__(self, request_path, *, backend, outdir, capacity_wait_s, pdk_root=None):
         request_path, outdir = Path(request_path), Path(outdir)
         outdir.mkdir(parents=True, exist_ok=True)
         request = json.loads(request_path.read_text())
         self.calls.append(request)
+        self.backends.append(backend)
+        self.pdk_roots.append(pdk_root)
         units = []
         for deck in request["decks"]:
             unit_id = deck["id"]
@@ -340,6 +344,7 @@ class FakeFleet:
             )
         report = {
             "status": "pass",
+            "backend": backend,
             "units": units,
             "environment": {
                 "engine_version": "47",
@@ -356,6 +361,9 @@ class FakeFleet:
                 },
             },
         }
+        if backend == klt_request.LOCAL_PARALLEL:
+            del report["environment"]["remote"]
+            report["environment"]["max_workers"] = request["options"].get("max_workers")
         (outdir / klt_request.REPORT_FILENAME).write_text(json.dumps(report))
         return report
 
@@ -896,6 +904,11 @@ class ConfigTests(unittest.TestCase):
         with self.assertRaises(bench_mod.BenchError):
             bench_mod.load_bench(path)
 
+    def test_fractional_picosecond_grid_is_refused_before_composing_decks(self):
+        path = self._copy(lambda raw: raw["sweep"].update(fine_step_s=0.5e-12))
+        with self.assertRaisesRegex(bench_mod.BenchError, "deck ID precision"):
+            bench_mod.load_bench(path)
+
 
 class DeckTests(unittest.TestCase):
     def setUp(self):
@@ -1195,6 +1208,69 @@ class EndToEndTests(unittest.TestCase):
             )
         self.assertEqual(self._record_text(report), before)
 
+    def test_recorded_local_decks_replay_after_the_checkout_moves(self):
+        experiment = self.sim / bench_mod.EXPERIMENT
+        original_fragments = {
+            path.name: path.read_bytes() for path in (experiment / "testbench").glob("*.sp")
+        }
+        executed = {}
+
+        def simulate(argv, *, cwd, **kwargs):
+            deck = Path(argv[-1])
+            deck_bytes = deck.read_bytes()
+            text = deck_bytes.decode()
+            includes = [line.split('"')[1] for line in text.splitlines()
+                        if line.startswith('.include "frozen/')]
+            self.assertEqual(len(includes), 1)
+            fragment = Path(cwd) / includes[0]
+            self.assertEqual(fragment.read_bytes(), original_fragments[fragment.name])
+            executed.setdefault(deck.name, deck_bytes)
+            self.assertEqual(deck_bytes, executed[deck.name])
+            kind, params, tran, measures, direction = parse_deck(text)
+            t_data = data_edge(direction) if direction else None
+            t, vectors, values = synthetic(kind, params, tran, params["vdd_val"], direction, t_data)
+            (Path(cwd) / "wave.txt").write_text(wave_text(t, vectors))
+            return subprocess.CompletedProcess(argv, 0, measure_lines(measures, values), "")
+
+        with mock.patch.object(runner, "subprocess") as process:
+            process.run.side_effect = simulate
+            report = self._run(tuples="nominal", run_point=runner.run_point)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        bundle = experiment / "corners" / report["record_id"]
+        moved_bundle = bundle.rename(self.root / "moved-bundle")
+        shutil.rmtree(self.sim)
+        shutil.rmtree(self.root / "design")
+        shutil.rmtree(self.root / "scratch")
+
+        units = moved_bundle / "units"
+        decks = sorted(units.glob("*.spice"))
+        self.assertEqual({deck.name for deck in decks}, executed.keys())
+        self.assertTrue(decks)
+        for deck in decks:
+            with self.subTest(deck=deck.name):
+                self.assertNotIn(str(self.sim), deck.read_text())
+                self.assertEqual(simulate(["ngspice", "-b", deck], cwd=units).returncode, 0)
+
+    def test_local_parallel_records_the_same_requests_used_for_execution(self):
+        klt = FakeFleet()
+        report = self._run(
+            backend=klt_request.LOCAL_PARALLEL, tuples="nominal", max_workers=6,
+            run_point=mock.Mock(side_effect=AssertionError("expected klt execution")), submitter=klt,
+        )
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(klt.backends, [klt_request.LOCAL_PARALLEL] * 3)
+        self.assertEqual(klt.pdk_roots, [self.variant.parent] * 3)
+        self.assertEqual([len(request["decks"]) for request in klt.calls], [5, 27, 36])
+        units = self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"] / "units"
+        for request, phase in zip(klt.calls, report["_dispatches"]):
+            self.assertEqual(request["backend"], klt_request.LOCAL_PARALLEL)
+            self.assertEqual(request["options"]["max_workers"], 6)
+            self.assertEqual(phase["resolved"], klt_request.LOCAL_PARALLEL)
+            self.assertEqual(phase["max_workers"], 6)
+            path = units / f"{phase['phase']}-klt-request.json"
+            self.assertEqual(json.loads(path.read_text()), request)
+        self.assertIn("`klt sim --backend local-parallel`", self._record_text(report))
+
     def test_a_sampler_that_never_captures_fails_the_record(self):
         def never_captures(tb, pdk, point, workdir, **kwargs):
             result = fake_run_point()(tb, pdk, point, workdir, **kwargs)
@@ -1345,6 +1421,17 @@ class EndToEndTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
+    def test_local_parallel_arguments_reach_the_bench(self):
+        with (
+            mock.patch.object(bench_mod, "run_bench", return_value={"exit": 0}) as run,
+            mock.patch("builtins.print"),
+        ):
+            self.assertEqual(
+                bench_mod.main(["--backend", "local-parallel", "--max-workers", "6", "--json"]), 0
+            )
+        self.assertEqual(run.call_args.kwargs["backend"], klt_request.LOCAL_PARALLEL)
+        self.assertEqual(run.call_args.kwargs["max_workers"], 6)
+
     def test_usage_errors_and_json(self):
         import contextlib
         import io

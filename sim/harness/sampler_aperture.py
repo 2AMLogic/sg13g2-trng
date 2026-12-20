@@ -31,11 +31,11 @@ claimed met.  Per fixed PVT tuple it
    (which carries both edge directions) presents.
 
 Every deck is composed by the core (``runner.compose_deck``) with the design
-netlists inlined through the ``extra_subckts`` hook. Fleet-bound decks refer
-to the staged stimulus fragments under ``frozen/``. A phase of two or more
-decks goes to the batch fleet as one
-``klt sim`` request (``harness.klt_request``); an explicit ``--backend
-local`` keeps everything on this host.  The record is append-only under
+netlists inlined through the ``extra_subckts`` hook and stimulus staged
+under ``frozen/``. By default a multi-deck phase goes to the batch fleet
+as one ``klt sim`` request. On this host, ``--backend local`` runs ngspice
+directly and ``--backend local-parallel`` runs a klt request per phase.
+The record is append-only under
 ``sim/sampler-aperture/records/`` with its bundle under ``corners/<id>/``.
 
 Noise-free transient SPICE has no thermal noise to widen a metastable
@@ -792,6 +792,9 @@ def load_bench(path: Path) -> Bench:
     sw["lo_s"] = _number(sweep["lo_s"], "sweep.lo_s", path, positive=_ANY)
     if not sw["lo_s"] < sw["hi_s"]:
         raise BenchError(f"{path}: need sweep.lo_s < sweep.hi_s")
+    _whole_multiple(sw["fine_step_s"], 1e-12, "sweep.fine_step_s (deck ID precision)", path)
+    if sw["fine_step_s"] < 1e-12:
+        raise BenchError(f"{path}: sweep.fine_step_s must be at least 1 ps for unique deck IDs")
     _whole_multiple(sw["coarse_step_s"], sw["fine_step_s"], "sweep.coarse_step_s", path)
     if sw["coarse_step_s"] < 2 * sw["fine_step_s"]:
         raise BenchError(f"{path}: sweep.coarse_step_s must be at least two fine steps")
@@ -1470,6 +1473,7 @@ def run_bench(
     workdir: Path | None = None,
     *,
     backend=None,
+    max_workers=None,
     tuples=None,
     no_write=False,
     allow_toolchain_drift=False,
@@ -1487,6 +1491,13 @@ def run_bench(
     experiment_dir = sim_dir / EXPERIMENT
     report: dict = {"experiment": EXPERIMENT, "status": "fail", "exit": EXIT_FAIL}
     try:
+        if max_workers is not None and (
+            backend != klt_request.LOCAL_PARALLEL
+            or isinstance(max_workers, bool)
+            or not isinstance(max_workers, int)
+            or max_workers < 1
+        ):
+            raise BenchError("--max-workers requires --backend local-parallel and a positive integer")
         bench = load_bench(experiment_dir / testbench_mod.TESTBENCH_DIRNAME / BENCH_FILENAME)
     except BenchError as exc:
         report["reason"] = str(exc)
@@ -1564,19 +1575,29 @@ def run_bench(
             run_point=run_point,
             submitter=submitter,
             which=which,
+            freeze_fragment=True,
+            max_workers=max_workers,
         )
         dispatches.append({"phase": name, **dispatch})
         if bundle is not None:
-            for o, job in zip(outcomes, jobs):
-                text = (
-                    Path(o.result.deck_path or "").read_text()
-                    if o.result.deck_path and Path(o.result.deck_path).is_file()
-                    else ""
-                )
-                if text:
-                    o.result.deck_path = _retain(
-                        bundle / "units", job.point.corner_id + ".spice", text
-                    )
+            units = bundle / "units"
+            frozen = units / testbench_mod.FROZEN_DIRNAME
+            frozen.mkdir(parents=True, exist_ok=True)
+            for o in outcomes:
+                job = o.job
+                if o.result.deck_path and Path(o.result.deck_path).is_file():
+                    deck_path = Path(o.result.deck_path)
+                    fragment = deck_path.parent / frozen.name / job.tb.netlist.name
+                    if not fragment.is_file():
+                        raise ApertureError(f"{name}: missing staged stimulus {fragment.name}")
+                    destination = frozen / fragment.name
+                    contents = fragment.read_bytes()
+                    if not destination.exists():
+                        destination.write_bytes(contents)
+                    elif destination.read_bytes() != contents:
+                        raise ApertureError(f"{name}: staged stimulus changed: {fragment.name}")
+                    o.result.deck_path = units / (job.point.corner_id + ".spice")
+                    shutil.copyfile(deck_path, o.result.deck_path)
                     o.result.deck = o.result.deck_path.name
                 log = (
                     Path(o.result.log_path or "").read_text()
@@ -1584,28 +1605,15 @@ def run_bench(
                     else ""
                 )
                 if log:
-                    o.result.log_path = _retain(bundle / "units", job.point.corner_id + ".log", log)
+                    o.result.log_path = _retain(units, job.point.corner_id + ".log", log)
                     o.result.log = o.result.log_path.name
             request = workspace / name / "klt" / klt_request.REQUEST_FILENAME
             klt_dir = workspace / name / "klt" / klt_request.ARTIFACTS_DIRNAME
             if request.is_file():
-                staged = request.parent / testbench_mod.FROZEN_DIRNAME
-                retained = bundle / "units" / staged.name
-                retained.mkdir(exist_ok=True)
-                for fragment in staged.iterdir():
-                    destination = retained / fragment.name
-                    if not destination.exists():
-                        shutil.copyfile(fragment, destination)
-                    elif destination.read_bytes() != fragment.read_bytes():
-                        raise ApertureError(f"{name}: staged stimulus changed: {fragment.name}")
-                shutil.copyfile(
-                    request, bundle / "units" / f"{name}-{klt_request.REQUEST_FILENAME}"
-                )
+                shutil.copyfile(request, units / f"{name}-{klt_request.REQUEST_FILENAME}")
                 fleet_report = klt_dir / klt_request.REPORT_FILENAME
                 if fleet_report.is_file():
-                    shutil.copyfile(
-                        fleet_report, bundle / "units" / f"{name}-{klt_request.REPORT_FILENAME}"
-                    )
+                    shutil.copyfile(fleet_report, units / f"{name}-{klt_request.REPORT_FILENAME}")
         return outcomes
 
     lead, observe = bench.clock["lead_s"], bench.clock["observe_s"]
@@ -2098,11 +2106,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workdir", default=None, help="parent for the scratch workspace")
     parser.add_argument(
         "--backend",
-        choices=("auto", "local", "batch"),
+        choices=("auto", "local", klt_request.LOCAL_PARALLEL, "batch"),
         default="auto",
         help="where each phase runs: auto keeps one deck local and sends a "
-        "multi-deck phase to the fleet (default)",
+        "multi-deck phase to the fleet (default), local uses ngspice directly, "
+        "and local-parallel runs klt requests on this host",
     )
+    parser.add_argument("--max-workers", type=int, help="worker limit for local-parallel")
     parser.add_argument("--tuples", default=None, help="comma-separated tuple names to run")
     parser.add_argument("--no-write", action="store_true", help="record nothing")
     parser.add_argument("--allow-toolchain-drift", action="store_true")
@@ -2115,6 +2125,7 @@ def main(argv: list[str] | None = None) -> int:
             args.sim_dir,
             args.workdir,
             backend=None if args.backend == "auto" else args.backend,
+            max_workers=args.max_workers,
             tuples=args.tuples,
             no_write=args.no_write,
             allow_toolchain_drift=args.allow_toolchain_drift,

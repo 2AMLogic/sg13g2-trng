@@ -687,11 +687,25 @@ nothing; no spec row is edited or claimed met.
 python3 -m harness.sampler_aperture                     # recorded run, fleet
 python3 -m harness.sampler_aperture --no-write          # nothing recorded
 python3 -m harness.sampler_aperture --backend local     # every deck on this host
+python3 -m harness.sampler_aperture --backend local-parallel  # klt on this host
 python3 -m harness.sampler_aperture --tuples nominal --no-write
 ```
 
-Per tuple it runs three phases; each is a `klt sim` deck-list request on the
-fleet (two or more decks) or one local `ngspice -b`:
+From `sim/`, use the following command with IHP-Open-PDK 0.3.0, OSDI-capable
+ngspice 47 and klt `0.9.2.dev111+g978f7464fae1` to reproduce the procedure
+for [record 20261220-030837-0cbe769](../sampler-aperture/records/20261220-030837-0cbe769.md).
+It appends a new record. The seven retained requests specify six workers
+and a 900 s per-deck timeout.
+
+```sh
+python3 -m harness.sampler_aperture --backend local-parallel --max-workers 6 \
+  --timeout-s 900 --supersedes 20261220-011200-139b473
+```
+
+Under automatic routing, a multi-deck phase uses a `klt sim` request on
+the fleet and a single-deck phase uses local `ngspice -b`. Deck IDs encode
+offsets in whole picoseconds, so the fine step must be a positive whole
+number of picoseconds. The bench runs these phases.
 
 1. **The ring** (one request for all tuples). The bare five-stage ring, then
    the loaded ring -- the ring with the cell attached and the clock parked --
@@ -777,10 +791,13 @@ window with the points within 60 ps of it, and the checks. The record counts
 physical PVT tuples and offset-sweep decks separately. The bundle keeps
 every deck and log (`units/`), the structured results
 (`evidence/sampler-aperture.json`) and both design netlists as run
-(`design-snapshot.sp`). Each fleet phase has its own toolchain check. The
-bundle retains the portable requests and their staged stimulus fragments
-under `units/frozen/`. From the bundle's `units/` directory, validate a
-retained request with `klt sim ring-klt-request.json --backend local --dry-run`.
+(`design-snapshot.sp`). Each fleet phase has its own toolchain check. All
+backends retain the stimulus files as executed in `units/frozen/`. From
+a copy of the bundle's `units/` directory, replay a native local deck
+with `ngspice -b tt-bare_25c_1.20v.spice`, with the PDK at the installed
+path used by the deck. For a klt run, the bundle also retains each phase
+request and report. Validate a retained request from `units/` with
+`klt sim ring-klt-request.json --backend local --dry-run`.
 The exported waveforms themselves are not retained.
 
 ## Test entry points
