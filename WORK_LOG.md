@@ -12,6 +12,8 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-20
 
+- **PR #38**: feat: sg13g2 synthesis and 3-corner STA evidence for trng_digital
+- **Issue #36** (closed): Synthesize trng_digital to sg13g2_stdcell and record multi-corner klt sta evidence (T1 items 1 and 5 digital)
 - **PR #33**: feat: add candidate sampler cell and paired setup/hold aperture bench with its first record
 - **PR #32**: feat: add the TRNG digital partition with its normative model and fault-trace bench
 - **Issue #31** (closed): Add custom sg13_lv sampler cell and paired setup/hold aperture bench across the three fixed PVT tuples
