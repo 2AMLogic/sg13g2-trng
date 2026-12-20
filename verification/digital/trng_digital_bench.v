@@ -127,6 +127,13 @@ module trng_digital_bench #(
         end
     end
 
+    // The gate-level build (``-DTRNG_DUT_NETLIST``, verification/gate_level.py)
+    // compiles this bench with the mapped netlist in place of the RTL.  The
+    // netlist was synthesized at the in-file defaults and carries no
+    // parameters: an override on a module without it fails elaboration.
+`ifdef TRNG_DUT_NETLIST
+    trng_digital dut (
+`else
     trng_digital #(
         .N     (N),
         .W     (W),
@@ -135,6 +142,7 @@ module trng_digital_bench #(
         .C_LIVE(C_LIVE),
         .K     (K)
     ) dut (
+`endif
         .clk        (clk),
         .rst_n      (rst_n),
         .enable     (feed ? fed : enable),

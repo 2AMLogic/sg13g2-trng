@@ -1,0 +1,366 @@
+{
+  "bench": {
+    "define": "TRNG_DUT_NETLIST",
+    "module": "test_digital",
+    "simulation": "zero-delay functional simulation: the cell models' specify blocks are compiled and not timed; no SDF",
+    "sources": [
+      {
+        "path": "verification/digital/trng_digital_bench.v",
+        "sha256": "fd983a83c895cc73570a9de401228f4bdcaf492a09346e04f46d06bde092c5b6"
+      },
+      {
+        "path": "verification/digital/test_digital.py",
+        "sha256": "290557b7d381f6b7861cfdb17ffcdd321de0c737becc18fcfe9c9667ba3005a2"
+      },
+      {
+        "path": "verification/digital/digital_cases.py",
+        "sha256": "ab15a2d3510dc537477039b1f37dcce5e05b7c5a84aa4488d166bb5516892df4"
+      },
+      {
+        "path": "verification/digital_model.py",
+        "sha256": "85ecd097b76a6fd64f1549fa66bee9dae27ef41c6d33793886a2c418728448cb"
+      },
+      {
+        "path": "verification/conditioner_model.py",
+        "sha256": "66413661a138ae0452834b6aad1c6333a117df50850cffe208e67981b6d4c1a7"
+      },
+      {
+        "path": "verification/health_model.py",
+        "sha256": "a58f2c20e3b4daac7c059deef86d804599aeabd9fd1e14e4b2e0b5bfba57ff0a"
+      },
+      {
+        "path": "verification/gate_level.py",
+        "sha256": "f8f8943fbcb49195fbca54ee9817efc778bd655cacec82b9f587083af658398c"
+      }
+    ],
+    "top": "trng_digital_bench"
+  },
+  "cases": {
+    "test_a_trip_takes_priority_over_a_coincident_clear": {
+      "message": "",
+      "result": "pass",
+      "sim_time_ns": 15320.0,
+      "wall_time_s": 0.22835826873779297
+    },
+    "test_block_fault_acceptance_trace": {
+      "reason": "its retrip lands inside the re-run only on a ring with C_LIVE < L; C_LIVE (1076, 1076, 1076), L 1076",
+      "result": "skipped"
+    },
+    "test_each_ring_liveness_rct_trips_at_its_own_cutoff": {
+      "message": "",
+      "result": "pass",
+      "sim_time_ns": 64680.0,
+      "wall_time_s": 1.0969018936157227
+    },
+    "test_enabled_clear_fault_on_a_ready_edge_transfers_nothing": {
+      "message": "",
+      "result": "pass",
+      "sim_time_ns": 24189.999999999985,
+      "wall_time_s": 0.3663206100463867
+    },
+    "test_first_trip_on_a_ready_edge_transfers_nothing": {
+      "message": "",
+      "result": "pass",
+      "sim_time_ns": 26340.001,
+      "wall_time_s": 0.5272603034973145
+    },
+    "test_long_random_stream_matches_the_model": {
+      "message": "",
+      "result": "pass",
+      "sim_time_ns": 1011729.9999999999,
+      "wall_time_s": 7.64880108833313
+    },
+    "test_random_stimulus_matches_the_model_cycle_by_cycle": {
+      "message": "",
+      "result": "pass",
+      "sim_time_ns": 300050.00000000006,
+      "wall_time_s": 5.457465648651123
+    },
+    "test_raw_tap_is_never_gated": {
+      "reason": "it holds a ring from re-run sample 5 and needs the trip before the re-run of L = 1076 samples passes; the shortest C_LIVE is 1076",
+      "result": "skipped"
+    },
+    "test_rct_and_apt_trip_at_their_cutoffs": {
+      "message": "",
+      "result": "pass",
+      "sim_time_ns": 10540.0,
+      "wall_time_s": 0.1607050895690918
+    },
+    "test_retrip_on_the_last_rerun_sample_latches_fault": {
+      "message": "",
+      "result": "pass",
+      "sim_time_ns": 44960.0,
+      "wall_time_s": 0.7247326374053955
+    },
+    "test_single_transient_trip_recovers_into_a_fresh_word": {
+      "message": "",
+      "result": "pass",
+      "sim_time_ns": 25040.0,
+      "wall_time_s": 0.401411771774292
+    },
+    "test_test_req_acceptance_rules": {
+      "message": "",
+      "result": "pass",
+      "sim_time_ns": 50520.0,
+      "wall_time_s": 0.7995541095733643
+    },
+    "test_test_req_on_a_ready_edge_transfers_nothing": {
+      "message": "",
+      "result": "pass",
+      "sim_time_ns": 24190.0,
+      "wall_time_s": 0.38129663467407227
+    }
+  },
+  "cell_models": [
+    {
+      "path": "libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v",
+      "sha256": "9c91c5311e0b10525b2e02bfd30910927d821c0928aff45cb7f34f3a6a3280f8"
+    },
+    {
+      "path": "libs.ref/sg13g2_stdcell/verilog/sg13g2_udp.v",
+      "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+    }
+  ],
+  "checks": [
+    {
+      "detail": "flow/trng_digital_synth.v sha256 6b84076386dc8b57be0a90a780b916c3c71d4605ebe20d67507f7fbc15a714fc is the netlist_sha256 of flow/synthesize-report.json; 940 cells, 214 flops all reset by rst_n; the RTL defaults are digital_model.DEFAULTS",
+      "name": "netlist_bound_to_record",
+      "pass": true
+    },
+    {
+      "detail": "/home/ubuntu/share/pdk/ihp-sg13g2 via klt pdk find (search root: ~/share/pdk), release 0.3.0 = pinned 0.3.0",
+      "name": "pdk_pinned_release",
+      "pass": true
+    },
+    {
+      "detail": "11/11 applicable cases passed, 2 inapplicable",
+      "name": "gate_level_bench",
+      "pass": true
+    },
+    {
+      "detail": "restart_trip_input_stuck_at_0: test_first_trip_on_a_ready_edge_transfers_nothing failed at trip_edge_data_valid; fault_latch_set_input_stuck_at_1: test_retrip_on_the_last_rerun_sample_latches_fault failed at retrip_last_sample",
+      "name": "gate_level_negative_control",
+      "pass": true
+    }
+  ],
+  "compiler": {
+    "ifnone_edge_sensitive_path": 68,
+    "other": 0
+  },
+  "exit": 0,
+  "netlist": {
+    "cell_types": 25,
+    "cells": 940,
+    "flops": 214,
+    "flops_reset_by": "rst_n",
+    "path": "flow/trng_digital_synth.v",
+    "recorded_content_hash": "sha256:30b2386f7b84b68428f0b4f1f3ac358560acfd3545edcc2c2c57746909168ee0",
+    "recorded_sha256": "6b84076386dc8b57be0a90a780b916c3c71d4605ebe20d67507f7fbc15a714fc",
+    "sha256": "6b84076386dc8b57be0a90a780b916c3c71d4605ebe20d67507f7fbc15a714fc",
+    "synthesize_report": "flow/synthesize-report.json"
+  },
+  "parameters": {
+    "C_APT": 828,
+    "C_LIVE": [
+      1076,
+      1076,
+      1076
+    ],
+    "C_RCT": 87,
+    "K": 4,
+    "L": 1076,
+    "N": 3,
+    "W": 1024
+  },
+  "pdk": {
+    "install_sha256": "b3943b5757f106b62bf54d3477f76e4ea6deed9ff3e9772dab598e03b9f4b863",
+    "name": "ihp-sg13g2",
+    "pinned_release": "0.3.0",
+    "release": "0.3.0",
+    "reported_version": "fetched:0.3.0",
+    "resolved_via": "klt pdk find (search root: ~/share/pdk)",
+    "root": "/home/ubuntu/share/pdk/ihp-sg13g2"
+  },
+  "planted_faults": {
+    "fault_latch_set_input_stuck_at_1": {
+      "cases": {
+        "test_a_trip_takes_priority_over_a_coincident_clear": {
+          "message": "AssertionError: edge 1256: fault is False, model True; inputs Inputs(enable=1, clear_fault=0, test_req=0, raw=0, ring=(1, 1, 1), data_ready=1); model state qualify, rerun True, qual_count 1",
+          "result": "fail",
+          "sim_time_ns": 12570.0,
+          "wall_time_s": 0.19368743896484375
+        },
+        "test_each_ring_liveness_rct_trips_at_its_own_cutoff": {
+          "message": "",
+          "result": "pass",
+          "sim_time_ns": 64679.999999999985,
+          "wall_time_s": 1.070192813873291
+        },
+        "test_enabled_clear_fault_on_a_ready_edge_transfers_nothing": {
+          "message": "",
+          "result": "pass",
+          "sim_time_ns": 24190.0,
+          "wall_time_s": 0.3777883052825928
+        },
+        "test_first_trip_on_a_ready_edge_transfers_nothing": {
+          "message": "",
+          "result": "pass",
+          "sim_time_ns": 26340.001,
+          "wall_time_s": 0.5487256050109863
+        },
+        "test_long_random_stream_matches_the_model": {
+          "message": "",
+          "result": "pass",
+          "sim_time_ns": 1011729.0,
+          "wall_time_s": 8.093794822692871
+        },
+        "test_random_stimulus_matches_the_model_cycle_by_cycle": {
+          "message": "AssertionError: edge 257: fault is False, model True; inputs Inputs(enable=1, clear_fault=0, test_req=0, raw=1, ring=(0, 1, 0), data_ready=1); model state qualify, rerun True, qual_count 1",
+          "result": "fail",
+          "sim_time_ns": 2580.0,
+          "wall_time_s": 0.06057906150817871
+        },
+        "test_rct_and_apt_trip_at_their_cutoffs": {
+          "message": "",
+          "result": "pass",
+          "sim_time_ns": 10540.0,
+          "wall_time_s": 0.1537342071533203
+        },
+        "test_retrip_on_the_last_rerun_sample_latches_fault": {
+          "message": "AssertionError: [retrip_last_sample] retrip on re-run sample 1076 = L (edge 2244): fault False, fault_src 100, trip_count 1, data_valid False",
+          "result": "fail",
+          "sim_time_ns": 22479.999999999996,
+          "wall_time_s": 0.3446941375732422
+        },
+        "test_single_transient_trip_recovers_into_a_fresh_word": {
+          "message": "",
+          "result": "pass",
+          "sim_time_ns": 25040.000000000007,
+          "wall_time_s": 0.46544742584228516
+        },
+        "test_test_req_acceptance_rules": {
+          "message": "AssertionError: edge 3631: fault is False, model True; inputs Inputs(enable=1, clear_fault=0, test_req=0, raw=1, ring=(1, 0, 1), data_ready=1); model state qualify, rerun True, qual_count 1",
+          "result": "fail",
+          "sim_time_ns": 36321.0,
+          "wall_time_s": 0.5721640586853027
+        },
+        "test_test_req_on_a_ready_edge_transfers_nothing": {
+          "message": "",
+          "result": "pass",
+          "sim_time_ns": 24190.0,
+          "wall_time_s": 0.40459251403808594
+        }
+      },
+      "detections": [
+        {
+          "case": "test_retrip_on_the_last_rerun_sample_latches_fault",
+          "check": "retrip_last_sample",
+          "detail": "retrip on re-run sample 1076 = L (edge 2244): fault False, fault_src 100, trip_count 1, data_valid False"
+        }
+      ],
+      "edit": "'    .A2(_281_),\\n    .B1(_279_),\\n    .Y(_032_)\\n' -> \"    .A2(_281_),\\n    .B1(1'b1),\\n    .Y(_032_)\\n\"",
+      "what": "the set input of the fault latch (sg13g2_o21ai_1 _736_, pin B1, net _279_) is tied to 1: a retrip no longer latches fault"
+    },
+    "restart_trip_input_stuck_at_0": {
+      "cases": {
+        "test_a_trip_takes_priority_over_a_coincident_clear": {
+          "message": "AssertionError: edge 1210: data_valid is True, model False; inputs Inputs(enable=1, clear_fault=0, test_req=0, raw=0, ring=(1, 0, 0), data_ready=1); model state qualify, rerun True, qual_count 42",
+          "result": "fail",
+          "sim_time_ns": 12110.0,
+          "wall_time_s": 0.18830275535583496
+        },
+        "test_each_ring_liveness_rct_trips_at_its_own_cutoff": {
+          "message": "AssertionError: edge 2234: data_valid is True, model False; inputs Inputs(enable=1, clear_fault=0, test_req=0, raw=1, ring=(0, 1, 1), data_ready=1); model state qualify, rerun True, qual_count 77",
+          "result": "fail",
+          "sim_time_ns": 22351.0,
+          "wall_time_s": 0.3749983310699463
+        },
+        "test_enabled_clear_fault_on_a_ready_edge_transfers_nothing": {
+          "message": "",
+          "result": "pass",
+          "sim_time_ns": 24189.999999999985,
+          "wall_time_s": 0.36316466331481934
+        },
+        "test_first_trip_on_a_ready_edge_transfers_nothing": {
+          "message": "AssertionError: [trip_edge_data_valid] first-trip edge 1424 with data_ready high and two words queued: data_valid True, transfer edges [1424, 1425, 1553, 1681, 1809, 1937, 2065, 2193, 2321, 2449, 2577]",
+          "result": "fail",
+          "sim_time_ns": 26340.001,
+          "wall_time_s": 0.5318946838378906
+        },
+        "test_long_random_stream_matches_the_model": {
+          "message": "AssertionError: [long_stream_transfers] 625 words transferred, the model 763",
+          "result": "fail",
+          "sim_time_ns": 1011729.0,
+          "wall_time_s": 7.02415132522583
+        },
+        "test_random_stimulus_matches_the_model_cycle_by_cycle": {
+          "message": "AssertionError: edge 257: fault is False, model True; inputs Inputs(enable=1, clear_fault=0, test_req=0, raw=1, ring=(0, 1, 0), data_ready=1); model state qualify, rerun True, qual_count 1",
+          "result": "fail",
+          "sim_time_ns": 2580.0,
+          "wall_time_s": 0.06774258613586426
+        },
+        "test_rct_and_apt_trip_at_their_cutoffs": {
+          "message": "",
+          "result": "pass",
+          "sim_time_ns": 10539.0,
+          "wall_time_s": 0.19983267784118652
+        },
+        "test_retrip_on_the_last_rerun_sample_latches_fault": {
+          "message": "AssertionError: [trip_after_the_rerun_is_first] trip on re-run sample 1077 (edge 4492), after the re-run passed: fault True, fault_src 100, trip_count 1, data_valid False",
+          "result": "fail",
+          "sim_time_ns": 44960.0,
+          "wall_time_s": 0.7143988609313965
+        },
+        "test_single_transient_trip_recovers_into_a_fresh_word": {
+          "message": "AssertionError: edge 1338: data_valid is True, model False; inputs Inputs(enable=1, clear_fault=0, test_req=0, raw=1, ring=(1, 1, 1), data_ready=1); model state qualify, rerun True, qual_count 42",
+          "result": "fail",
+          "sim_time_ns": 13391.0,
+          "wall_time_s": 0.21306657791137695
+        },
+        "test_test_req_acceptance_rules": {
+          "message": "AssertionError: edge 1210: data_valid is True, model False; inputs Inputs(enable=1, clear_fault=0, test_req=0, raw=1, ring=(0, 0, 1), data_ready=1); model state qualify, rerun True, qual_count 42",
+          "result": "fail",
+          "sim_time_ns": 12111.0,
+          "wall_time_s": 0.21327495574951172
+        },
+        "test_test_req_on_a_ready_edge_transfers_nothing": {
+          "message": "",
+          "result": "pass",
+          "sim_time_ns": 24189.0,
+          "wall_time_s": 0.38251280784606934
+        }
+      },
+      "detections": [
+        {
+          "case": "test_first_trip_on_a_ready_edge_transfers_nothing",
+          "check": "trip_edge_data_valid",
+          "detail": "first-trip edge 1424 with data_ready high and two words queued: data_valid True, transfer edges [1424, 1425, 1553, 1681, 1809, 1937, 2065, 2193, 2321, 2449, 2577]"
+        },
+        {
+          "case": "test_retrip_on_the_last_rerun_sample_latches_fault",
+          "check": "trip_after_the_rerun_is_first",
+          "detail": "trip on re-run sample 1077 (edge 4492), after the re-run passed: fault True, fault_src 100, trip_count 1, data_valid False"
+        },
+        {
+          "case": "test_long_random_stream_matches_the_model",
+          "check": "long_stream_transfers",
+          "detail": "625 words transferred, the model 763"
+        }
+      ],
+      "edit": "'    .B(clear_fault),\\n    .C(_184_),\\n    .D(_186_),\\n' -> \"    .B(clear_fault),\\n    .C(1'b0),\\n    .D(_186_),\\n\"",
+      "what": "the trip input of the restart OR gate (sg13g2_or4_1 _501_, pin C, net _184_) is tied to 0: a first trip no longer restarts the block, so it no longer flushes the conditioned path"
+    }
+  },
+  "schema": "sg13g2-trng.gate_level/1",
+  "started_utc": "2026-12-20T22:17:32.604783+00:00",
+  "status": "pass",
+  "tools": {
+    "cocotb": "1.9.2",
+    "host": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+    "iverilog": "Icarus Verilog version 13.0 (stable) (v13_0)",
+    "klt": "klt 0.10.10.dev6+gac2c15e84175",
+    "python": "3.12.3",
+    "vvp": "Icarus Verilog runtime version 13.0 (stable) (v13_0)"
+  },
+  "wall_time_s": 42.57
+}

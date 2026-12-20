@@ -13,10 +13,14 @@ cocotb testbenches. Recorded results are append-only evidence.
 | `conditioner/test_conditioner.py` | The cocotb bench for `rtl/trng_conditioner.v`, driven with `conditioner_model`. Runs only inside a simulator (`verification/smoke.py`); `conftest.py` keeps pytest out of this directory. |
 | `conditioner/trng_conditioner_bench.v` | The bench top: the conditioner DUT behind a clock and a sample-vector memory, both generated in the simulator. |
 | `digital_model.py` | The normative cycle-level model of the digital partition (rows `IF` and `HT`): the synchronizers, the three health tests, the start-up and failure policy, the host controls and the conditioned path's admission rule, composed from `health_model` and `conditioner_model` and written from the spec, sharing no structure with the RTL. Also the reproducible sample streams (`uniform_samples`, `bench_stream`). |
-| `digital/test_digital.py` | The cocotb bench for `rtl/trng_digital.v`, driven with `digital_model`: the block fault acceptance trace, the boundary and host-control cases, directed cutoffs, seeded random stimulus and a long randomized stream replayed through the model. Runs only inside a simulator (`verification/smoke.py`); `conftest.py` keeps pytest out of this directory. |
-| `digital/trng_digital_bench.v` | The digital bench top: the DUT behind a clock, a sample-vector memory, a periodic consumer stall and a transfer log, all generated in the simulator. |
+| `digital/test_digital.py` | The cocotb bench for `rtl/trng_digital.v`, driven with `digital_model`: the block fault acceptance trace, the boundary and host-control cases, directed cutoffs, seeded random stimulus and a long randomized stream replayed through the model. Runs only inside a simulator (`verification/smoke.py`); `conftest.py` keeps pytest out of this directory. The same module runs on the mapped netlist through `gate_level.py` (below). |
+| `digital/trng_digital_bench.v` | The digital bench top: the DUT behind a clock, a sample-vector memory, a periodic consumer stall and a transfer log, all generated in the simulator. Built with `-DTRNG_DUT_NETLIST` it instantiates the parameterless netlist instead of the RTL. |
+| `digital/digital_cases.py` | Which cases of the digital bench a parameter set can exercise, with the reason for each it cannot (`inapplicable`), and the constant the raw-tap case is built on. Imported by the bench and by the gate-level runner; needs no cocotb. |
 | `smoke.py` | The digital smoke runner: compiles the RTL with Icarus, runs the four benches and the two planted-fault negative controls, reports JUnit counts. |
-| `tests/` | Hermetic unit tests of the models, the fixture, the bench configurations and the runner (no simulator needed). |
+| `gate_level.py` | The gate-level runner: compiles the digital bench with `flow/trng_digital_synth.v` and the `sg13g2_stdcell` Verilog cell models instead of the RTL, after binding the netlist to its synthesis record and the cell models to the pinned PDK release; runs every case the netlist's parameter set can exercise and two planted netlist faults, and appends a JSON record. |
+| `records/` | Append-only gate-level records, one JSON file per run, named `<UTC stamp>-<netlist hash prefix>.json`: what was simulated (hashes, parameter set, PDK release, tool versions) and the result per case. |
+| `tests/` | Hermetic unit tests of the models, the fixture, the bench configurations and the runners (no simulator needed). |
+| `tests/test_gate_level.py` | Hermetic unit tests of the gate-level runner: the netlist binding against a mutated copy of the tree, the PDK resolution against a temporary install, every verdict path against an injected simulator result, the planted faults' anchors, the committed record against the committed tree. |
 | `tests/test_flow_evidence.py` | Cold-start freshness and schema tests for the committed `flow/` synthesis and multi-corner STA records (issue #36). Re-derives in pure Python the hash checks of `klt synthesize --check --skip-deck --netlist` and `klt sta --check` — the three RTL sources, the mapped netlist, each corner's Liberty deck — and checks what the two reports claim: a clean structural verdict with no latch warning, a gate-level `sg13g2_*` netlist whose cell counts match the record, the three paired corners in spec order, finite setup and hold slack, and the `klt` build pinned in `layout/toolchain.json`. Needs no `klt`, Yosys, OpenROAD or PDK; negative controls pin each refusal against a mutated copy of the tree. On a host with the PDK, the recorded deck hashes are also checked against the installed Liberty files. |
 
 
@@ -201,6 +205,103 @@ conditioner's randomized case is. Both digital builds take about 15 s and
 the three planted builds about 30 s; the whole smoke runs in about a
 minute.
 
+## Gate-level run of the digital bench
+
+`flow/trng_digital_synth.v` is the digital partition mapped onto
+`sg13g2_stdcell` (`flow/README.md`). `python3 verification/gate_level.py`
+compiles the digital partition bench above — the same `test_digital.py`
+and `trng_digital_bench.v` — with that netlist and the library's Verilog
+cell models in place of `rtl/trng_digital.v`, and requires every case the
+netlist's parameter set can exercise to pass. It is a zero-delay functional
+simulation: the cell models' `specify` blocks are compiled and not timed,
+and no SDF is annotated.
+
+Before anything is compiled, the run binds what it will simulate and refuses
+(exit 3, no simulator started) on any mismatch:
+
+- the netlist's SHA-256 equals `netlist_sha256` in
+  `flow/synthesize-report.json`, the three RTL sources still hash to the
+  record's `provenance.input.content_hash`, and the record's `parameters`
+  and `defines` are empty, so the netlist was synthesized at the in-file
+  defaults;
+- those defaults, read from the committed RTL, equal `digital_model.DEFAULTS`
+  — `N = 3`, `W = 1024`, `C_RCT = 87`, `C_APT = 828`, `C_LIVE = 1076` on
+  every ring, `K = 4`, so `L = 1076` — the parameter set the bench builds its
+  model from;
+- the netlist's cell inventory equals the record's
+  `instance_counts_by_type`, `sg13g2_dfrbpq_1` is its only sequential cell,
+  and every one of its 214 instances resets on `rst_n`;
+- the cell models come from the pinned IHP-Open-PDK release (`pdk_version`
+  of `sim/toolchain.json`), resolved as `flow/README.md` resolves the
+  Liberty decks: `SG13G2_PDK_PATH` names the variant directory, `PDK_ROOT`
+  the root holding it, else `klt pdk find --pdk ihp-sg13g2`.
+
+**Reset and X.** Every state bit of the netlist is a `sg13g2_dfrbpq_1`
+with `RESET_B` wired to `rst_n`, which the run checks on the netlist itself,
+so the bench's existing reset (`rst_n` low across one rising edge, released
+on the falling edge before the first driven edge) defines them all and no
+gate-level reset sequence was added. The bench refuses an X or Z on any pin
+it compares, and the two cases that check the synchronizers also read the
+netlist's `raw_s` and `ring_s` wires, so a passing run is a run with no X or
+Z on any compared pin on any driven edge.
+
+**The netlist's own parameter set.** With `C_LIVE = 1076` on every ring,
+`L` equals each ring's liveness cutoff. A retrip *inside* the `L` re-run
+samples then needs a ring held from the first re-run sample, which trips on
+the last; `test_retrip_on_the_last_rerun_sample_latches_fault` covers that
+and passes. The two cases that need the trip earlier cannot be driven at
+this parameter set: the bench reports them (`digital_cases.inapplicable`),
+the runner does not run them, and the record carries each with the bench's
+reason. The RTL bench runs both with its `C_LIVE = (1076, 639, 87)`
+override, which was not synthesized.
+
+| Not applicable at the netlist's parameter set | Why |
+|---|---|
+| `test_block_fault_acceptance_trace` | its retrip lands inside the re-run only on a ring with `C_LIVE < L` |
+| `test_raw_tap_is_never_gated` | it holds a ring from re-run sample 5 and needs the trip before the re-run of `L` samples passes |
+
+Every other case must be present and passed: one that is missing, skipped,
+failed or errored fails the run, and so does an inapplicable case that ran.
+The case selection reaches cocotb 1.9 through `TESTCASE` and cocotb 2.x
+through `COCOTB_TEST_FILTER`, so on 1.9 the inapplicable cases are absent
+from the JUnit report and on 2.x they are listed as skipped; the runner
+accepts either.
+
+**Negative control.** Two single-site edits of the netlist, planted in a
+copy under the build directory, must each fail the bench *at their named
+assertion*: the case's `{"case", "check"}` detection record must be the
+planted fault's. A compile error, a crash, a short run or a failure
+elsewhere does not count, and `tests/test_gate_level.py` pins each of those
+paths with an injected result.
+
+| Planted netlist fault | Edit | Required failure |
+|---|---|---|
+| `restart_trip_input_stuck_at_0` | in `sg13g2_or4_1 _501_` (the restart OR), `.C(_184_)` → `.C(1'b0)`: a first trip no longer restarts the block | `test_first_trip_on_a_ready_edge_transfers_nothing` at `trip_edge_data_valid`: the first-trip edge presents the stale queued word and transfers it |
+| `fault_latch_set_input_stuck_at_1` | in `sg13g2_o21ai_1 _736_` (the `fault` latch's next state), `.B1(_279_)` → `.B1(1'b1)`: a retrip no longer sets `fault` | `test_retrip_on_the_last_rerun_sample_latches_fault` at `retrip_last_sample`: `fault_src` reads `100` but `fault` stays 0 |
+
+**Recorded result** (`records/20261220-221732-6b840763.json`, 2026-12-20;
+netlist sha256 `6b840763…`; cell models `sg13g2_stdcell.v` `9c91c531…` and
+`sg13g2_udp.v` `5491a3ed…` of `ihp-sg13g2` release 0.3.0; Icarus Verilog
+13.0, cocotb 1.9.2, Python 3.12.3): `pass`. 11 of the 13 cases passed —
+1,597,560 ns of simulated time, of which the random case is 30,005 cycles
+and the long stream 101,163 samples — 2 are recorded as not applicable, and
+both planted faults were caught at their assertions. Icarus printed 68
+`sorry: ifnone with an edge-sensitive path is not supported` notices and no
+other diagnostic: timing paths of the cell models' `specify` blocks, which
+a zero-delay run does not use. The run, the two planted copies included,
+takes under a minute on that host.
+
+Records are append-only: `--record DIR` writes
+`DIR/<UTC stamp>-<netlist hash prefix>.json` and refuses to overwrite, so a
+new run is a new record. `tests/test_gate_level.py` checks the newest
+record against the committed tree with no tools: it is a passed run of the
+committed netlist's hash, names both cell-model hashes and the tool
+versions, covers all 13 cases, caught both faults at their assertions, and
+was made with the committed bench, models and runner. What the record does
+not show is formal equivalence to the RTL, SDF-timed simulation and the two
+inapplicable cases; `flow/README.md` says the same beside the synthesis
+record.
+
 ## Test entry points
 
 From the repository root:
@@ -209,6 +310,8 @@ From the repository root:
 python3 -m unittest discover -s verification/tests -t verification/tests   # PDK-free, simulator-free
 python3 verification/smoke.py                                              # cocotb + Icarus; no PDK
 python3 verification/smoke.py --require-tools --json
+python3 verification/gate_level.py                                         # cocotb + Icarus + the PDK; the netlist at gate level
+python3 verification/gate_level.py --record verification/records           # the same, appending a record
 ```
 
 `tests/` also runs under pytest (`python3 -m pytest verification/tests`).
@@ -220,6 +323,13 @@ Icarus is absent; the runner itself skips with `SKIP: cocotb bench --
 smoke, as does a fixture whose cutoffs disagree with their derivation
 formulas or a planted fault the conditioner bench does not catch. Build
 artifacts go to `verification/_build/` (git-ignored).
+
+The gate-level runner skips the same way, with a reason naming the missing
+tool or the three ways to name the PDK install, and `--require-tools` turns
+that into a failure. A netlist, RTL or PDK that is not what the record
+binds refuses the run with exit 3 before any simulator starts. One test in
+`tests/test_gate_level.py` runs the real gate-level bench and skips when
+cocotb, Icarus or the PDK is absent; the rest need none of them.
 
 CI runs the benches on every pull request and merge group: the `checks`
 job of `.github/workflows/ci.yml` (the check named `Syntax, unit tests,
@@ -234,8 +344,10 @@ test runs there too. Each run's log prints the versions it used; see
 
 Each configuration below ran the health-test bench's four cases; the
 conditioner rows also ran the conditioner bench's eight cases and its
-planted-fault negative control, and the digital partition rows both digital
-benches' thirteen cases and both controls. The CI row is evidence from the `CI`
+planted-fault negative control, the digital partition rows both digital
+benches' thirteen cases and both controls, and the gate-level rows the
+eleven cases the netlist's parameter set can exercise of the same bench and
+both planted netlist faults. The CI row is evidence from the `CI`
 workflow itself; the local rows are from a developer host with Icarus
 Verilog 13.0 on PATH.
 
@@ -249,6 +361,8 @@ Verilog 13.0 on PATH.
 | local (conditioner, issue #23) | 2.0.1 | 13.0 (stable) | 3.12 | 2026-12-19 | same result on both benches and both planted faults |
 | local (digital partition, issue #29) | 1.9.2 | 13.0 (stable) | 3.12 | 2026-12-20 | health `TESTS=4 PASS=4`; conditioner `TESTS=8 PASS=8`; `digital` `TESTS=13 PASS=13`; `digital_small` `TESTS=13 PASS=13`; both planted-fault controls caught, each digital fault at its own named assertion |
 | local (digital partition, issue #29) | 2.0.1 | 13.0 (stable) | 3.12 | 2026-12-20 | same result on all four benches and both controls |
+| local (gate-level run of the netlist, issue #42) | 1.9.2 | 13.0 (stable) | 3.12 | 2026-12-20 | `gate_level_bench` 11/11 applicable cases passed, 2 recorded inapplicable; `digital` `TESTS=13 PASS=13` and `digital_small` `TESTS=13 PASS=13` unchanged; both planted netlist faults caught, each at its own named assertion (`records/20261220-221732-6b840763.json`) |
+| local (gate-level run of the netlist, issue #42) | 2.0.1 | 13.0 (stable) | 3.12 | 2026-12-20 | same result on all 11 cases and both planted netlist faults |
 
 CI's Icarus Verilog is whatever the runner image's apt repository ships;
 it is not pinned. The install step prints the version into every run's
