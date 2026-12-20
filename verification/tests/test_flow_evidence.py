@@ -43,6 +43,7 @@ import math
 import os
 import re
 import shutil
+import sys
 import tempfile
 import unittest
 from collections import Counter
@@ -89,6 +90,14 @@ SLACK_FIELDS = (
     "total_negative_hold_slack_ns",
 )
 IO_DELAY_FIELDS = ("input_delay_ns", "output_delay_ns", "input_delays", "output_delays")
+PATH_AND_ACTIVITY_FIELDS = (
+    "false_path_from",
+    "multicycle_paths",
+    "generated_clocks",
+    "clock_groups",
+    "power_activity",
+    "power_activity_pins",
+)
 SHA256_PREFIX = re.compile(r"^sha256:[0-9a-f]{64}$")
 #: A gate-level instance: a cell type, an instance name, then the pin list.
 INSTANCE = re.compile(r"^[ \t]+(\S+)[ \t]+(\S+)[ \t]+\([ \t]*$", re.M)
@@ -694,6 +703,11 @@ def _sta_request_problems(request: object, problems: list[str]) -> dict:
             field in constraints,
             False,
         )
+    for field in PATH_AND_ACTIVITY_FIELDS:
+        if field in constraints:
+            problems.append(
+                f"{where}: constraints.{field} must be absent for this STA record"
+            )
     return constraints
 
 
@@ -853,6 +867,34 @@ def _corner_problems(
             )
 
 
+def _sta_timing_echo(echo: str, setting: object) -> dict:
+    """Expand a request setting into the pinned klt report shape (docs/cli/sta.md)."""
+    if setting is None:
+        return {"applied": False}
+    if echo == "clock_transition":
+        sides = {"ns": setting}
+    elif echo == "clock_uncertainty" and not isinstance(setting, dict):
+        sides = {"setup_ns": setting, "hold_ns": setting}
+    else:
+        keys = ("early", "late") if echo == "timing_derate" else ("setup_ns", "hold_ns")
+        if not isinstance(setting, dict) or not setting or setting.keys() - keys:
+            raise ValueError(f"expected an object with at least one of {keys}")
+        if echo == "timing_derate" and None in setting.values():
+            raise ValueError("a declared derate factor must be positive")
+        sides = {key: setting.get(key) for key in keys}
+
+    for value in sides.values():
+        if value is None:
+            continue
+        if type(value) not in (int, float) or not 0 <= value <= sys.float_info.max:
+            raise ValueError("expected a finite, nonnegative number")
+        if echo == "timing_derate" and value == 0:
+            raise ValueError("a declared derate factor must be positive")
+    if all(value is None for value in sides.values()):
+        return {"applied": False}
+    return {"applied": True, **sides}
+
+
 def _sta_report_problems(
     report: object,
     constraints: dict,
@@ -892,6 +934,30 @@ def _sta_report_problems(
         {"path": NETLIST, "scope": "repo"},
     )
     _expect(problems, where, "clock_mode", report.get("clock_mode"), "ideal")
+    for field, echo in (
+        ("clock_uncertainty_ns", "clock_uncertainty"),
+        ("timing_derate", "timing_derate"),
+        ("clock_transition_ns", "clock_transition"),
+    ):
+        try:
+            expected = _sta_timing_echo(echo, constraints.get(field))
+        except ValueError as exc:
+            problems.append(f"{STA_REQUEST}: constraints.{field}: {exc}")
+            continue
+        recorded = report.get(echo)
+        # JSON booleans must not compare equal to numeric 0 or 1.
+        if (
+            not isinstance(recorded, dict)
+            or recorded != expected
+            or any(
+                isinstance(value, bool) != (key == "applied")
+                for key, value in recorded.items()
+            )
+        ):
+            problems.append(
+                f"{where}: {echo} is {recorded!r}, expected {expected!r} "
+                f"from constraints.{field}"
+            )
     clock_targets = report.get("clock_targets")
     clocks = clock_targets.get("clocks") if isinstance(clock_targets, dict) else None
     _expect(
@@ -1219,6 +1285,27 @@ class NegativeControlTests(unittest.TestCase):
     def problems(self) -> list[str]:
         return flow_evidence_problems(self.root)
 
+    def set_sta_constraints(self, settings: dict) -> None:
+        """Apply settings to a fresh request for each subtest."""
+        shutil.copyfile(REPO_ROOT / STA_REQUEST, self.root / STA_REQUEST)
+        _mutate_json(
+            self.root,
+            STA_REQUEST,
+            lambda request: request["constraints"].update(settings),
+        )
+
+    def set_sta_echo(self, echo: str, block: dict | None) -> None:
+        """Replace one report block, or omit it when testing a missing echo."""
+
+        def edit(report):
+            if block is None:
+                del report[echo]
+            else:
+                report[echo] = block
+
+        shutil.copyfile(REPO_ROOT / STA_REPORT, self.root / STA_REPORT)
+        _mutate_json(self.root, STA_REPORT, edit)
+
     def assert_only(self, problems: list[str], *fields: str) -> None:
         self.assertEqual(len(problems), len(fields), problems)
         for field in fields:
@@ -1411,12 +1498,7 @@ class NegativeControlTests(unittest.TestCase):
             ("driving_cells", {"enable": {"cell": "sg13g2_buf_4", "pin": "X"}}),
         ):
             with self.subTest(field=field):
-                shutil.copyfile(REPO_ROOT / STA_REQUEST, self.root / STA_REQUEST)
-                _mutate_json(
-                    self.root,
-                    STA_REQUEST,
-                    lambda request: request["constraints"].update({field: value}),
-                )
+                self.set_sta_constraints({field: value})
                 self.assert_only(self.problems(), f"{STA_REQUEST}: constraints.{field}")
 
     def test_sta_per_port_values_can_repeat_the_boundary_defaults(self):
@@ -1429,6 +1511,104 @@ class NegativeControlTests(unittest.TestCase):
             ),
         )
         self.assertEqual(self.problems(), [])
+
+    def test_request_only_sta_timing_settings_drift_the_report(self):
+        for field, value, echo in (
+            ("clock_uncertainty_ns", 0.0, "clock_uncertainty"),
+            ("timing_derate", {"late": 1.1}, "timing_derate"),
+            ("clock_transition_ns", 0.15, "clock_transition"),
+        ):
+            with self.subTest(field=field):
+                self.set_sta_constraints({field: value})
+                expected_fields = [f"{STA_REPORT}: {echo}"]
+                if field == "clock_transition_ns":
+                    expected_fields.append(f"{STA_REQUEST}: constraints.{field}")
+                problems = self.problems()
+                self.assert_only(problems, *expected_fields)
+                self.assertTrue(
+                    all(f"constraints.{field}" in p for p in problems), problems
+                )
+
+    def test_sta_report_requires_each_unapplied_timing_echo(self):
+        for echo in ("clock_uncertainty", "timing_derate", "clock_transition"):
+            for block in (None, {"applied": True}, {"applied": 0}):
+                with self.subTest(echo=echo, block=block):
+                    self.set_sta_echo(echo, block)
+                    self.assert_only(self.problems(), f"{STA_REPORT}: {echo}")
+
+    def test_sta_null_timing_settings_repeat_the_committed_defaults(self):
+        for uncertainty in (None, {"setup_ns": None}):
+            with self.subTest(uncertainty=uncertainty):
+                self.set_sta_constraints(
+                    {
+                        "clock_uncertainty_ns": uncertainty,
+                        "timing_derate": None,
+                        "clock_transition_ns": None,
+                    }
+                )
+                self.assertEqual(self.problems(), [])
+
+    def test_malformed_sta_settings_cannot_match_an_unapplied_echo(self):
+        for field, value in (
+            ("clock_uncertainty_ns", {}),
+            ("clock_uncertainty_ns", {"setup": None}),
+            ("clock_uncertainty_ns", False),
+            ("timing_derate", {"early": None}),
+            ("timing_derate", {"late": 0}),
+        ):
+            with self.subTest(field=field, value=value):
+                self.set_sta_constraints({field: value})
+                self.assert_only(self.problems(), f"{STA_REQUEST}: constraints.{field}")
+
+    def test_sta_applied_echoes_bind_the_requested_values(self):
+        for field, setting, echo, values, side in (
+            (
+                "clock_uncertainty_ns",
+                0.25,
+                "clock_uncertainty",
+                {"setup_ns": 0.25, "hold_ns": 0.25},
+                "setup_ns",
+            ),
+            (
+                "clock_uncertainty_ns",
+                {"hold_ns": 0.0},
+                "clock_uncertainty",
+                {"setup_ns": None, "hold_ns": 0.0},
+                "hold_ns",
+            ),
+            (
+                "timing_derate",
+                {"late": 1.1},
+                "timing_derate",
+                {"early": None, "late": 1.1},
+                "late",
+            ),
+        ):
+            with self.subTest(field=field, setting=setting):
+                self.set_sta_constraints({field: setting})
+                block = {"applied": True, **values}
+                self.set_sta_echo(echo, block)
+                self.assertEqual(self.problems(), [])
+                self.set_sta_echo(echo, {**block, side: 0.5})
+                self.assert_only(self.problems(), f"{STA_REPORT}: {echo}")
+
+    def test_sta_request_cannot_add_path_exceptions_or_power_activity(self):
+        for field, value in (
+            ("false_path_from", ["enable"]),
+            (
+                "multicycle_paths",
+                [{"from": "_842_", "to": "_843_", "setup": 2, "hold": 1}],
+            ),
+            ("generated_clocks", [{"source": "clk", "pin": "_843_/Q", "divide_by": 2}]),
+            ("clock_groups", [["clk"], ["div_clk"]]),
+            ("clock_groups", []),
+            ("power_activity", {"activity": 0.2}),
+            ("power_activity_pins", [{"pins": ["_843_/Q"], "activity": 0.2}]),
+            ("power_activity_pins", []),
+        ):
+            with self.subTest(field=field, value=value):
+                self.set_sta_constraints({field: value})
+                self.assert_only(self.problems(), f"{STA_REQUEST}: constraints.{field}")
 
     def test_missing_record_is_a_problem_not_a_skip(self):
         (self.root / STA_REPORT).unlink()
