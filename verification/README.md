@@ -12,8 +12,12 @@ cocotb testbenches. Recorded results are append-only evidence.
 | `conditioner_model.py` | The normative behavioural model of the conditioner (row `COND`, DR-0001 §5): `crc_word`, the known-answer block and word, the reproducible random blocks (`uniform_blocks`), and `Conditioner`, the cycle-level model of sample admission, the two-word FIFO, the handshake and the restart rule. Written from the decision record, sharing no structure with the RTL. |
 | `conditioner/test_conditioner.py` | The cocotb bench for `rtl/trng_conditioner.v`, driven with `conditioner_model`. Runs only inside a simulator (`verification/smoke.py`); `conftest.py` keeps pytest out of this directory. |
 | `conditioner/trng_conditioner_bench.v` | The bench top: the conditioner DUT behind a clock and a sample-vector memory, both generated in the simulator. |
-| `smoke.py` | The digital smoke runner: compiles the RTL with Icarus, runs both benches and the conditioner's planted-fault negative control, reports JUnit counts. |
-| `tests/` | Hermetic unit tests of the models, the fixture and the runner (no simulator needed). |
+| `digital_model.py` | The normative cycle-level model of the digital partition (rows `IF` and `HT`): the synchronizers, the three health tests, the start-up and failure policy, the host controls and the conditioned path's admission rule, composed from `health_model` and `conditioner_model` and written from the spec, sharing no structure with the RTL. Also the reproducible sample streams (`uniform_samples`, `bench_stream`). |
+| `digital/test_digital.py` | The cocotb bench for `rtl/trng_digital.v`, driven with `digital_model`: the block fault acceptance trace, the boundary and host-control cases, directed cutoffs, seeded random stimulus and a long randomized stream replayed through the model. Runs only inside a simulator (`verification/smoke.py`); `conftest.py` keeps pytest out of this directory. |
+| `digital/trng_digital_bench.v` | The digital bench top: the DUT behind a clock, a sample-vector memory, a periodic consumer stall and a transfer log, all generated in the simulator. |
+| `smoke.py` | The digital smoke runner: compiles the RTL with Icarus, runs the four benches and the two planted-fault negative controls, reports JUnit counts. |
+| `tests/` | Hermetic unit tests of the models, the fixture, the bench configurations and the runner (no simulator needed). |
+
 
 ## The fixture
 
@@ -26,10 +30,12 @@ in-file defaults equal the fixture JSON (checked by test, the gf180-trng
 in as defines, so one edit of the JSON re-points both the bench and the
 models.
 
-The fixture's `fault` latches on the first trip. The
+The fixture's `fault` latches on the first trip. The block's own policy --
+output suppression and a FIFO flush on the first trip, `fault` latching on
+a retrip during requalification, as the
 [block fault acceptance trace](../spec/target-spec.md#block-fault-acceptance-trace)
-requires output suppression and a FIFO flush on the first trip, with the
-block's `fault` latching on a retrip during requalification.
+requires -- is `rtl/trng_digital.v`, checked by the digital partition bench
+below.
 
 Fixture loading checks the [target specification's APT formula](../spec/target-spec.md#health-test-parameters).
 The reference counts as the first match, so the cutoff comes from the tail
@@ -107,6 +113,91 @@ alongside the JUnit report, which must include every required case and
 show no errors or skips. `tests/test_digital_smoke.py` verifies that a
 missing vector setup produces a JUnit failure and fails the control.
 
+## The digital partition bench
+
+`rtl/trng_digital.v` implements the digital partition of rows `IF` and
+`HT` (issue #29): from the partition crossings onward. `enable`, the
+XOR-combined raw bit and each ring's sampled bit each pass through a
+two-flop synchronizer; the last stage is the raw tap, never gated and
+high in every enabled state. On the synchronized samples run a raw RCT,
+the reference-inclusive APT and one RCT per ring; the controller qualifies
+on `L = max(W, C_RCT, max C_LIVE)` consecutive trip-free samples, flushes
+and requalifies on a first trip, latches `fault` and the `fault_src` bits
+on a trip that lands inside that re-run, counts first trips in
+`trip_count`, and admits samples to `trng_conditioner` only while
+qualified and not latched. `digital_model.py` is the normative model it
+is checked against. It shares no structure with the RTL: where the RTL
+keeps its controller in register decisions inside one clocked block and
+its tests in counters, the model is a procedure that evaluates the tests
+on the synchronized sample, derives the consumer's view of the edge, and
+applies the conditioned path and the control state in a fixed order. The
+choices the spec leaves open are fixed in the model's docstring and
+graded by `verification/tests/test_digital_model.py` (25 tests stated
+from the spec).
+
+The smoke builds the bench twice, with the parameters passed as Icarus
+`-P` overrides and read back by the bench, which builds its model from
+them. Icarus reports a vector parameter wider than 32 bits through VPI
+truncated, so the per-ring cutoffs also reach the bench in
+`TRNG_DIGITAL_C_LIVE`; the DUT's derived `L` and `LIVE_MAX` are read back
+and must match the model, and each ring's cutoff is checked by its own
+directed case.
+
+| Bench | Parameters (bench values, not ratified numbers) | `L` |
+|---|---|---|
+| `digital` | `N = 3`, `W = 1024`, `C_RCT = 87`, `C_APT = 828` (the spec's design point at `H = 0.5`, `alpha_test = 2^-43`), `C_LIVE = (1076, 639, 87)` (ring 0 at the spec's `H_ring = 0.04`) | 1076 |
+| `digital_small` | `N = 2`, `W = 64`, `C_RCT = 20`, `C_APT = 51` at `H = 1`, `alpha_test = 2^-19`, `C_LIVE = (64, 24)` | 64 |
+
+In both, ring 0's liveness cutoff equals the qualification length, so the
+bench can drive the spec's boundary case, and another ring's is shorter.
+Both parameter sets come from the reference formulas
+(`health_model.c_rct` / `c_apt`, `digital_model.c_live`), and the RTL's
+in-file defaults are the design point.
+
+The bench drives the DUT and the model with the same stimulus and requires
+identical pins on every cycle -- `raw_bit`, `raw_valid`, `data_valid`,
+`data`, `fault`, `fault_src`, `trip_count` -- and every transferred word:
+
+| Case | What the bench requires |
+|---|---|
+| block fault acceptance trace | The spec's trace edge for edge: `data_valid = 0` on the `L` qualification samples, `data_valid = 1` with both words queued, `data_valid = 0` and no transfer on the first-trip edge with two words queued, `trip_count = 1` and no latch through the re-run with `data_ready` high, the retrip on a per-ring liveness RCT latching `fault` with `fault_src = 100` and the count unchanged, the raw tap on every valid sample, the latched flags and count persisting through a disable, the enabled clear keeping the count, and the disabled clear zeroing it |
+| first trip on a ready edge | With `data_ready` rising on the first-trip edge and two words queued: `data_valid = 0`, zero transfers, and the first word after recovery a fresh block |
+| retrip on the last re-run sample | A ring stopped from re-run sample 1 with `C_LIVE = L` trips on re-run sample `L` and latches; stopped from sample 2 it trips one sample after the re-run passed, which is a first trip |
+| single transient trip | No latch after one trip and `L` clean samples; the next word is conditioned from the 128 samples after requalification and leaves on the next edge |
+| raw tap never gated | `raw_valid` high and `raw_bit` the synchronized input through start-up, a re-run, backpressure and a latched fault, low when disabled; each of the `N + 1` crossings two clocks deep |
+| `test_req` / enabled `clear_fault` on a ready edge | The spec's second table for each control: `data_valid = 0` and zero transfers on the control edge with a word queued, FIFO and CRC cleared, qualification pending, the count unchanged, and a fresh block the first word received |
+| per-ring liveness cutoffs | Each ring trips on exactly the `C_LIVE[i]`-th equal sample of its own bit, `C - 1` versus `C`, while the raw bit and the other rings toggle |
+| RCT and APT cutoffs | The raw RCT on the `C_RCT`-th equal sample and the APT on the `C_APT`-th reference match, `C - 1` versus `C`, without tripping each other |
+| `test_req` acceptance rules | Refused inside a trip-triggered re-run and while latched (the following trip is still a retrip), accepted during a plain qualification |
+| trip over a coincident clear | A `clear_fault` sampled on a trip's edge is not accepted: the flags stay and the trip does not count; one edge later it is |
+| random stimulus | Seeded random streams with degraded stretches and bursts of control pins, in chunks until the stimulus has raised enough first trips, latches, recoveries and words (up to 50 000 cycles) |
+| long randomized stream | About 100 000 samples fed from the vector file at the simulator's clock rate with the consumer stalled every eighth clock, replayed through the model: every transferred word and the final registers |
+
+Every directed assertion names its check. **Negative control.** The smoke
+builds the digital RTL three more times with a planted fault and requires
+the bench case that guards the behaviour to fail *at its own named
+assertion*: the case appends `{"case", "check", "detail"}` to a
+detections file before raising, and the runner requires a record whose
+case and check are the planted fault's. A passing bench, another case or
+another assertion failing, a missing record, a compile error, a crash, a
+skip or a short run does not count. The three cases are declared
+`strict=False`: they read the DUT's own pins and leave the verdict to
+their assertions instead of failing on the first edge that differs from
+the model.
+
+| Planted fault | Edit | Required failure |
+|---|---|---|
+| `retrip_off_by_one` | the re-run ends one sample early (`L_LAST - 1`) | `test_retrip_on_the_last_rerun_sample_latches_fault` at `retrip_last_sample`; on the committed design-point parameters every other case still passes |
+| `no_first_trip_flush` | a trip no longer flushes the conditioned path | `test_first_trip_on_a_ready_edge_transfers_nothing` at `trip_edge_data_valid` |
+| `retrip_does_not_latch` | a retrip no longer sets `fault` | `test_block_fault_acceptance_trace` at `retrip_latches` |
+
+A Python-side toggle per edge costs about 150 µs under cocotb 1.9, so the
+directed cases at `L = 1076` take a few thousand edges each, the random
+case a few seconds, and the long stream is fed from the simulator as the
+conditioner's randomized case is. Both digital builds take about 15 s and
+the three planted builds about 30 s; the whole smoke runs in about a
+minute.
+
 ## Test entry points
 
 From the repository root:
@@ -127,20 +218,21 @@ smoke, as does a fixture whose cutoffs disagree with their derivation
 formulas or a planted fault the conditioner bench does not catch. Build
 artifacts go to `verification/_build/` (git-ignored).
 
-CI runs the bench on every pull request and merge group: the `checks` job
-of `.github/workflows/ci.yml` (the check named `Syntax, unit tests, repo
-hygiene and signoff manifest`) installs Icarus Verilog and cocotb pinned to
-1.9.2 and runs `python3 verification/smoke.py --require-tools`, so there a
-missing tool, a failing case or an uncaught planted fault fails that
-check instead of skipping. With the tools present, the tool-gated unit
+CI runs the benches on every pull request and merge group: the `checks`
+job of `.github/workflows/ci.yml` (the check named `Syntax, unit tests,
+repo hygiene and signoff manifest`) installs Icarus Verilog and cocotb
+pinned to 1.9.2 and runs `python3 verification/smoke.py --require-tools`,
+so there a missing tool, a failing case or an uncaught planted fault fails
+that check instead of skipping. With the tools present, the tool-gated unit
 test runs there too. Each run's log prints the versions it used; see
 "Versions verified".
 
 ## Versions verified
 
 Each configuration below ran the health-test bench's four cases; the
-conditioner row also ran the conditioner bench's eight cases and the
-planted-fault negative control. The CI row is evidence from the `CI`
+conditioner rows also ran the conditioner bench's eight cases and its
+planted-fault negative control, and the digital partition rows both digital
+benches' thirteen cases and both controls. The CI row is evidence from the `CI`
 workflow itself; the local rows are from a developer host with Icarus
 Verilog 13.0 on PATH.
 
@@ -152,6 +244,8 @@ Verilog 13.0 on PATH.
 | local (conditioner, issue #23) | 1.9.2 | 13.0 (stable) | 3.12 | 2026-12-19 | health `TESTS=4 PASS=4 FAIL=0`; conditioner `TESTS=8 PASS=8 FAIL=0`; planted faults caught, `wrong_polynomial` 8 of 8 cases and `no_state_clear` 5 of 8 |
 | local, Icarus built from the `v12_0` tag (CI's simulator version) | 1.9.2 | 12.0 (stable) | 3.12 | 2026-12-19 | same result on both benches and both planted faults |
 | local (conditioner, issue #23) | 2.0.1 | 13.0 (stable) | 3.12 | 2026-12-19 | same result on both benches and both planted faults |
+| local (digital partition, issue #29) | 1.9.2 | 13.0 (stable) | 3.12 | 2026-12-20 | health `TESTS=4 PASS=4`; conditioner `TESTS=8 PASS=8`; `digital` `TESTS=13 PASS=13`; `digital_small` `TESTS=13 PASS=13`; both planted-fault controls caught, each digital fault at its own named assertion |
+| local (digital partition, issue #29) | 2.0.1 | 13.0 (stable) | 3.12 | 2026-12-20 | same result on all four benches and both controls |
 
 CI's Icarus Verilog is whatever the runner image's apt repository ships;
 it is not pinned. The install step prints the version into every run's

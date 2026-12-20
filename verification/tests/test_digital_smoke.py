@@ -7,7 +7,9 @@ exercised -- a clean run of both benches, a failing or erroring cocotb
 test, a skipped test, an inconsistent fixture, missing tools with and
 without ``--require-tools``, and a planted fault the bench does or does not
 catch. The tool-gated tests run cocotb + Icarus in a long build path
-and exercise a real setup failure.
+and exercise a real setup failure.  The digital partition's two benches and
+its planted-fault control are covered the same way: a planted fault counts
+as caught only when its own bench case failed at its own named assertion.
 """
 
 from __future__ import annotations
@@ -30,11 +32,14 @@ REPO_ROOT = VERIFICATION_DIR.parent
 sys.path.insert(0, str(VERIFICATION_DIR))
 
 import conditioner_model as cm  # noqa: E402
+import digital_model as dgm  # noqa: E402
+import health_model as hm  # noqa: E402
 import smoke  # noqa: E402
 
 FOUND = lambda name: f"/usr/bin/{name}"  # noqa: E731
 HEALTH_CASES = sorted(smoke.REQUIRED_CASES)
 CONDITIONER_CASES = sorted(smoke.CONDITIONER_CASES)
+DIGITAL_CASES = sorted(smoke.DIGITAL_CASES)
 RANDOMIZED_CASE = "test_random_blocks_match_the_model"
 
 
@@ -62,34 +67,73 @@ def caught(block: int) -> dict:
 
 CLEAN = clean(HEALTH_CASES)
 #: check name -> the FakeSimulator result it is reported from
-SIMULATED = {"cocotb_bench": "health", "conditioner_bench": "conditioner"}
+SIMULATED = {
+    "cocotb_bench": "health",
+    "conditioner_bench": "conditioner",
+    "digital_bench": "digital",
+    "digital_small_bench": "digital_small",
+}
 CHECKS = (
     "fixture_consistent",
     "rtl_defaults_match_fixture",
     "cocotb_bench",
     "conditioner_bench",
+    "digital_bench",
+    "digital_small_bench",
     "conditioner_negative_control",
+    "digital_negative_control",
 )
+
+
+def caught_digital(fault: str) -> dict:
+    """A planted-digital-fault run in which the guarding case failed at its
+    own named assertion."""
+    planted = smoke.DIGITAL_PLANTED_FAULTS[fault]
+    return dict(
+        clean(DIGITAL_CASES),
+        failures=1,
+        failed=[planted.case],
+        detections=[{"case": planted.case, "check": planted.check, "detail": "planted"}],
+    )
 
 
 class FakeSimulator:
     """Stands in for the simulator: records every run and answers with the
-    health-test, conditioner and per-planted-fault results it was given."""
+    per-bench and per-planted-fault results it was given."""
 
-    def __init__(self, health=None, conditioner=None, **faults) -> None:
+    def __init__(self, health=None, conditioner=None, digital=None, digital_small=None, **faults) -> None:
         self.health = health if health is not None else dict(CLEAN)
         self.conditioner = (
             conditioner if conditioner is not None else clean(CONDITIONER_CASES)
         )
+        self.digital = digital if digital is not None else clean(DIGITAL_CASES)
+        self.digital_small = (
+            digital_small if digital_small is not None else clean(DIGITAL_CASES)
+        )
         self.faults = dict(wrong_polynomial=caught(0), no_state_clear=caught(1))
-        self.faults.update(faults)
+        self.digital_faults = {
+            fault: caught_digital(fault) for fault in smoke.DIGITAL_PLANTED_FAULTS
+        }
+        for fault, results in faults.items():
+            if fault in smoke.DIGITAL_PLANTED_FAULTS:
+                self.digital_faults[fault] = results
+            else:
+                self.faults[fault] = results
         self.runs: list[smoke.Run] = []
 
     def __call__(self, run: smoke.Run) -> dict:
         self.runs.append(run)
         if run.fault is not None:
-            return dict(self.faults[run.fault])
-        return dict(self.conditioner if run.bench is smoke.CONDITIONER else self.health)
+            table = self.digital_faults if run.bench is smoke.DIGITAL else self.faults
+            return dict(table[run.fault])
+        return dict(
+            {
+                "health_test": self.health,
+                "conditioner": self.conditioner,
+                "digital": self.digital,
+                "digital_small": self.digital_small,
+            }[run.bench.name]
+        )
 
 
 def checks(report: dict) -> dict:
@@ -263,6 +307,11 @@ class VerdictTests(unittest.TestCase):
             "mismatch at randomized block 0",
             check(report, "conditioner_negative_control")["detail"],
         )
+        for name in ("digital", "digital_small"):
+            self.assertIn("13/13 cocotb tests passed", check(report, f"{name}_bench")["detail"])
+        control = check(report, "digital_negative_control")["detail"]
+        for fault, planted in smoke.DIGITAL_PLANTED_FAULTS.items():
+            self.assertIn(f"{fault}: {planted.case} failed at {planted.check}", control)
 
     def test_each_bench_and_each_planted_fault_is_run_once_in_its_own_build(self):
         sim = FakeSimulator()
@@ -272,14 +321,22 @@ class VerdictTests(unittest.TestCase):
             [
                 ("health_test", None),
                 ("conditioner", None),
+                ("digital", None),
+                ("digital_small", None),
                 ("conditioner", "wrong_polynomial"),
                 ("conditioner", "no_state_clear"),
+                ("digital", "retrip_off_by_one"),
+                ("digital", "no_first_trip_flush"),
+                ("digital", "retrip_does_not_latch"),
             ],
         )
         builds = [run.build for run in sim.runs]
         self.assertEqual(len(set(builds)), len(builds))
-        self.assertEqual(set(report["benches"]), {"health_test", "conditioner"})
+        self.assertEqual(set(report["benches"]), {"health_test", "conditioner", "digital", "digital_small"})
         self.assertEqual(set(report["planted_faults"]), set(smoke.PLANTED_FAULTS))
+        self.assertEqual(set(report["digital_planted_faults"]), set(smoke.DIGITAL_PLANTED_FAULTS))
+        for fault, results in report["digital_planted_faults"].items():
+            self.assertEqual(results["build_dir"], sim.runs[-len(smoke.DIGITAL_PLANTED_FAULTS) + list(smoke.DIGITAL_PLANTED_FAULTS).index(fault)].build.as_posix())
         self.assertEqual(
             report["benches"]["health_test"]["names"], sorted(smoke.REQUIRED_CASES)
         )
@@ -289,14 +346,19 @@ class VerdictTests(unittest.TestCase):
     ):
         sim = FakeSimulator()
         self.run_smoke(sim)
-        health, conditioner = sim.runs[:2]
+        health, conditioner, digital, small = sim.runs[:4]
         self.assertEqual(health.defines, smoke.defines(smoke.load_fixture()))
         self.assertEqual(conditioner.defines, {})
+        self.assertEqual((digital.defines, small.defines), ({}, {}))
+        self.assertEqual(digital.bench.parameters, smoke.DIGITAL_CONFIGS["digital"].parameters)
+        self.assertEqual(small.bench.parameters, smoke.DIGITAL_CONFIGS["digital_small"].parameters)
 
     def test_filtered_or_substituted_cases_fail_even_if_all_reported_cases_pass(self):
         for cases, name in (
             (HEALTH_CASES, "cocotb_bench"),
             (CONDITIONER_CASES, "conditioner_bench"),
+            (DIGITAL_CASES, "digital_bench"),
+            (DIGITAL_CASES, "digital_small_bench"),
         ):
             for partial in ([cases[0]], cases[:-1] + [cases[0]]):
                 with self.subTest(bench=name, partial=partial):
@@ -307,7 +369,7 @@ class VerdictTests(unittest.TestCase):
                     self.assertIn(cases[-1], check(report, name)["detail"])
 
     def test_a_failing_or_erroring_cocotb_test_fails_the_smoke(self):
-        for name in ("cocotb_bench", "conditioner_bench"):
+        for name in SIMULATED:
             for results in (
                 dict(CLEAN, failures=1, failed=["test_x"]),
                 dict(CLEAN, errors=1, failed=["test_y"]),
@@ -319,7 +381,7 @@ class VerdictTests(unittest.TestCase):
                     self.assertIn(results["failed"][0], check(report, name)["detail"])
 
     def test_a_skipped_or_empty_bench_is_not_a_pass(self):
-        for name in ("cocotb_bench", "conditioner_bench"):
+        for name in SIMULATED:
             for results in (dict(CLEAN, skipped=1), dict(CLEAN, tests=0, names=[])):
                 with self.subTest(bench=name, results=results):
                     report = self.run_smoke(FakeSimulator(**{SIMULATED[name]: results}))
@@ -400,6 +462,9 @@ class VerdictTests(unittest.TestCase):
         control = check(report, "conditioner_negative_control")["detail"]
         self.assertIn("wrong_polynomial:", control)
         self.assertIn("RESULT: PASS", text)
+        self.assertIn("PASS  digital_bench: 13/13 cocotb tests passed", text)
+        self.assertIn("PASS  digital_small_bench: 13/13 cocotb tests passed", text)
+        self.assertIn("planted digital fault retrip_off_by_one: build dir:", text)
         skipped = smoke.format_report(
             self.run_smoke(FakeSimulator(), which=lambda name: None)
         )
@@ -465,11 +530,15 @@ class NegativeControlTests(unittest.TestCase):
 
     def test_every_planted_fault_changes_the_committed_rtl_at_one_site(self):
         """The anchors keep the control honest: each fault is a real edit of
-        ``rtl/trng_conditioner.v`` whose anchor occurs exactly once there."""
-        text = smoke.CONDITIONER.rtl.read_text()
-        for fault, (anchor, replacement) in smoke.PLANTED_FAULTS.items():
-            with self.subTest(fault=fault):
-                planted = smoke.plant_fault(text, fault)
+        the committed RTL whose anchor occurs exactly once there."""
+        for text, table in (
+            (smoke.CONDITIONER.rtl.read_text(), smoke.PLANTED_FAULTS),
+            (smoke.DIGITAL.rtl.read_text(), smoke.DIGITAL_PLANTED_FAULTS),
+        ):
+            for fault in table:
+                with self.subTest(fault=fault):
+                    anchor, replacement = table[fault][:2]
+                planted = smoke.plant_fault(text, fault, table)
                 self.assertEqual(text.count(anchor), 1)
                 before, after = text.splitlines(), planted.splitlines()
                 self.assertEqual(len(before), len(after))
@@ -482,6 +551,10 @@ class NegativeControlTests(unittest.TestCase):
     def test_a_fault_that_cannot_be_planted_is_refused(self):
         with self.assertRaises(ValueError):
             smoke.plant_fault("module m; endmodule", "stuck_bit")
+        with self.assertRaises(ValueError):
+            smoke.plant_fault("module m; endmodule", "no_first_trip_flush")
+        with self.assertRaises(smoke.FixtureError):
+            smoke.plant_fault("x x", "no_first_trip_flush", smoke.DIGITAL_PLANTED_FAULTS)
         for text in ("module m; endmodule", "a a a"):
             with self.subTest(text=text), self.assertRaises(smoke.FixtureError):
                 smoke.plant_fault(text, "wrong_polynomial")
@@ -517,6 +590,114 @@ class ConditionerVectorTests(unittest.TestCase):
         self.assertGreaterEqual(int(capacity.group(1)), 4 * smoke.CONDITIONER_BLOCKS)
 
 
+class DigitalControlTests(unittest.TestCase):
+    def run_fault(self, results: dict, fault: str = "retrip_off_by_one") -> dict:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        with contextlib.redirect_stderr(io.StringIO()):
+            return smoke.run_smoke(
+                Path(tmp.name),
+                which=FOUND,
+                cocotb=lambda: True,
+                run_bench=FakeSimulator(**{fault: results}),
+            )
+
+    def test_a_planted_digital_fault_is_caught_by_its_own_assertion(self):
+        for fault, planted in smoke.DIGITAL_PLANTED_FAULTS.items():
+            with self.subTest(fault=fault):
+                report = self.run_fault(caught_digital(fault), fault)
+                self.assertEqual((report["status"], report["exit"]), ("pass", 0))
+                control = check(report, "digital_negative_control")
+                self.assertTrue(control["pass"])
+                self.assertIn(f"{fault}: {planted.case} failed at {planted.check}", control["detail"])
+                others = [
+                    c["pass"] for c in report["checks"] if c["name"] != control["name"]
+                ]
+                self.assertTrue(all(others))
+
+    def test_an_unrelated_failure_does_not_catch_a_planted_digital_fault(self):
+        """A passing bench, another case or assertion failing, a missing
+        record, a crash, a skip or a short run is not a detection."""
+        planted = smoke.DIGITAL_PLANTED_FAULTS["retrip_off_by_one"]
+        for results in (
+            clean(DIGITAL_CASES),
+            dict(caught_digital("retrip_off_by_one"), failed=["test_single_transient_trip_recovers_into_a_fresh_word"]),
+            dict(caught_digital("retrip_off_by_one"), detections=[{"case": planted.case, "check": "model_pins", "detail": ""}]),
+            dict(caught_digital("retrip_off_by_one"), detections=[{"case": "test_raw_tap_is_never_gated", "check": planted.check, "detail": ""}]),
+            dict(caught_digital("retrip_off_by_one"), detections=[]),
+            dict(caught_digital("retrip_off_by_one"), errors=1),
+            dict(caught_digital("retrip_off_by_one"), skipped=1),
+            dict(caught_digital("retrip_off_by_one"), tests=6, names=DIGITAL_CASES[:6]),
+        ):
+            with self.subTest(results=results):
+                report = self.run_fault(results)
+                self.assertEqual(report["exit"], 1)
+                control = check(report, "digital_negative_control")
+                self.assertFalse(control["pass"])
+                self.assertIn("retrip_off_by_one: NOT caught", control["detail"])
+
+
+class DigitalConfigTests(unittest.TestCase):
+    def test_the_cutoffs_come_from_the_spec_formulas(self):
+        design = smoke.DIGITAL_CONFIGS["digital"]
+        self.assertEqual((design.n, design.w, design.c_rct, design.c_apt), (3, 1024, 87, 828))
+        self.assertEqual(design.c_live, (1076, 639, 87))
+        small = smoke.DIGITAL_CONFIGS["digital_small"]
+        self.assertEqual((small.n, small.w, small.c_rct, small.c_apt, small.c_live), (2, 64, 20, 51, (64, 24)))
+        for config in (design, small):
+            with self.subTest(config=config.name):
+                # Ring 0's cutoff is the qualification length, so the bench
+                # can drive a retrip on its last sample; another ring's is shorter.
+                length = dgm.qualification_length(config.w, config.c_rct, config.c_live)
+                self.assertEqual((length, config.c_live[0]), (length, length))
+                self.assertLess(min(config.c_live[1:]), length)
+                self.assertEqual(config.k, 4)
+                self.assertEqual(dict(config.parameters)["C_LIVE"], dgm.pack_c_live(config.c_live))
+
+    def test_the_rtl_defaults_are_the_design_point(self):
+        """``rtl/trng_digital.v`` carries the spec's design-point cutoffs as
+        its in-file parameter defaults, one cutoff for every ring."""
+        text = smoke.DIGITAL_RTL.read_text()
+        defaults = {
+            name: re.search(rf"parameter\s+integer\s+{name}\s*=\s*(\d+)", text)
+            for name in ("N", "W", "C_RCT", "C_APT", "K")
+        }
+        parsed = {name: int(match.group(1)) for name, match in defaults.items()}
+        self.assertEqual(
+            parsed,
+            {
+                "N": 3,
+                "W": 1024,
+                "C_RCT": hm.c_rct(0.5, smoke.ALPHA_TEST),
+                "C_APT": hm.c_apt(0.5, smoke.ALPHA_TEST, 1024),
+                "K": 4,
+            },
+        )
+        self.assertRegex(text, r"parameter\s+\[16\*N-1:0\]\s+C_LIVE\s*=\s*\{N\{16'd1076\}\}")
+        self.assertEqual(1076, dgm.c_live(0.04, smoke.ALPHA_TEST))
+
+    def test_every_bench_declares_every_case_and_every_fault_its_guard(self):
+        for bench in (smoke.DIGITAL, smoke.DIGITAL_SMALL):
+            self.assertEqual(bench.required_cases, smoke.DIGITAL_CASES)
+            self.assertEqual(bench.rtl, smoke.DIGITAL_RTL)
+            self.assertIn(REPO_ROOT / "rtl" / "trng_conditioner.v", bench.hdl_sources)
+        self.assertEqual(len(smoke.DIGITAL_CASES), 13)
+        for planted in smoke.DIGITAL_PLANTED_FAULTS.values():
+            self.assertIn(planted.case, smoke.DIGITAL_CASES)
+            self.assertNotEqual(planted.anchor, planted.replacement)
+
+    def test_the_vector_file_holds_the_bench_stream(self):
+        for name, config in smoke.DIGITAL_CONFIGS.items():
+            with self.subTest(config=name), tempfile.TemporaryDirectory() as scratch:
+                path = Path(scratch) / "samples.hex"
+                count = smoke.write_digital_vectors(path, config)
+                lines = path.read_text().split()
+                stream = dgm.bench_stream(dgm.BENCH_STREAM_SEED, config.n, config.c_rct, config.c_live)
+            self.assertEqual((count, len(lines), len(stream)), (len(stream),) * 3)
+            self.assertTrue(all(re.fullmatch(r"[0-9a-f]{8}", line) for line in lines))
+            self.assertEqual([int(line, 16) for line in lines[:3]], stream[:3])
+
+
 class RealBenchTests(unittest.TestCase):
     def setUp(self) -> None:
         if not (shutil.which("iverilog") and shutil.which("vvp")):
@@ -547,6 +728,15 @@ class RealBenchTests(unittest.TestCase):
         for fault, block in (("wrong_polynomial", 0), ("no_state_clear", 1)):
             mismatch = report["planted_faults"][fault]["word_mismatch"]
             self.assertEqual(mismatch["block"], block)
+        for name in ("digital", "digital_small"):
+            self.assertEqual(sorted(report["benches"][name]["names"]), DIGITAL_CASES)
+            self.assertNotIn("detections", report["benches"][name])
+        for fault, planted in smoke.DIGITAL_PLANTED_FAULTS.items():
+            records = report["digital_planted_faults"][fault]["detections"]
+            self.assertTrue(
+                any(r["case"] == planted.case and r["check"] == planted.check for r in records),
+                fault,
+            )
         self.assertNotIn("skip_reason", report)
 
     def test_a_real_vector_setup_failure_does_not_count_as_a_detection(self):
