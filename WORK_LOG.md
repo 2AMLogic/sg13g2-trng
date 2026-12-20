@@ -10,12 +10,11 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
-- **PR #33**: feat: add candidate sampler cell and paired setup/hold aperture bench with its first record
-- **Issue #31** (closed): Add custom sg13_lv sampler cell and paired setup/hold aperture bench across the three fixed PVT tuples
-
 ### 2026-12-20
 
+- **PR #33**: feat: add candidate sampler cell and paired setup/hold aperture bench with its first record
 - **PR #32**: feat: add the TRNG digital partition with its normative model and fault-trace bench
+- **Issue #31** (closed): Add custom sg13_lv sampler cell and paired setup/hold aperture bench across the three fixed PVT tuples
 - **Issue #29** (closed): Add block digital top RTL, normative fault-recovery model and cocotb trace bench (rows IF and HT)
 
 ### 2026-12-19
