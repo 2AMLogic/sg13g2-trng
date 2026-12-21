@@ -35,6 +35,12 @@ designed and verified by AI agents — a **mixed-signal** block.
 
 Copy the stochastic entropy-model + SP 800-90B health-test verification split (`RCT`/`APT` cocotb benches + analog phase-noise/jitter extraction) from `2AMLogic/sky130-trng` and `2AMLogic/gf180-trng`, using IHP SG13G2 `sg13_lv` device/PDK setup from `2AMLogic/sg13g2-pll`.
 
+## Direction
+
+Where this project is going, and what is next, is in [`ROADMAP.md`](ROADMAP.md).
+Read it before proposing or planning work. `WORK_PLAN.md` is a generated
+snapshot of the tracker, not direction.
+
 <!-- BEGIN LOOM ORCHESTRATION -->
 This repository uses [Loom](https://github.com/2AMLogic/loom) for AI-powered development orchestration — see the Loom repository for the full guide (roles, labels, worktrees, configuration). When installed, Loom also writes a locally-substituted copy of that guide to `.loom/CLAUDE.md`.
 
