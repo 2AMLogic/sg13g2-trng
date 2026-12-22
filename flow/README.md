@@ -1,7 +1,10 @@
 # flow
 
-Synthesis, static timing analysis and place-and-route recipes (Yosys,
-OpenROAD), driven through klt.
+Synthesis, static timing analysis, functional verification and
+place-and-route recipes (Yosys, OpenROAD, Icarus Verilog and cocotb), driven
+through klt. The committed `klt` reports here are cited in
+[`signoff/block-manifest.json`](../signoff/block-manifest.json)
+([`signoff/README.md`](../signoff/README.md)).
 
 ## Toolchain and PDK
 
@@ -244,7 +247,100 @@ at least 115 ns of register-to-register setup slack and 0.132 ns of hold
 slack. It claims no row: `RATE` has its zero-delay gate-level count (above)
 and still needs `f_s,max` from `RAW-TAP`, `IF` the boundary arrival times,
 and `TTFV` the ring start-up. Performance ratification and full T1 closure
-stay in #4.
+stay in #4. Both records back the digital partition's citations: the
+synthesis report through the item 1 attestation's freshness command, the
+STA report as the timing half of item 5
+([`signoff/README.md`](../signoff/README.md)).
+
+## Functional verification: `klt functional-verification`
+
+`functional-verification-request.json` runs the digital partition's own
+cocotb bench through the pinned `klt`, so the run's per-test verdicts come
+back as a `klt` JSON envelope: the bit-exact functional regression half of
+item 5's Digital column, which `klt signoff --manifest` cites beside the STA
+report. The bench is the smoke runner's `digital` bench, unmodified
+([`verification/README.md`](../verification/README.md), "The digital
+partition bench"): `verification/digital/trng_digital_bench.v` over
+`rtl/trng_digital.v` and `rtl/trng_conditioner.v`, driven by
+`test_digital.py` against the normative model, at the smoke bench's
+`digital` parameter set, whose per-ring liveness cutoffs
+`C_LIVE = (1076, 639, 87)` let all 13 cases be driven.
+
+The request cannot be re-run on its own from a fresh checkout. The bench
+reads its long random stream from a vector file and appends to a detection
+record, both named relative to the simulator's working directory, which is
+the request's artifact directory `flow/.klt/functional-verification/`
+(git-ignored), and only a runner writes them.
+`verification/functional_verification.py` does what the smoke runner does
+for the same bench and then hands the build and the run to the pinned build,
+with cocotb from the pin's own `functional-verification` extra, never the
+`klt` on `PATH`:
+
+```sh
+python3 verification/functional_verification.py --write-report
+```
+
+It writes `samples.hex` (the bench's 101,163-word stream from
+`digital_model.bench_stream`) into the artifact directory, removes the stale
+transfer log and detection record, runs the request from the repository
+root and requires every case of the bench to pass. It then runs the
+negative control: the same request with `--base-dir` on a scratch tree under
+`verification/_build/` whose `rtl/trng_digital.v` carries the smoke bench's
+`retrip_off_by_one` fault. `--write-report` writes a passing run's envelope
+to `flow/functional-verification-report.json` and writes nothing on a failed
+run. The request carries no `_comment`: its bytes are part of its own record
+(`provenance.request_sha256`), so a comment edit would be drift. Its choices
+are recorded here:
+
+| Field | Value | Why |
+|---|---|---|
+| `sources` | the bench top, `../rtl/trng_digital.v`, `../rtl/trng_conditioner.v` | what `smoke.py` compiles for the `digital` bench; `trng_health_test.v` is not instantiated by `trng_digital`. `provenance.input.content_hash` digests these three files, so it differs from the synthesis report's hash over the three RTL files, and the manifest pins each envelope to its own |
+| `hdl_toplevel` / `testbench` | `trng_digital_bench` / `test_digital`, found in `../verification/digital` | the smoke bench's top and module, through `search_path` |
+| `parameters` | `N = 3`, `W = 1024`, `C_RCT = 87`, `C_APT = 828`, `C_LIVE = (1076, 639, 87)` packed as 373704033332, `K = 4`, `SAMPLE_WORDS = 101163` | the smoke bench's `digital` overrides, with the vector memory sized to the vector file; the packed `C_LIVE` is passed in decimal, as Icarus takes a parameter override |
+| `testbench.plusargs` | `+samples=samples.hex`, `+count=101163`, `+transfers=transfers.txt` | basenames, because the simulator runs in the artifact directory where the runner writes the vector file |
+| `env` | `TRNG_DIGITAL_COUNT`, `TRNG_DIGITAL_TRANSFERS`, `TRNG_DIGITAL_DETECT`, `TRNG_DIGITAL_C_LIVE = 1076,639,87` | what `test_digital.py` reads for the long-stream case and its per-ring cutoffs; no absolute path, so the record re-runs from any checkout |
+| `options.random_seed` | 29 | pinned, so a re-run replays the same cocotb-level randomness (every stimulus stream is seeded separately by `digital_model.uniform_samples`) |
+| `options.timescale` | `1ns`, `1ps` | the smoke runner's `TIMESCALE` |
+| `options.coverage`, `options.sdf`, `options.initial_state` | absent | coverage needs Verilator, and this is a zero-delay RTL run: no SDF and no gate-level power-up state |
+
+**Recorded result** (`flow/functional-verification-report.json`,
+2026-12-22; klt `0.10.6.dev12+g7e828bd94292`, Icarus Verilog 13.0, cocotb
+2.1.0 from the pin's extra on CPython 3.11 in the pin's own environment;
+`provenance.input.content_hash` `sha256:966646f2…`,
+`provenance.request_sha256` `38c3bc7a…`):
+
+| Reading | Value |
+|---|---|
+| `status` / exit | `pass` / 0 |
+| counts | 13 tests, 13 passed, 0 failed, 0 skipped |
+| cases | the bench's 13, from `test_block_fault_acceptance_trace` to `test_long_random_stream_matches_the_model`, each with its `sim_time_ns` recorded (1,011,730 ns for the long stream) |
+| `environment` | `icarus` 13.0, cocotb 2.1.0, seed 29; the parameters, plusargs and `env` of the request |
+| planted-fault control | the same request on the `retrip_off_by_one` DUT: exit 3, 12 of 13 passed, exactly `test_retrip_on_the_last_rerun_sample_latches_fault` failed at `retrip_last_sample` |
+
+**Freshness.** With no simulator and no cocotb, `--check` re-hashes the
+request and each source and compares them with the record (exit 0 `match`,
+3 `drifted`):
+
+```sh
+klt functional-verification flow/functional-verification-request.json \
+    --check flow/functional-verification-report.json
+```
+
+An edit to the bench top, the RTL, the conditioner or the request is
+`drifted`, naming `environment.sources[i].sha256`,
+`provenance.input.content_hash` or `provenance.request_sha256`. CI runs the
+pure-Python equivalent on a cold checkout in
+`verification/tests/test_signoff_evidence.py`.
+
+**What this evidence is.** The bit-exact functional regression of the RTL
+at the smoke bench's parameter set, as item 5's Digital column names it,
+toward the tracker in #4. It runs on the RTL, not on
+`flow/trng_digital_synth.v`: the netlist's own functional run is the
+gate-level record above. No SDF is annotated, so it is not post-layout
+evidence. The verdict is provisional while the performance rows remain
+`PROPOSED`, and the report must be regenerated when `N` is chosen, because
+its parameter set is the bench's, not a ratified one
+([`signoff/README.md`](../signoff/README.md)).
 
 ## Structural power delivery (T1 item 11)
 
