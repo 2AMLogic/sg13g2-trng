@@ -400,6 +400,40 @@ with rates that recompute from the window, saw `data_ready` high on every
 fed cycle with nothing latched, caught the control, and says what it is
 not; both READMEs cite it by name.
 
+**Superseded record.** `records/throughput/20261222-101440-6b840763.json`,
+the first run of 2026-12-22, is superseded by
+`records/throughput/20261222-112809-6b840763.json`, the re-run the result
+above cites. The older file stays in the tree unedited, as the append-only
+rule requires (`spec/target-spec.md`, "Evidence rules"), and still reads
+`status: pass`. It was made before commit `f9a5843`, which made the runner
+check the transfer logs for completeness, and it is superseded for three
+reasons:
+
+- **The control's first missing transfer.** Its
+  `negative_control.first_cycle` reads `505237`. That is the reading of the
+  comparison as it then was, which stamped a missing word with the cycle of
+  the next transfer the log did hold. The corrected comparison reports the
+  cycle on which the model expected the word, and the newer record reads
+  `501300`.
+- **No handshake count.** It has no `accepted_handshakes` at either clock
+  period or on the control, and no `transfers` length on the control: the
+  bench did not yet count accepted handshakes, so none of its three
+  transfer logs was checked against an independent count.
+- **Bench sources.** Its `bench.sources` hashes of
+  `throughput/trng_throughput_bench.v`, `throughput/test_throughput.py` and
+  `throughput.py` are those of the bench, the cocotb case and the runner
+  before that commit, not of the committed files.
+
+What is unchanged is the count. Both records are passed runs of the same
+netlist hash, cell-model hashes, stream, parameters and window, and both
+count 7813 accepted words in the window at both clock periods: 2.0 Mbit/s
+at 125 ns and 10.0 Mbit/s at 25 ns. Both controls were caught with 30 of
+the 7813 window words missing. The two runs are not otherwise identical:
+the older one resolved the PDK with `klt pdk find` and the newer one
+through `SG13G2_PDK_PATH`, so the newer record has no `pdk.install_sha256`
+or `pdk.reported_version`, and the two name different `klt` versions
+(`tools.klt`).
+
 ## Test entry points
 
 From the repository root:
