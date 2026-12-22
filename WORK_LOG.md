@@ -10,6 +10,13 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-22
+
+- **PR #51**: docs: say why the first throughput record is superseded
+- **Issue #50** (closed): The first throughput record is superseded with no record or text saying why
+- **PR #48**: test: count the netlist's sustained conditioned throughput
+- **Issue #47** (closed): Measure sustained conditioned throughput on the gate-level netlist over 10^6 sample periods (RATE row)
+
 ### 2026-12-21
 
 - **PR #45**: docs: write the roadmap
