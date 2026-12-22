@@ -10,6 +10,10 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-21
+
+- **PR #45**: docs: write the roadmap
+
 ### 2026-12-20
 
 - **PR #43**: test: run the digital bench on the mapped netlist at gate level
