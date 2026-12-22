@@ -116,7 +116,50 @@ which the RTL bench runs with its `C_LIVE = (1076, 639, 87)` override).
 The gate-level run is the *functional* simulation the `RATE` row's test
 condition names, at the in-file defaults; the row's own count of accepted
 words over ≥ 10⁶ sample periods with `data_ready` high, at 8 MHz and
-40 MHz, is still open.
+40 MHz, is the next record.
+
+**Sustained throughput: the `RATE` row's count (issue #47).**
+`python3 verification/throughput.py --record` compiles a second bench top
+(`verification/throughput/trng_throughput_bench.v`) with this same netlist
+and the same cell models, after the same binding checks and refusals, and
+feeds the netlist a healthy pseudorandom stream with `data_ready` high on
+every sample period — once at a 125 ns clock (8.0 MHz, the row's baseline
+`f_s`) and once at 25 ns (40 MHz, its stretch). The counting window is the
+1,000,064 sample periods after the first accepted word (7813 blocks of 128
+samples, the smallest whole number of blocks that is at least 10⁶); the
+start-up interval through that first word is read apart from it.
+`verification/README.md`, "Sustained throughput on the netlist", has the
+bench, the window and the negative control. **Recorded result**
+(`verification/records/throughput/20261222-112809-6b840763.json`,
+2026-12-22; netlist sha256 `6b840763…`, the same two cell models; Icarus
+Verilog 13.0, cocotb 1.9.2, Python 3.12.3, zero delay):
+
+| Clock | Window | Accepted words | words/s | Rate | Start-up interval |
+|---|---|---|---|---|---|
+| 125 ns (8.0 MHz) | 7813 blocks = 1,000,064 sample periods (0.125008 s) | 7813 | 62,500 | 2.0 Mbit/s — the target floor, exactly | 1205 sample periods, 150.6 µs |
+| 25 ns (40 MHz) | the same cycles (0.0250016 s) | 7813 | 312,500 | 10.0 Mbit/s — the stretch, exactly | 1205 sample periods, 30.1 µs |
+
+Over each run all 7814 transfers (the first word and the window's 7813)
+equal the normative model's cycle for cycle, the stream is fed from a reset
+release (seed 47047, 1,001,269 samples), the run ends with `fault` low and
+`trip_count` 0, and the netlist saw `data_ready` high on every one of its
+1,001,269 fed cycles. The negative control — the same build with the
+consumer withdrawing `data_ready` for 4000 fed cycles (about 31 blocks, so
+the two-word FIFO and the gathering block fill and the conditioner admits
+nothing more) from cycle 501,237. The first missing transfer is at cycle
+501,300, and 30 of the model's 7813 window words are missing. The log
+matches the bench's independent count of 7784 accepted handshakes.
+
+**What this count is.** A zero-delay functional count at `N = 3`: the
+cell models' `specify` blocks are compiled and not timed, and no SDF is
+annotated, so the 25 ns run shows nothing about timing at 40 MHz (the
+netlist has been timed only at 8 MHz, above) — the rate is the digital
+partition's conditioning cadence of one 32-bit word per 128 samples,
+multiplied by the sample clock, on a healthy pseudorandom stream and not on
+a simulation of the entropy source. **The `RATE` row is not met by this
+record**: the row also needs `f_s,max` from `RAW-TAP` to exceed 8.0 MHz for
+the floor and to cover 40 MHz for the stretch, and the parameter set is the
+in-file defaults (bench values, not ratified numbers).
 
 ## Multi-corner STA: `klt sta` (issue #36)
 
@@ -198,9 +241,10 @@ additional clock declarations and activity overrides listed above are absent.
 tracker in #4: the partition maps cleanly to `sg13g2_stdcell`, and its one
 mapped netlist links and closes at the three paired corners at 8 MHz with
 at least 115 ns of register-to-register setup slack and 0.132 ns of hold
-slack. It claims no row: `RATE` still needs the gate-level throughput
-simulation, `IF` the boundary arrival times, and `TTFV` the ring start-up.
-Performance ratification and full T1 closure stay in #4.
+slack. It claims no row: `RATE` has its zero-delay gate-level count (above)
+and still needs `f_s,max` from `RAW-TAP`, `IF` the boundary arrival times,
+and `TTFV` the ring start-up. Performance ratification and full T1 closure
+stay in #4.
 
 ## Structural power delivery (T1 item 11)
 

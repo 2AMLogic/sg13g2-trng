@@ -1,0 +1,251 @@
+{
+  "bench": {
+    "case": "test_sustained_throughput",
+    "module": "test_throughput",
+    "simulation": "zero-delay functional simulation: the cell models' specify blocks are compiled and not timed; no SDF",
+    "sources": [
+      {
+        "path": "verification/throughput/trng_throughput_bench.v",
+        "sha256": "8bf65de90ec08f4075694a3c2ba277cd0be9abb5116fb3f6a3ea04af74684eb1"
+      },
+      {
+        "path": "verification/throughput/test_throughput.py",
+        "sha256": "16e2866d1ef92260bdb5681f7fce2dd68d57c0a8a947cdac9ba17b959305ff9e"
+      },
+      {
+        "path": "verification/digital_model.py",
+        "sha256": "85ecd097b76a6fd64f1549fa66bee9dae27ef41c6d33793886a2c418728448cb"
+      },
+      {
+        "path": "verification/conditioner_model.py",
+        "sha256": "66413661a138ae0452834b6aad1c6333a117df50850cffe208e67981b6d4c1a7"
+      },
+      {
+        "path": "verification/health_model.py",
+        "sha256": "a58f2c20e3b4daac7c059deef86d804599aeabd9fd1e14e4b2e0b5bfba57ff0a"
+      },
+      {
+        "path": "verification/gate_level.py",
+        "sha256": "f8f8943fbcb49195fbca54ee9817efc778bd655cacec82b9f587083af658398c"
+      },
+      {
+        "path": "verification/throughput.py",
+        "sha256": "0b211a60cb121a4ea5b3d423c7d75895dc6f97f6a18edd4acfedd95566b08958"
+      }
+    ],
+    "top": "trng_throughput_bench"
+  },
+  "cell_models": [
+    {
+      "path": "libs.ref/sg13g2_stdcell/verilog/sg13g2_stdcell.v",
+      "sha256": "9c91c5311e0b10525b2e02bfd30910927d821c0928aff45cb7f34f3a6a3280f8"
+    },
+    {
+      "path": "libs.ref/sg13g2_stdcell/verilog/sg13g2_udp.v",
+      "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+    }
+  ],
+  "checks": [
+    {
+      "detail": "flow/trng_digital_synth.v sha256 6b84076386dc8b57be0a90a780b916c3c71d4605ebe20d67507f7fbc15a714fc is the netlist_sha256 of flow/synthesize-report.json; 940 cells, 214 flops all reset by rst_n; the RTL defaults are digital_model.DEFAULTS",
+      "name": "netlist_bound_to_record",
+      "pass": true
+    },
+    {
+      "detail": "/tmp/pr48-ihp-v0.3.0.m0cJAzgr/ihp-sg13g2 via SG13G2_PDK_PATH environment variable, release 0.3.0 = pinned 0.3.0",
+      "name": "pdk_pinned_release",
+      "pass": true
+    },
+    {
+      "detail": "7814 transfers equal the model's cycle for cycle; 7813 accepted words in the window (cycles 1205 to 1001268), the model 7813; fault low, trip_count 0; data_ready high on all 1001269 fed cycles",
+      "name": "throughput_125ns",
+      "pass": true
+    },
+    {
+      "detail": "7814 transfers equal the model's cycle for cycle; 7813 accepted words in the window (cycles 1205 to 1001268), the model 7813; fault low, trip_count 0; data_ready high on all 1001269 fed cycles",
+      "name": "throughput_25ns",
+      "pass": true
+    },
+    {
+      "detail": "stall of 4000 cycles from cycle 501237: the first differing transfer is on cycle 501300, and 30 of the model's 7813 window words are missing (7783 accepted); fault low, trip_count 0",
+      "name": "throughput_negative_control",
+      "pass": true
+    }
+  ],
+  "compiler": {
+    "ifnone_edge_sensitive_path": 68,
+    "other": 0
+  },
+  "exit": 0,
+  "model": {
+    "accepted_in_window": 7813,
+    "final": {
+      "fault": 0,
+      "fault_src": 0,
+      "trip_count": 0
+    },
+    "transfers": 7814
+  },
+  "negative_control": {
+    "accepted": 7783,
+    "accepted_handshakes": 7784,
+    "caught": true,
+    "expected": 7813,
+    "first_cycle": 501300,
+    "missing": 30,
+    "period_ns": 125.0,
+    "stall_at": 501237,
+    "stall_len": 4000,
+    "transfers": 7784,
+    "what": "the consumer withdraws data_ready for 4000 fed cycles from cycle 501237, about 31 blocks: the two-word FIFO and the gathering block fill and the conditioner admits nothing more until the consumer is ready again"
+  },
+  "netlist": {
+    "cell_types": 25,
+    "cells": 940,
+    "flops": 214,
+    "flops_reset_by": "rst_n",
+    "path": "flow/trng_digital_synth.v",
+    "recorded_content_hash": "sha256:30b2386f7b84b68428f0b4f1f3ac358560acfd3545edcc2c2c57746909168ee0",
+    "recorded_sha256": "6b84076386dc8b57be0a90a780b916c3c71d4605ebe20d67507f7fbc15a714fc",
+    "sha256": "6b84076386dc8b57be0a90a780b916c3c71d4605ebe20d67507f7fbc15a714fc",
+    "synthesize_report": "flow/synthesize-report.json"
+  },
+  "parameters": {
+    "C_APT": 828,
+    "C_LIVE": [
+      1076,
+      1076,
+      1076
+    ],
+    "C_RCT": 87,
+    "K": 4,
+    "L": 1076,
+    "N": 3,
+    "W": 1024
+  },
+  "pdk": {
+    "name": "ihp-sg13g2",
+    "pinned_release": "0.3.0",
+    "release": "0.3.0",
+    "resolved_via": "SG13G2_PDK_PATH environment variable",
+    "root": "/tmp/pr48-ihp-v0.3.0.m0cJAzgr/ihp-sg13g2"
+  },
+  "reading": [
+    "A zero-delay functional count at N = 3: the cell models' specify blocks are compiled and not timed, and no SDF is annotated.",
+    "It shows nothing about timing at 40 MHz: the 25 ns run changes only the clock period of an untimed simulation, and the netlist has been timed only at 8 MHz (flow/README.md).",
+    "The RATE row is not met by this record: the row also needs f_s,max from RAW-TAP to exceed 8.0 MHz for the floor and to cover 40 MHz for the stretch.",
+    "The stimulus is a healthy pseudorandom stream (SHA-256 counter mode), not a simulation of the entropy source; the count is the digital partition's conditioning cadence at one 32-bit word per 128 samples.",
+    "Bench values, not ratified numbers: the in-file defaults the netlist was synthesized at (W = 1024, C_RCT = 87, C_APT = 828, C_LIVE = 1076 on every ring, K = 4)."
+  ],
+  "runs": {
+    "125": {
+      "accepted": 7813,
+      "accepted_handshakes": 7814,
+      "clock_mhz": 8.0,
+      "condition": "data_ready high on every fed cycle",
+      "data_ready_low_cycles": 0,
+      "expected": 7813,
+      "fed_cycles": 1001269,
+      "final": {
+        "fault": 0,
+        "fault_src": 0,
+        "trip_count": 0
+      },
+      "label": "the RATE row's baseline f_s",
+      "period_measured_ns": 125.0,
+      "period_ns": 125.0,
+      "rate": {
+        "accepted": 7813,
+        "bits_per_s": 2000000.0,
+        "floor_mbit_s": 2.0,
+        "mbit_s": 2.0,
+        "meets_floor": true,
+        "meets_stretch": false,
+        "period_ns": 125.0,
+        "sample_periods": 1000064,
+        "seconds": 0.125008,
+        "stretch_mbit_s": 10.0,
+        "words_per_s": 62500.0
+      },
+      "ready_cycles": 1001269,
+      "sim_time_ns": 125159877.001,
+      "startup": {
+        "ns": 150625.0,
+        "sample_periods": 1205,
+        "us": 150.625
+      },
+      "transfers": 7814,
+      "wall_time_s": 134.04586577415466
+    },
+    "25": {
+      "accepted": 7813,
+      "accepted_handshakes": 7814,
+      "clock_mhz": 40.0,
+      "condition": "data_ready high on every fed cycle",
+      "data_ready_low_cycles": 0,
+      "expected": 7813,
+      "fed_cycles": 1001269,
+      "final": {
+        "fault": 0,
+        "fault_src": 0,
+        "trip_count": 0
+      },
+      "label": "the RATE row's stretch f_s",
+      "period_measured_ns": 25.0,
+      "period_ns": 25.0,
+      "rate": {
+        "accepted": 7813,
+        "bits_per_s": 10000000.0,
+        "floor_mbit_s": 2.0,
+        "mbit_s": 10.0,
+        "meets_floor": true,
+        "meets_stretch": true,
+        "period_ns": 25.0,
+        "sample_periods": 1000064,
+        "seconds": 0.0250016,
+        "stretch_mbit_s": 10.0,
+        "words_per_s": 312500.0
+      },
+      "ready_cycles": 1001269,
+      "sim_time_ns": 25031977.001,
+      "startup": {
+        "ns": 30125.0,
+        "sample_periods": 1205,
+        "us": 30.125
+      },
+      "transfers": 7814,
+      "wall_time_s": 124.75762438774109
+    }
+  },
+  "schema": "sg13g2-trng.throughput/1",
+  "started_utc": "2026-12-22T11:28:09.592866+00:00",
+  "startup": {
+    "first_word_cycle": 1204,
+    "rule": "the sample periods from the first fed sample through the first accepted word, reported apart from the window",
+    "sample_periods": 1205
+  },
+  "status": "pass",
+  "stream": {
+    "generator": "digital_model.uniform_samples: SHA-256 counter mode, bit 0 the raw bit, bits 1..N the ring bits, a healthy source",
+    "samples": 1001269,
+    "seed": 47047,
+    "vectors_sha256": "988c1405cd179f78c4aa9187b975cf563db8c7a29514d4ff770003bcef86fdb7"
+  },
+  "tools": {
+    "cocotb": "1.9.2",
+    "host": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+    "iverilog": "Icarus Verilog version 13.0 (stable) (v13_0)",
+    "klt": "klt 0.9.2.dev111+g978f7464fae1",
+    "python": "3.12.3",
+    "vvp": "Icarus Verilog runtime version 13.0 (stable) (v13_0)"
+  },
+  "wall_time_s": 393.95,
+  "window": {
+    "blocks": 7813,
+    "first_cycle": 1205,
+    "last_cycle": 1001268,
+    "rule": "the sample periods after the first accepted word: a whole number of 128-sample blocks, at least 10^6 periods",
+    "sample_periods": 1000064,
+    "samples_per_block": 128
+  }
+}
