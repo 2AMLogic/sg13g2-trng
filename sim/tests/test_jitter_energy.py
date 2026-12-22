@@ -19,6 +19,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SIM_DIR))
@@ -95,37 +96,36 @@ def _sense_text(sigma, start, stop, step=0.5e-12, seed=5, nodes=5) -> str:
     return "".join(lines)
 
 
-def _result(point, tb, workdir: Path, outputs: dict[str, str]) -> runner.PointResult:
-    deck = Path(workdir) / f"{point.corner_id}.spice"
-    deck.parent.mkdir(parents=True, exist_ok=True)
-    deck.write_text(f"* fake deck for {point.corner_id}\n")
-    log = deck.with_suffix(".log")
-    log.write_text("fake log\n")
+def _result(tb, staged: runner.StagedDeck, outputs: dict[str, str]) -> runner.PointResult:
     for name, text in outputs.items():
-        (Path(workdir) / name).write_text(text)
+        (staged.workdir / name).write_text(text)
+    staged.log_path.write_text("fake log\n")
     values = {
         "i_supply_a": 9.3e-6,
-        "vout_max_v": 1.29 * point.vdd / VDD,
+        "vout_max_v": 1.29 * staged.point.vdd / VDD,
         "vout_min_v": -0.05,
         "noise_total_v": 1.0e-2,
     }
     return runner.PointResult(
-        point=point,
+        point=staged.point,
         status="ok",
         measurements={name: values[name] for name in tb.measure},
-        deck=deck.name,
-        deck_path=deck,
-        log=log.name,
-        log_path=log,
+        **staged.refs,
     )
 
 
 def _fake_run_point(sigma_1, period=1.01e-9, sense_sigma=None):
-    """A ``run_point`` that writes every declared output from a synthetic model."""
+    """A ``run_point`` that stages the deck as the runner does and answers
+    every declared output from a synthetic model."""
 
     def run_point(
-        tb, pdk, point, workdir, timeout_s=None, num_threads=None, extra_subckts=None, seed=None
+        tb, pdk, point, workdir, timeout_s=None, num_threads=None, extra_subckts=None, seed=None,
+        *, freeze_fragment=False,
     ):
+        staged = runner.stage_point(
+            tb, pdk, point, workdir, num_threads=num_threads, extra_subckts=extra_subckts,
+            seed=seed, freeze_fragment=freeze_fragment,
+        )
         outputs = {}
         for analysis in tb.analyses:
             fields = analysis.split()
@@ -142,7 +142,7 @@ def _fake_run_point(sigma_1, period=1.01e-9, sense_sigma=None):
                 jitter = 0.0 if tb.params["na"] == 0.0 else sigma_1
                 edges = synthetic.ring_edges(260, period, jitter, seed=point.sample_seed or 1)
                 outputs[name] = _wave_text(edges, period, point.vdd)
-        return _result(point, tb, workdir, outputs)
+        return _result(tb, staged, outputs)
 
     return run_point
 
@@ -468,7 +468,7 @@ class DeckTests(unittest.TestCase):
         self.env = _fake_pdk.env(self.variant)
         self.env.__enter__()
         self.pdk = bench_mod.sg13g2.find_sg13g2_pdk(SIM_DIR)
-        self.hook = bench_mod.design_hook(self.bench.design.read_text())
+        self.hook = bench_mod.design_hook([self.bench.design.read_text()])
 
     def tearDown(self):
         self.env.__exit__()
@@ -638,7 +638,7 @@ class AnalysisTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         run_point = _fake_run_point(2e-12, sense_sigma=math.sqrt(S1 / (2 * self.bench.nt_s)))
         self.cal_jobs = bench_mod.calibration_jobs(self.bench, self.tup)
-        hook = bench_mod.design_hook(self.bench.design.read_text())
+        hook = bench_mod.design_hook([self.bench.design.read_text()])
         pdk = dataclasses.replace(
             bench_mod.sg13g2.Sg13g2Pdk(
                 name="sg13g2",
@@ -883,6 +883,96 @@ class EndToEndTests(unittest.TestCase):
             self.sim / bench_mod.EXPERIMENT / "records" / f"{report['record_id']}.md"
         ).read_text()
         self.assertIn("**FAIL**", text)
+
+    def test_recorded_decks_include_their_stimulus_inside_the_bundle(self):
+        report = self._run(trials=2)
+        experiment = self.sim / bench_mod.EXPERIMENT
+        self.assertTrue((experiment / "records" / f"{report['record_id']}.md").is_file())
+        units = experiment / "corners" / report["record_id"] / "units"
+        fragments = {path.name: path.read_bytes() for path in (experiment / "testbench").glob("*.sp")}
+        self.assertEqual(
+            sorted(path.name for path in (units / "frozen").iterdir()), ["cell.sp", "ring.sp"]
+        )
+        decks = sorted(units.glob("*.spice"))
+        # 12 calibration decks, 3 sense runs before the correction, then per
+        # tuple the control, 2 trials and the sense run after it.
+        self.assertEqual(len(decks), 12 + 3 + 3 * (1 + 2 + 1))
+        for deck in decks:
+            with self.subTest(deck=deck.name):
+                text = deck.read_text()
+                includes = [
+                    line.split('"')[1]
+                    for line in text.splitlines()
+                    if line.startswith(".include ")
+                ]
+                # The PDK's files stay at their installed paths; the bench's
+                # own stimulus is the one relative include, resolved here
+                # from the bundle alone.
+                stimulus = [i for i in includes if not i.startswith(("/", "$"))]
+                self.assertEqual(len(stimulus), 1, includes)
+                self.assertEqual(
+                    (units / stimulus[0]).read_bytes(), fragments[Path(stimulus[0]).name]
+                )
+                self.assertNotIn(str(self.root / "scratch"), text)
+
+    def test_worker_drift_in_an_earlier_phase_is_refused_or_recorded(self):
+        real = bench_mod.run_decks
+        phases = ["cal-nominal", "sense-a-nominal", "tran-nominal"]
+
+        def as_fleet_jobs(versions):
+            """``run_decks`` as if each phase had run on the fleet: the decks
+            still run locally, but each phase reports the next worker PDK
+            release of ``versions``."""
+            seen = []
+
+            def run_decks(jobs, pdk, workdir, **kwargs):
+                outcomes, _ = real(jobs, pdk, workdir, **kwargs)
+                version = versions[min(len(seen), len(versions) - 1)]
+                seen.append(version)
+                dispatch = {
+                    "resolved": klt_request.BATCH,
+                    "source": "auto",
+                    "requested": None,
+                    "job_id": f"job-{len(seen)}",
+                    "engine_version": "47",
+                    "worker_pdk": {"install": {"version": version}},
+                }
+                for o in outcomes:
+                    o.result.dispatch = dict(dispatch)
+                return outcomes, dispatch
+
+            return run_decks, seen
+
+        for versions in (["0.2.0", "0.3.0", "0.3.0"], ["0.3.0", "0.3.0", "0.2.0"]):
+            phase = phases[versions.index("0.2.0")]
+            with self.subTest(drift_in=phase):
+                run_decks, seen = as_fleet_jobs(versions)
+                with mock.patch.object(bench_mod, "run_decks", run_decks):
+                    report = self._run(trials=2, tuples="nominal")
+                self.assertEqual(seen, versions)
+                self.assertEqual(report["exit"], bench_mod.EXIT_DRIFT)
+                self.assertIn(f"fleet worker toolchain drift: {phase}: pdk:", report["reason"])
+                self.assertIn("found 0.2.0", report["reason"])
+                self.assertNotIn("found 0.3.0", report["reason"])
+                experiment = self.sim / bench_mod.EXPERIMENT
+                bundle = experiment / "corners" / report["record_id"]
+                self.assertIn(report["reason"], (bundle / "INCOMPLETE").read_text())
+                self.assertFalse((experiment / "records").exists())
+
+        run_decks, _ = as_fleet_jobs(["0.2.0", "0.3.0", "0.3.0"])
+        with mock.patch.object(bench_mod, "run_decks", run_decks):
+            report = self._run(trials=8, tuples="nominal", allow_toolchain_drift=True)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertFalse(report["toolchain"]["conforms"])
+        drift = report["toolchain"]["worker"]["drift"]
+        self.assertEqual(
+            [(d["phase"], d["tool"], d["found"]) for d in drift], [("cal-nominal", "pdk", "0.2.0")]
+        )
+        text = (
+            self.sim / bench_mod.EXPERIMENT / "records" / f"{report['record_id']}.md"
+        ).read_text()
+        self.assertIn("Toolchain pins: **DRIFTED**", text)
+        self.assertIn("Fleet worker (cal-nominal) pdk: pinned 0.3.0, found 0.2.0", text)
 
     def test_missing_pdk_skips_a_disposable_run_and_fails_a_recorded_one(self):
         skipped = self._run(which=lambda name: None, no_write=True)
