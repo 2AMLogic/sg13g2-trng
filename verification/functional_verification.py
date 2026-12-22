@@ -26,8 +26,13 @@ for the same bench, then hands the build and the run to the pinned ``klt``
   scratch tree whose ``rtl/trng_digital.v`` carries the smoke bench's
   ``retrip_off_by_one`` fault, which must fail exactly
   ``test_retrip_on_the_last_rerun_sample_latches_fault`` at its own
-  ``retrip_last_sample`` assertion.  A compile error, a crash, a short run or
-  a failure elsewhere is not a detection.
+  ``retrip_last_sample`` assertion.  A compile error, a crash, a short run,
+  a skip of that case or a failure elsewhere is not a detection.
+
+Both verdicts are read from the per-test statuses, never from the counts
+alone: a report must list each case of the bench exactly once and nothing
+else, and each of its counts must be the tally of the statuses listed
+(:func:`listing`).
 
 ``--write-report`` also writes a passing run's envelope to
 ``flow/functional-verification-report.json`` and never writes anything else:
@@ -44,6 +49,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
@@ -87,6 +93,10 @@ BUILD_PARENT = HERE / "_build"
 EXIT_PASS, EXIT_FAIL = 0, 1
 #: ``klt functional-verification``: it ran, and at least one test failed.
 EXIT_FAILED_TESTS = 3
+#: The report count each per-test status of ``klt functional-verification``
+#: is tallied under.  ``klt`` derives all three from the same ``results.xml``
+#: it lists the tests from, so these are the only statuses a report carries.
+COUNT_OF = {"passed": "passed_count", "failed": "failed_count", "skipped": "skipped_count"}
 STDERR_TAIL = 2000
 
 
@@ -145,9 +155,56 @@ def run_klt(
     return done.returncode, report, (done.stderr or "").strip()
 
 
+def listing(report: dict) -> tuple[dict[str, str], list[str]]:
+    """The status ``report`` lists for each case, by name, and why its per-test
+    list is not one run of the bench described by its own counts.
+
+    The counts are ``klt``'s summary of the list, so each must equal the tally
+    of the statuses it summarizes: counts that merely add up can still call a
+    listed pass a failure.  Each case of the bench must be listed exactly
+    once, with one of ``klt``'s statuses, and nothing else may be listed.  No
+    problems means the names and the counts can be relied on; what the
+    statuses must be is the caller's verdict.
+    """
+    tests = report.get("tests")
+    if not isinstance(tests, list):
+        return {}, [f"tests is {tests!r}, not a per-test list"]
+    statuses: dict[str, str] = {}
+    problems: list[str] = []
+    listed: Counter = Counter()
+    tallied: Counter = Counter()
+    for index, test in enumerate(tests):
+        name = test.get("name") if isinstance(test, dict) else None
+        status = test.get("status") if isinstance(test, dict) else None
+        if not isinstance(name, str) or not isinstance(status, str) or status not in COUNT_OF:
+            problems.append(f"tests[{index}] is {test!r}, not a named test with a passed, failed or skipped status")
+            continue
+        listed[name] += 1
+        tallied[COUNT_OF[status]] += 1
+        statuses[name] = status
+    for complaint, names in (
+        ("missing bench cases", smoke.DIGITAL_CASES - listed.keys()),
+        ("listed more than once", {name for name, times in listed.items() if times > 1}),
+        ("not cases of the bench", listed.keys() - smoke.DIGITAL_CASES),
+    ):
+        if names:
+            problems.append(f"{complaint}: {', '.join(sorted(names))}")
+    for field, count in {"test_count": len(tests), **{field: tallied[field] for field in COUNT_OF.values()}}.items():
+        reported = report.get(field)
+        if isinstance(reported, bool) or not isinstance(reported, int) or reported != count:
+            problems.append(f"{field} is {reported!r} where the per-test list has {count}")
+    return statuses, problems
+
+
+def _not_passed(statuses: dict[str, str]) -> list[str]:
+    """``case (status)`` for each listed case that did not pass, in name order."""
+    return [f"{case} ({status})" for case, status in sorted(statuses.items()) if status != "passed"]
+
+
 def bench_check(exit_status: int, report: dict | None, stderr: str) -> dict:
-    """The check entry for the bench: ``klt`` exited 0 on a report whose own
-    counts agree and in which every case of the bench passed."""
+    """The check entry for the bench: ``klt`` exited 0 on a report that lists
+    each case of the bench exactly once as ``passed``, with counts that are
+    the tally of that list (:func:`listing`)."""
     name = "functional_verification_bench"
     if exit_status != 0 or report is None:
         return {
@@ -155,57 +212,54 @@ def bench_check(exit_status: int, report: dict | None, stderr: str) -> dict:
             "pass": False,
             "detail": f"klt functional-verification exit {exit_status} with no passing report: {stderr[:STDERR_TAIL]}",
         }
-    tests = report.get("tests") if isinstance(report.get("tests"), list) else []
-    names = [test.get("name") for test in tests if isinstance(test, dict)]
-    missing = sorted(smoke.DIGITAL_CASES.difference(names))
-    not_passed = sorted(
-        str(test.get("name")) for test in tests if not isinstance(test, dict) or test.get("status") != "passed"
-    )
-    counts = [report.get(field) for field in ("test_count", "passed_count", "failed_count", "skipped_count")]
-    counts_agree = all(isinstance(count, int) and not isinstance(count, bool) for count in counts) and (
-        counts[1] + counts[2] + counts[3] == counts[0] == len(tests)
-    )
-    ok = report.get("status") == "pass" and counts_agree and not missing and not not_passed and counts[1] > 0
-    details = [f"{report.get('passed_count')}/{report.get('test_count')} cocotb tests passed"]
+    statuses, problems = listing(report)
+    not_passed = _not_passed(statuses)
+    passed = len(statuses) - len(not_passed)
     if report.get("status") != "pass":
-        details.append(f"klt status {report.get('status')!r}")
-    if not counts_agree:
-        details.append(f"counts {counts} do not agree with the {len(tests)} tests listed")
-    if missing:
-        details.append(f"missing bench cases: {', '.join(missing)}")
+        problems.insert(0, f"klt status {report.get('status')!r}")
     if not_passed:
-        details.append(f"not passed: {', '.join(not_passed)}")
-    return {"name": name, "pass": ok, "detail": "; ".join(details)}
+        problems.append(f"not passed: {', '.join(not_passed)}")
+    return {
+        "name": name,
+        "pass": not problems and passed > 0,
+        "detail": "; ".join([f"{passed}/{len(statuses)} cocotb tests passed", *problems]),
+    }
 
 
 def control_check(exit_status: int, report: dict | None, detections: list[dict]) -> dict:
     """The check entry for the planted-fault control: ``klt`` exited 3 on a
-    report in which exactly the planted fault's case failed, and the bench's
-    detection record names that case at the fault's own assertion."""
+    report that lists each case of the bench exactly once with counts that
+    are the tally of that list (:func:`listing`), in which the planted
+    fault's case is ``failed`` and every other case ``passed``, and the
+    bench's detection record names that case at the fault's own assertion.
+    A guarded case that was skipped was not run, so it is not a detection."""
     planted = smoke.DIGITAL_PLANTED_FAULTS[CONTROL]
     name = "functional_verification_negative_control"
-    tests = report.get("tests") if isinstance(report, dict) and isinstance(report.get("tests"), list) else []
-    ran = {test.get("name") for test in tests if isinstance(test, dict)}
-    failed = [test.get("name") for test in tests if isinstance(test, dict) and test.get("status") != "passed"]
-    ran_all = len(tests) == len(smoke.DIGITAL_CASES) and smoke.DIGITAL_CASES <= ran
+    if isinstance(report, dict):
+        statuses, problems = listing(report)
+        if report.get("status") != "fail":
+            problems.insert(0, f"klt status {report.get('status')!r}")
+    else:
+        statuses, problems = {}, ["no report"]
+    not_passed = _not_passed(statuses)
     detected = any(
         record.get("case") == planted.case and record.get("check") == planted.check for record in detections
     )
     ok = (
         exit_status == EXIT_FAILED_TESTS
-        and isinstance(report, dict)
-        and report.get("status") == "fail"
-        and ran_all
-        and failed == [planted.case]
+        and not problems
+        and not_passed == [f"{planted.case} (failed)"]
         and detected
     )
     if ok:
         detail = f"{CONTROL}: {planted.case} failed at {planted.check}"
     else:
+        recorded = ", ".join(sorted({str(record.get("check")) for record in detections})) or "none"
         detail = (
-            f"{CONTROL}: NOT caught (exit {exit_status}, "
-            f"{failed or 'no'} failed of {len(tests)} cases; "
-            f"assertions recorded: {', '.join(sorted({str(record.get('check')) for record in detections})) or 'none'})"
+            f"{CONTROL}: NOT caught (exit {exit_status}; "
+            f"not passed of {len(statuses)} cases: {', '.join(not_passed) or 'none'}; "
+            + "".join(f"{problem}; " for problem in problems)
+            + f"assertions recorded: {recorded})"
         )
     return {"name": name, "pass": ok, "detail": detail}
 

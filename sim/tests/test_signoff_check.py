@@ -357,6 +357,35 @@ def declared_report(boundary=BOUNDARY, *, rows_carry=True, **overrides) -> dict:
     return out
 
 
+def credited_report() -> dict:
+    """A declared-boundary report whose digital row is credited: item 5
+    ``met`` at ``items[1]``, beside an unmet analog row."""
+    out = report(
+        None,
+        [
+            t1_row("unmet", "no_evidence", partition="analog"),
+            t1_row("met", id=5, partition="digital"),
+        ],
+        partition_boundary=dict(BOUNDARY),
+    )
+    for row in out["items"][:2]:
+        row["partition_boundary"] = BOUNDARY[row["partition"]]
+    return out
+
+
+# Ways a grader could stop saying which partition the credited row covers.
+UNLABELLED = {
+    "partition and boundary dropped": lambda row: (
+        row.pop("partition"),
+        row.pop("partition_boundary"),
+    ),
+    "partition dropped, boundary kept": lambda row: row.pop("partition"),
+    "partition null": lambda row: row.update(partition=None),
+    "a partition the block does not have": lambda row: row.update(partition="mixed"),
+    "a partition that is not a name": lambda row: row.update(partition=["digital"]),
+}
+
+
 class PartitionBoundaryTest(unittest.TestCase):
     """The report must carry the boundary the manifest declares, where the
     grader documents echoing it."""
@@ -400,12 +429,62 @@ class PartitionBoundaryTest(unittest.TestCase):
         self.assertIn("digital", problems[0])
 
     def test_a_well_formed_rendering_has_no_boundary_problem(self):
+        for rendered in (declared_report(), credited_report()):
+            with self.subTest(met=rendered["t1_met_count"]):
+                self.assertEqual(
+                    signoff_check.boundary_problems(
+                        {"partition_boundary": BOUNDARY}, rendered
+                    ),
+                    [],
+                )
+
+    def test_a_t1_row_that_names_no_valid_partition_is_a_problem(self):
+        """A credited row the grader stops labelling is refused, not skipped:
+        with its partition gone, nothing says which silicon it covers."""
+        for name, unlabel in UNLABELLED.items():
+            with self.subTest(name=name):
+                rendered = credited_report()
+                unlabel(rendered["items"][1])
+                # The report is still well formed on its own counts and tier.
+                self.assertEqual(signoff_check.report_problems(rendered, 3), [])
+                problems = signoff_check.boundary_problems(
+                    {"partition_boundary": BOUNDARY}, rendered
+                )
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("items[1] (5) partition ", problems[0])
+                self.assertIn("is not one of analog, digital", problems[0])
+
+    def test_a_ladder_row_needs_no_partition(self):
+        rendered = credited_report()
+        self.assertTrue(
+            all("partition" not in row for row in rendered["items"][2:]),
+            rendered["items"][2:],
+        )
+        rendered["items"].append("not a row")
         self.assertEqual(
             signoff_check.boundary_problems(
-                {"partition_boundary": BOUNDARY}, declared_report()
+                {"partition_boundary": BOUNDARY}, rendered
             ),
             [],
         )
+
+    def test_a_row_of_an_undeclared_partition_carries_no_boundary(self):
+        """The grader accepts a declaration of one side only; a row of the
+        other side then carries nothing, and must still name its partition."""
+        analog_only = {"analog": BOUNDARY["analog"]}
+        manifest = {"partition_boundary": analog_only}
+        rendered = declared_report(boundary=analog_only)
+        del rendered["items"][1]["partition_boundary"]
+        self.assertEqual(signoff_check.boundary_problems(manifest, rendered), [])
+        invented = declared_report(boundary=analog_only)
+        problems = signoff_check.boundary_problems(manifest, invented)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("items[1]", problems[0])
+        self.assertIn("declares none for that partition", problems[0])
+        del rendered["items"][1]["partition"]
+        problems = signoff_check.boundary_problems(manifest, rendered)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("is not one of analog, digital", problems[0])
 
 
 class CheckTest(unittest.TestCase):
@@ -529,6 +608,31 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(
             signoff_check.check(self.manifest, self.toolchain, run=run), []
         )
+
+    def test_render_with_a_credited_row_that_lost_its_partition_is_a_problem(self):
+        self.write(
+            "signoff/block-manifest.json",
+            json.dumps(
+                {
+                    "block": "sg13g2-trng",
+                    "kind": "mixed-signal",
+                    "partition_boundary": BOUNDARY,
+                    "evidence": {},
+                }
+            ),
+        )
+        run = FakeRun(completed(3, credited_report()))
+        self.assertEqual(
+            signoff_check.check(self.manifest, self.toolchain, run=run), []
+        )
+        for name, unlabel in UNLABELLED.items():
+            with self.subTest(name=name):
+                rendered = credited_report()
+                unlabel(rendered["items"][1])
+                run = FakeRun(completed(3, rendered))
+                problems = signoff_check.check(self.manifest, self.toolchain, run=run)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("items[1] (5) partition ", problems[0])
 
     def test_render_of_a_manifest_the_gate_cannot_read_back_is_a_problem(self):
         self.manifest.unlink()

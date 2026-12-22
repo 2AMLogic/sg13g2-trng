@@ -4,11 +4,14 @@
 No ``klt``, cocotb or simulator is needed: every verdict path is driven
 against an injected ``klt`` result -- a passing bench with its planted-fault
 control caught, a bench that fails, is cut short or skips a case, a control
-that passes, fails elsewhere or fails without its named assertion -- and
-the staging the committed request cannot do for itself (the vector file,
-the stale outputs, the control's scratch tree, the report written only on a
-pass) is checked against a temporary tree. The committed request is checked
-to name exactly what the runner stages.
+that passes, fails elsewhere, skips its guarded case or fails without its
+named assertion, and either report with counts that are not the tally of its
+per-test statuses or a case listed twice -- and the staging the committed
+request cannot do for itself (the vector file, the stale outputs, the
+control's scratch tree, the report written only on a pass) is checked
+against a temporary tree. The committed request is checked to name exactly
+what the runner stages, and the committed report to pass the runner's own
+check.
 
 Run from ``verification/``::
 
@@ -102,6 +105,24 @@ class FakeKlt:
 
 def caught_control() -> dict:
     return envelope("fail", failed=(PLANTED.case,))
+
+
+def recounted(report: dict, **counts: int) -> dict:
+    """``report`` with its per-test list untouched and ``counts`` in place of
+    the counts that list tallies to."""
+    return {**report, **counts}
+
+
+def relisted(report: dict, *extra: dict) -> dict:
+    """``report`` listing ``extra`` tests after its own, with ``test_count``
+    and ``passed_count`` recounted so that only the names are wrong."""
+    tests = report["tests"] + list(extra)
+    return {
+        **report,
+        "tests": tests,
+        "test_count": len(tests),
+        "passed_count": sum(test["status"] == "passed" for test in tests),
+    }
 
 
 def copy_tree(tmp: Path) -> Path:
@@ -225,6 +246,53 @@ class VerdictTests(unittest.TestCase):
                 self.assertFalse(report["checks"][0]["pass"], report["checks"][0])
                 self.assertEqual(report["checks"][0]["name"], CHECKS[0])
 
+    def test_bench_counts_must_be_the_tally_of_the_statuses_listed(self):
+        """Counts that add up are not enough: thirteen listed passes summarized
+        as twelve passed and one failed (or skipped) is not a passing run."""
+        cases = len(smoke.DIGITAL_CASES)
+        other = min(smoke.DIGITAL_CASES - {PLANTED.case})
+        unknown = envelope()
+        unknown["tests"][0]["status"] = "error"
+        refused = {
+            "a listed pass counted as a failure": (
+                recounted(envelope(), passed_count=cases - 1, failed_count=1),
+                "failed_count is 1 where the per-test list has 0",
+            ),
+            "a listed pass counted as a skip": (
+                recounted(envelope(), passed_count=cases - 1, skipped_count=1),
+                "skipped_count is 1 where the per-test list has 0",
+            ),
+            "a listed skip counted as a pass": (
+                recounted(envelope(skipped=(other,)), passed_count=cases, skipped_count=0),
+                f"passed_count is {cases} where the per-test list has {cases - 1}",
+            ),
+            "a test count that is not the list's length": (
+                recounted(envelope(), test_count=cases + 1, skipped_count=1),
+                f"test_count is {cases + 1} where the per-test list has {cases}",
+            ),
+            "a count that is not an integer": (
+                recounted(envelope(), failed_count=None),
+                "failed_count is None",
+            ),
+            "a case listed twice": (
+                relisted(envelope(), {"name": other, "status": "passed"}),
+                f"listed more than once: {other}",
+            ),
+            "a case the bench does not have": (
+                relisted(envelope(), {"name": "test_not_in_the_bench", "status": "passed"}),
+                "not cases of the bench: test_not_in_the_bench",
+            ),
+            "a status klt does not report": (unknown, "not a named test with a passed, failed or skipped status"),
+            "no per-test list": ({**envelope(), "tests": None}, "not a per-test list"),
+        }
+        for name, (bench, complaint) in refused.items():
+            with self.subTest(name=name):
+                report = self.run_it(FakeKlt(bench, caught_control()))
+                self.assertEqual((report["status"], report["exit"]), ("fail", 1))
+                self.assertFalse(report["checks"][0]["pass"], report["checks"][0])
+                self.assertIn(complaint, report["checks"][0]["detail"])
+                self.assertTrue(report["checks"][1]["pass"], report["checks"][1])
+
     def test_the_control_is_caught_only_at_its_own_assertion(self):
         other = min(smoke.DIGITAL_CASES - {PLANTED.case})
         cases = {
@@ -244,6 +312,59 @@ class VerdictTests(unittest.TestCase):
                 self.assertFalse(report["checks"][1]["pass"], report["checks"][1])
                 self.assertEqual(report["checks"][1]["name"], CHECKS[1])
 
+    def test_the_control_s_case_must_be_listed_as_failed_under_counts_that_agree(self):
+        """A guarded case that is ``skipped`` was not run, so a detection
+        record beside it does not make the fault caught; neither does a count
+        of one failure over a list that shows none."""
+        cases = len(smoke.DIGITAL_CASES)
+        other = min(smoke.DIGITAL_CASES - {PLANTED.case})
+        skipped = envelope("fail", skipped=(PLANTED.case,))
+        unknown = caught_control()
+        next(test for test in unknown["tests"] if test["name"] == PLANTED.case)["status"] = "error"
+        refused = {
+            "its case skipped": (skipped, f"{PLANTED.case} (skipped)"),
+            "its case skipped and counted as a failure": (
+                recounted(skipped, failed_count=1, skipped_count=0),
+                "failed_count is 1 where the per-test list has 0",
+            ),
+            "every case passed and one counted as a failure": (
+                recounted(envelope("fail"), passed_count=cases - 1, failed_count=1),
+                "failed_count is 1 where the per-test list has 0",
+            ),
+            "its failure counted as a pass": (
+                recounted(caught_control(), passed_count=cases, failed_count=0),
+                f"passed_count is {cases} where the per-test list has {cases - 1}",
+            ),
+            "its case listed twice": (
+                {
+                    **relisted(caught_control(), {"name": PLANTED.case, "status": "failed"}),
+                    "failed_count": 2,
+                },
+                f"listed more than once: {PLANTED.case}",
+            ),
+            "another case listed twice": (
+                relisted(caught_control(), {"name": other, "status": "passed"}),
+                f"listed more than once: {other}",
+            ),
+            "its case under a status klt does not report": (
+                unknown,
+                "not a named test with a passed, failed or skipped status",
+            ),
+            "a pass verdict over its failure": ({**caught_control(), "status": "pass"}, "klt status 'pass'"),
+        }
+        for name, (control, complaint) in refused.items():
+            with self.subTest(name=name):
+                run = FakeKlt(envelope(), control)
+                report = self.run_it(run)
+                control_argv = run.calls[1][0]
+                base_dir = Path(control_argv[control_argv.index("--base-dir") + 1])
+                self.assertIn(PLANTED.check, (base_dir / ARTIFACTS / fvr.DETECTIONS).read_text())
+                self.assertEqual((report["status"], report["exit"]), ("fail", 1))
+                self.assertTrue(report["checks"][0]["pass"], report["checks"][0])
+                self.assertFalse(report["checks"][1]["pass"], report["checks"][1])
+                self.assertIn("NOT caught", report["checks"][1]["detail"])
+                self.assertIn(complaint, report["checks"][1]["detail"])
+
     def test_pythonpath_is_not_leaked_into_the_pinned_environment(self):
         run = FakeKlt(envelope(), caught_control())
         with mock.patch.dict(os.environ, {"PYTHONPATH": "/some/other/site-packages"}):
@@ -262,6 +383,26 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(target.read_text(), "previous good record\n")
         self.run_it(FakeKlt(envelope(), envelope(), control_exit=0), write_report=True)
         self.assertEqual(target.read_text(), "previous good record\n")
+
+    def test_a_report_its_own_statuses_contradict_leaves_the_prior_report(self):
+        """Neither a bench whose counts are not the tally of its statuses nor
+        a control whose guarded case was skipped may replace the cited
+        record."""
+        target = self.root / fvr.REPORT
+        target.write_text("previous good record\n")
+        miscounted = recounted(envelope(), passed_count=len(smoke.DIGITAL_CASES) - 1, failed_count=1)
+        runs = {
+            "bench counts contradict its statuses": (FakeKlt(miscounted, caught_control()), 0),
+            "the control's case was skipped": (FakeKlt(envelope(), envelope("fail", skipped=(PLANTED.case,))), 1),
+        }
+        for name, (run, failing) in runs.items():
+            with self.subTest(name=name):
+                report = self.run_it(run, write_report=True)
+                self.assertEqual((report["status"], report["exit"]), ("fail", 1))
+                self.assertEqual([check["pass"] for check in report["checks"]], [index != failing for index in (0, 1)])
+                self.assertNotIn("report_written", report)
+                self.assertEqual(target.read_text(), "previous good record\n")
+                self.assertFalse(target.with_name(target.name + ".tmp").exists())
 
     def test_without_write_report_the_committed_report_is_untouched(self):
         target = self.root / fvr.REPORT
@@ -311,6 +452,26 @@ class RequestTests(unittest.TestCase):
         bench_dir = (REPO_ROOT / "flow" / search_path).resolve().relative_to(REPO_ROOT.resolve())
         resolved.add((bench_dir / f"{self.request['testbench']['module']}.py").as_posix())
         self.assertTrue(resolved <= set(fvr.CONTROL_TREE) | {"rtl/trng_digital.v"}, resolved)
+
+
+class CommittedReportTests(unittest.TestCase):
+    """The envelope the manifest cites passes the check that admits a report
+    for writing, in the shape the pinned ``klt`` actually emits."""
+
+    def setUp(self):
+        self.report = json.loads((REPO_ROOT / fvr.REPORT).read_text(encoding="utf-8"))
+
+    def test_the_committed_report_lists_each_case_once_under_counts_that_agree(self):
+        statuses, problems = fvr.listing(self.report)
+        self.assertEqual(problems, [])
+        self.assertEqual(statuses, dict.fromkeys(smoke.DIGITAL_CASES, "passed"))
+        self.assertTrue(fvr.bench_check(0, self.report, "")["pass"])
+
+    def test_the_committed_report_recounted_is_refused(self):
+        cases = len(smoke.DIGITAL_CASES)
+        check = fvr.bench_check(0, recounted(self.report, passed_count=cases - 1, failed_count=1), "")
+        self.assertFalse(check["pass"], check)
+        self.assertIn("failed_count is 1 where the per-test list has 0", check["detail"])
 
 
 if __name__ == "__main__":

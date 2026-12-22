@@ -660,6 +660,34 @@ class CommittedSignoffEvidenceTests(unittest.TestCase):
         entry = self.manifest["evidence"][ITEM5_KEY]
         self.assertEqual([citation["file"] for citation in entry], [STA_REPORT, FV_REPORT])
 
+    def test_the_readme_states_the_liveness_cutoffs_each_item5_citation_covers(self):
+        """Item 5's two citations are not runs of one configuration: the STA
+        report times the netlist at its own cutoffs, and the functional report
+        runs the RTL at the bench's.  ``signoff/README.md`` must state, on
+        each report's own row, the cutoffs the committed records carry."""
+        sta = json.loads((REPO_ROOT / STA_REPORT).read_text(encoding="utf-8"))
+        timed = sta["provenance"]["input"]["content_hash"]
+        records = {}
+        for path in sorted((VERIFICATION_DIR / "records").glob("*.json")):
+            record = json.loads(path.read_text(encoding="utf-8"))
+            if f"sha256:{record.get('netlist', {}).get('sha256')}" == timed:
+                records[path.name] = record
+        self.assertTrue(records, f"no gate-level record of the netlist {STA_REPORT} times ({timed})")
+        name, record = max(records.items())
+        cutoffs = {
+            STA_REPORT: record["parameters"]["C_LIVE"],
+            FV_REPORT: [int(cutoff) for cutoff in self.fv["environment"]["env"]["TRNG_DIGITAL_C_LIVE"].split(",")],
+        }
+        readme = (REPO_ROOT / "signoff" / "README.md").read_text(encoding="utf-8")
+        self.assertTrue(
+            f"verification/records/{name}" in readme,
+            f"signoff/README.md does not name the timed netlist's gate-level record {name}",
+        )
+        for report, per_ring in cutoffs.items():
+            rows = [line for line in readme.splitlines() if line.startswith(f"| `{report}` |")]
+            self.assertEqual(len(rows), 1, f"{report}: one row of signoff/README.md states its configuration")
+            self.assertIn(f"| `({', '.join(map(str, per_ring))})` |", rows[0])
+
     def test_functional_verification_ran_every_bench_case(self):
         self.assertEqual(
             sorted(test["name"] for test in self.fv["tests"]),

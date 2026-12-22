@@ -18,7 +18,10 @@ included, is `unmet` / `no_evidence`. Exit 3 is the honest verdict of a
 block that is not at T1 yet, and CI accepts it as such rather than as a
 failure. The gate also requires the report to carry the partition boundary
 the manifest declares, at the top level and on every digital and analog T1
-row, and names it in its one-line verdict.
+row, and names it in its one-line verdict. Every T1 row must name one of
+those two partitions: a row with no partition, or an unknown one, fails the
+gate rather than escaping the check, since nothing would then say which
+silicon a credited row covers.
 
 ## The partition boundary
 
@@ -45,7 +48,7 @@ spelled out under "What the grade catches" below.
 | Key | Evidence | Pin | Freshness |
 |---|---|---|---|
 | `1.digital` | `item1-digital-attestation.json`, produced by `klt signoff --attest 1` over `item1-digital-inventory.json`: the three RTL files of `rtl/` as the sources and `flow/trng_digital_synth.v` as the one derived netlist, whose freshness command is the netlist's documented `klt synthesize --check --skip-deck --netlist` | the combined digest of the five bound members (the sources, the netlist and the inventory) | the grader re-hashes every member on every grade |
-| `5.digital` | `flow/sta-report.json` (the three-corner STA of that netlist, [`flow/README.md`](../flow/README.md)) beside `flow/functional-verification-report.json` (the digital bench's 13 cases through the pinned `klt`) | each envelope's own input hash: the netlist for STA, the bench top and the two RTL sources for functional verification | `klt sta --check` and `klt functional-verification --check`, re-derived in CI by `verification/tests/test_signoff_evidence.py` |
+| `5.digital` | `flow/sta-report.json` (the three-corner STA of that netlist, [`flow/README.md`](../flow/README.md)) beside `flow/functional-verification-report.json` (the digital bench's 13 cases on the RTL through the pinned `klt`, at other liveness cutoffs than that netlist's: "Item 5 is provisional" below) | each envelope's own input hash: the netlist for STA, the bench top and the two RTL sources for functional verification | `klt sta --check` and `klt functional-verification --check`, re-derived in CI by `verification/tests/test_signoff_evidence.py` |
 
 Item 1 (digital) is `met` because the attestation passed 5 of 5 checks: three
 sources present, the netlist present and its freshness command exit 0. The
@@ -66,13 +69,34 @@ construction." The performance rows of [`spec/target-spec.md`](../spec/target-sp
 remain `PROPOSED` under DR-0001's partial ratification, so this `met` is
 provisional until they are ratified, and it claims no row.
 
-It is also evidence for one parameter set only. `N = 3`, `K = 4` and the
-other parameters the netlist and the bench carry (`W = 1024`, `C_RCT = 87`,
-`C_APT = 828`, the liveness cutoffs) are bench parameters, the in-file
-defaults of [`rtl/README.md`](../rtl/README.md), not ratified numbers; `N`
-waits on the analog characterization. The STA report and the
-functional-verification report must both be regenerated, and the netlist
-re-attested and every pin in the manifest moved, when `N` is chosen.
+It is also evidence at bench parameters, and its two citations are not runs
+of one configuration. `N = 3`, `K = 4`, `W = 1024`, `C_RCT = 87` and
+`C_APT = 828` are common to both, the in-file defaults of
+[`rtl/README.md`](../rtl/README.md). The per-ring liveness cutoffs `C_LIVE`
+(ring 0, ring 1, ring 2) are not:
+
+| Citation | What was run | `C_LIVE` | Where it is recorded |
+|---|---|---|---|
+| `flow/sta-report.json` | three-corner timing of the netlist `flow/trng_digital_synth.v`, synthesized at the in-file defaults | `(1076, 1076, 1076)` | `parameters: {}` in `flow/synthesize-report.json`, and `parameters.C_LIVE` of that netlist's gate-level record `verification/records/20261220-221732-6b840763.json` |
+| `flow/functional-verification-report.json` | the bench's 13 cases on the RTL, elaborated with the smoke bench's `digital` overrides | `(1076, 639, 87)` | the report's `environment.env.TRNG_DIGITAL_C_LIVE` and its packed `environment.parameters.C_LIVE` |
+
+The qualification length is `L = 1076` in both. Two of the 13 cases,
+`test_block_fault_acceptance_trace` and `test_raw_tap_is_never_gated`, need
+a ring whose cutoff is shorter than `L`, so they cannot be driven at the
+timed netlist's cutoffs ([`verification/README.md`](../verification/README.md#gate-level-run-of-the-digital-bench),
+"The netlist's own parameter set"). The two halves of item 5 therefore do
+not meet on one elaboration: the functional report ran nothing on the
+netlist that was timed, and the shorter cutoffs it exercises were never
+synthesized or timed. The netlist's own functional run is its gate-level
+record, 11 of the 13 cases passed with those two recorded as not
+applicable; it is not a `klt` envelope and the manifest does not cite it.
+
+All of these are bench parameters. `N`, the window `W` and the cutoffs are
+not ratified numbers, and `N` and the per-ring cutoffs wait on the analog
+characterization (`K = 4` is the ratified scope of the spec's `COND` row).
+The STA report and the functional-verification report must both be
+regenerated, and the netlist re-attested and every pin in the manifest
+moved, when `N` is chosen.
 
 ## Reproducing and re-checking
 
@@ -142,6 +166,19 @@ in a scratch clone of the branch at `928bd2e` and reverted after grading.
 The same edits are pinned against mutated copies of the tree in
 `verification/tests/test_signoff_evidence.py`, so CI refuses a checker that
 stops catching them.
+
+Two more controls are about what the gates accept from a report, not about
+the tree. Replayed 2026-12-22 on the branch at `9bf1300` with the checks
+that refuse them:
+
+| Control | Result |
+|---|---|
+| The pinned grader's own output for this manifest, with `partition` and `partition_boundary` removed from the digital item 5 row, through `harness.signoff_check` | one problem naming that row, `partition None is not one of analog, digital`; the unaltered output passes |
+| A functional-verification envelope listing 13 passed cases under counts of 12 passed and 1 failed, through `verification/functional_verification.py --write-report` with `klt` injected | the bench check fails on `failed_count is 1 where the per-test list has 0`, and the report already in place is left untouched |
+| The control's envelope with its guarded case `skipped` instead of `failed`, the bench's detection record present | `NOT caught`; a skipped case was not run. The report in place is left untouched |
+
+They are pinned in `sim/tests/test_signoff_check.py` and
+`verification/tests/test_functional_verification.py`.
 
 ## Adding a citation
 

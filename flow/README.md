@@ -286,8 +286,12 @@ transfer log and detection record, runs the request from the repository
 root and requires every case of the bench to pass. It then runs the
 negative control: the same request with `--base-dir` on a scratch tree under
 `verification/_build/` whose `rtl/trng_digital.v` carries the smoke bench's
-`retrip_off_by_one` fault. `--write-report` writes a passing run's envelope
-to `flow/functional-verification-report.json` and writes nothing on a failed
+`retrip_off_by_one` fault. Both verdicts are read from the per-test
+statuses: each of the 13 cases must be listed exactly once, each count must
+be the tally of the statuses listed, and the control's guarded case must be
+`failed` (a skip is not a detection) with the other 12 `passed`.
+`--write-report` writes a passing run's envelope to
+`flow/functional-verification-report.json` and writes nothing on a failed
 run. The request carries no `_comment`: its bytes are part of its own record
 (`provenance.request_sha256`), so a comment edit would be drift. Its choices
 are recorded here:
@@ -336,10 +340,14 @@ pure-Python equivalent on a cold checkout in
 at the smoke bench's parameter set, as item 5's Digital column names it,
 toward the tracker in #4. It runs on the RTL, not on
 `flow/trng_digital_synth.v`: the netlist's own functional run is the
-gate-level record above. No SDF is annotated, so it is not post-layout
-evidence. The verdict is provisional while the performance rows remain
-`PROPOSED`, and the report must be regenerated when `N` is chosen, because
-its parameter set is the bench's, not a ratified one
+gate-level record above. Its liveness cutoffs, `C_LIVE = (1076, 639, 87)`,
+are also not the `C_LIVE = 1076` on every ring that the netlist was
+synthesized and timed at, so this report and the STA report cited beside it
+for item 5 are evidence for two configurations, not one. No SDF is
+annotated, so it is not post-layout evidence. The verdict is provisional
+while the performance rows remain `PROPOSED`, and the report must be
+regenerated when `N` is chosen, because its parameter set is the bench's,
+not a ratified one
 ([`signoff/README.md`](../signoff/README.md)).
 
 ## Structural power delivery (T1 item 11)

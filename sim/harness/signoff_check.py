@@ -26,6 +26,10 @@ field saying which nets and cells belong to which partition, klayout-tools
 echoed verbatim in the report, at the top level and on every T1 row of a
 declared partition. The grader reports that field and grades nothing on
 it, so :func:`boundary_problems` is what refuses a report that drops it.
+Every T1 row of such a report must also say which partition it grades: a
+row that names neither ``analog`` nor ``digital`` is refused rather than
+left out of the check, because a credited row with no partition cannot be
+read against the boundary at all.
 
 The grader is run through the ``run`` callable so
 :mod:`tests.test_signoff_check` can pin the exit-code contract without the
@@ -58,6 +62,9 @@ EXIT_INVALID_MANIFEST = 1
 EXIT_BELOW_T1 = 3
 RENDER_EXITS = (EXIT_T1, EXIT_BELOW_T1)
 BLOCK_KINDS = ("analog", "digital", "mixed-signal")
+# The two partitions of a ``mixed-signal`` block, the only kind that may
+# declare a boundary: every T1 row of its report is graded for one of them.
+PARTITIONS = ("analog", "digital")
 REPORT_SCHEMA_VERSION = 1
 SATISFIED = ("met", "not_applicable")
 # Row statuses per the pinned contract (``docs/cli/signoff.md``, "items[]
@@ -125,8 +132,18 @@ def boundary_problems(manifest: object, report: object) -> list[str]:
     boundary verbatim, at the top level and on every T1 row of a declared
     partition, and grades nothing on it (klayout-tools ``docs/cli/signoff.md``,
     "The declared partition boundary"). A report that drops or alters it is
-    not a rendering of this manifest. A manifest that declares nothing (or is
-    not an object) is not checked. Empty means clean.
+    not a rendering of this manifest.
+
+    Only a ``mixed-signal`` manifest may declare a boundary, and every T1 row
+    of its report is graded for one partition. So each T1 row must name
+    ``analog`` or ``digital`` and carry exactly what the manifest declares
+    for that side: the declared text, or nothing when the manifest declares
+    only the other side. A row with no valid partition is a problem in
+    itself, never a row to skip -- it could be credited with no way to tell
+    which silicon its evidence covers.
+
+    A manifest that declares nothing (or is not an object) is not checked.
+    Empty means clean.
     """
     declared = manifest.get("partition_boundary") if isinstance(manifest, dict) else None
     if not isinstance(declared, dict) or not declared or not isinstance(report, dict):
@@ -139,11 +156,24 @@ def boundary_problems(manifest: object, report: object) -> list[str]:
         )
     items = report.get("items")
     for index, row in enumerate(items if isinstance(items, list) else []):
-        side = row.get("partition") if isinstance(row, dict) else None
-        if row.get("tier") == "T1" and side in declared and row.get("partition_boundary") != declared[side]:
+        if not isinstance(row, dict) or row.get("tier") != "T1":
+            continue
+        side = row.get("partition")
+        if not isinstance(side, str) or side not in PARTITIONS:
+            problems.append(
+                f"items[{index}] ({row.get('id')!r}) partition {side!r} is not one of "
+                f"{', '.join(PARTITIONS)}, so the declared partition_boundary cannot "
+                "say which silicon the row covers"
+            )
+        elif row.get("partition_boundary") != declared.get(side):
+            wanted = (
+                f"the declared {declared[side]!r}"
+                if side in declared
+                else "absent, as the manifest declares none for that partition"
+            )
             problems.append(
                 f"items[{index}] ({row.get('id')!r} {side}) partition_boundary "
-                f"{row.get('partition_boundary')!r} is not the declared {declared[side]!r}"
+                f"{row.get('partition_boundary')!r} is not {wanted}"
             )
     return problems
 
