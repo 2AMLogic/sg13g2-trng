@@ -17,6 +17,7 @@ import random
 import shutil
 import sys
 import tempfile
+import tracemalloc
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -390,6 +391,22 @@ class IntervalAndCheckTests(unittest.TestCase):
         self.assertAlmostEqual(cold["f_s_max_ring_hz"], cold["f_s_max_planning_hz"])
 
 
+def _transient_bytes(call, *args):
+    """``call(*args)``'s result, and the peak of what the call allocated
+    beyond what is still held when it returns."""
+    already = tracemalloc.is_tracing()
+    if not already:
+        tracemalloc.start()
+    try:
+        tracemalloc.reset_peak()
+        result = call(*args)
+        kept, peak = tracemalloc.get_traced_memory()
+    finally:
+        if not already:
+            tracemalloc.stop()
+    return result, peak - kept
+
+
 class WrdataTests(unittest.TestCase):
     def test_readers_follow_the_scale_columns(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -407,6 +424,74 @@ class WrdataTests(unittest.TestCase):
             cx.write_text("1.0 2.0\n")
             with self.assertRaises(jit.TraceError):
                 bench_mod.read_wrdata_complex(cx)
+
+    def test_rows_end_at_every_line_boundary(self):
+        # A row ends at any line ending and at the separators inside a line
+        # that str.splitlines also breaks at; blank lines and # lines, indented
+        # or not, are not rows; the last row needs no line ending.
+        row = "1.0 10 1.0 20 1.0 30"
+        texts = {
+            repr(sep): f"# head{sep}{row}{sep}{sep} \t {sep}  # indented{sep}{row}{sep}#{sep}{row}"
+            for sep in ("\n", "\r\n", "\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e")
+        }
+        texts["mixed"] = f"{row}\r\n{row}\n{row}\r{row}\x0c{row}\n\r\n{row}"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "t.txt"
+            for name, text in texts.items():
+                with self.subTest(name):
+                    path.write_bytes(text.encode())
+                    n = 6 if name == "mixed" else 3
+                    self.assertEqual(bench_mod.read_wrdata_pairs(path), [[1.0, 30.0]] * n)
+                    self.assertEqual(
+                        bench_mod.read_wrdata_real(path, 3), [[1.0, 10.0, 20.0, 30.0]] * n
+                    )
+                    self.assertEqual(bench_mod.read_wrdata_complex(path), [[1.0, 1.0, 30.0]] * n)
+            path.write_bytes(b"")
+            self.assertEqual(bench_mod.read_wrdata_pairs(path), [])
+            self.assertEqual(bench_mod.read_wrdata_real(path, 3), [])
+            self.assertEqual(bench_mod.read_wrdata_complex(path), [])
+
+    def test_a_bad_row_is_reported_alone(self):
+        # The short row follows a form feed, not a line ending: the message
+        # names that row and nothing of the full row before it.
+        row = "1.0 10 1.0 20 1.0 30"
+        readers = {
+            "pairs": (bench_mod.read_wrdata_pairs, "malformed wrdata row '1.0'"),
+            "real": (lambda p: bench_mod.read_wrdata_real(p, 3), "expected 6 columns, got '1.0'"),
+            "complex": (bench_mod.read_wrdata_complex, "malformed wrdata row '1.0'"),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "t.txt"
+            for name, (read, message) in readers.items():
+                with self.subTest(name):
+                    path.write_bytes(f"{row}\x0c1.0\n{row}\n".encode())
+                    with self.assertRaises(jit.TraceError) as caught:
+                        read(path)
+                    self.assertEqual(str(caught.exception), f"{path}: {message}")
+                    path.write_bytes(f"{row}\nx 10 1.0 20 1.0 30\n".encode())
+                    with self.assertRaisesRegex(ValueError, "could not convert string to float"):
+                        read(path)
+
+    def test_readers_hold_one_row_of_text_at_a_time(self):
+        # A reader that took the file in whole would allocate at least the
+        # file's size beyond the lists it returns; a row at a time stays
+        # within the I/O buffers, far below a file of this size.
+        count = 8000
+        readers = {
+            "pairs": (bench_mod.read_wrdata_pairs, 2),
+            "real": (lambda p: bench_mod.read_wrdata_real(p, 5), 6),
+            "complex": (bench_mod.read_wrdata_complex, 3),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "t.txt"
+            path.write_text((" ".join(["1.250000000e-09"] * 10) + "\n") * count)
+            size = path.stat().st_size
+            self.assertGreater(size, 2**20)
+            for name, (read, width) in readers.items():
+                with self.subTest(name):
+                    rows, transient = _transient_bytes(read, path)
+                    self.assertEqual(rows, [[1.25e-9] * width] * count)
+                    self.assertLess(transient, size)
 
     def test_log_log_interpolation(self):
         xs = [1.0, 10.0, 100.0]

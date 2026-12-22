@@ -56,7 +56,7 @@ import json
 import math
 import shutil
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -125,12 +125,21 @@ class BenchSkipped(Exception):
 # --------------------------------------------------------------------------
 
 
-def _rows(path) -> list[list[str]]:
-    return [
-        line.split()
-        for line in Path(path).read_text().splitlines()
-        if line.split() and not line.split()[0].startswith("#")
-    ]
+def _rows(path) -> Iterator[list[str]]:
+    """The fields of each data row in turn; blank and ``#`` lines are skipped.
+
+    The file is read a line at a time, so a reader holds one row of text
+    beside the numbers it keeps.  Each line still goes through
+    ``splitlines``: a form feed and the other separators that file iteration
+    reads past end a row too, and ``split`` alone would fold them into the
+    neighbouring row.
+    """
+    with Path(path).open() as handle:
+        for physical in handle:
+            for line in physical.splitlines():
+                fields = line.split()
+                if fields and not fields[0].startswith("#"):
+                    yield fields
 
 
 def read_wrdata_pairs(path) -> list[list[float]]:
