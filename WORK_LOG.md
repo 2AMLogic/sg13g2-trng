@@ -12,6 +12,8 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-22
 
+- **PR #55**: test: cite the digital partition's evidence in the signoff manifest
+- **Issue #53** (closed): Cite the digital partition's committed evidence in the signoff manifest and add the missing klt functional-verification report
 - **PR #51**: docs: say why the first throughput record is superseded
 - **Issue #50** (closed): The first throughput record is superseded with no record or text saying why
 - **PR #48**: test: count the netlist's sustained conditioned throughput
