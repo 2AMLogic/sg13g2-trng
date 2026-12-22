@@ -555,16 +555,23 @@ def transient_jobs(bench: Bench, tup: Tuple, na: float) -> list[DeckJob]:
 class DeckOutcome:
     job: DeckJob
     result: runner.PointResult
-    #: collected outputs, name -> path
+    #: The deck's declared outputs as files on disk, name -> path: for a
+    #: ``klt`` run the file ``klt`` collected under the run's ``klt``
+    #: directory, for a local run the file in the deck's own directory.
+    #: Nothing is copied.  A name without a file on disk is absent here and
+    #: named on ``result`` as a missing output.
     files: dict[str, Path] = field(default_factory=dict)
 
 
-def _collect(job: DeckJob, result: runner.PointResult, directory: Path) -> DeckOutcome:
+def _collect(job: DeckJob, result: runner.PointResult, paths: dict) -> DeckOutcome:
+    """``job``'s declared outputs among ``paths`` (name -> where the file was
+    collected).  A requested name whose path is not a file on disk is a
+    missing output, whatever else the result says."""
     files = {}
     missing = []
     for name in job.outputs:
-        path = Path(directory) / name
-        if path.is_file():
+        path = paths.get(name)
+        if path is not None and path.is_file():
             files[name] = path
         else:
             missing.append(name)
@@ -574,6 +581,20 @@ def _collect(job: DeckJob, result: runner.PointResult, directory: Path) -> DeckO
             filter(None, [result.message, "missing output(s): " + ", ".join(missing)])
         )
     return DeckOutcome(job, result, files)
+
+
+def _delivered(outcome: klt_request.UnitOutcome | None, names) -> dict[str, Path]:
+    """Where ``klt sim`` collected a unit's declared ``names``: each name the
+    report lists as an output and the worker did not report missing.  A unit
+    the report does not have delivered nothing; whether the file is on disk
+    is :func:`_collect`'s to check."""
+    if outcome is None:
+        return {}
+    return {
+        name: path
+        for name, path in outcome.outputs.items()
+        if name in names and name not in outcome.missing_outputs
+    }
 
 
 def run_local(
@@ -594,13 +615,14 @@ def run_local(
             extra_subckts=hook,
             **staging,
         )
-        out.append(_collect(job, result, directory))
+        out.append(_collect(job, result, {name: directory / name for name in job.outputs}))
     return out
 
 
 def run_klt(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None, max_workers=None):
     """Every deck as one ``klt sim`` deck-list request; each unit is graded
-    from the captured streams."""
+    from the captured streams and its declared outputs are read where
+    ``klt`` collected them, not copied."""
     workdir = Path(workdir)
     staged = [
         runner.stage_point(job.tb, pdk, job.point, workdir, portable=True, extra_subckts=hook)
@@ -668,20 +690,8 @@ def run_klt(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None, max
             result = runner.result_from_output(
                 deck, outcome.output, outcome.exit_code, outcome.seconds
             )
-        directory = workdir / unit.id
-        for name in unit.outputs:
-            if (
-                outcome is not None
-                and name in outcome.outputs
-                and name not in outcome.missing_outputs
-            ):
-                directory.mkdir(parents=True, exist_ok=True)
-                try:
-                    shutil.copyfile(outcome.outputs[name], directory / name)
-                except OSError:
-                    pass
         result.dispatch = dict(dispatch)
-        out.append(_collect(job, result, directory))
+        out.append(_collect(job, result, _delivered(outcome, job.outputs)))
     return out, dispatch
 
 

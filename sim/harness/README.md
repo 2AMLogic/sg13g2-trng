@@ -663,6 +663,18 @@ request and report (`cal-nominal-klt-request.json`,
 not retained (tens of megabytes per run); the edge times are their recorded
 form.
 
+The scratch workspace holds one copy of each exported waveform: both
+characterization benches read a deck's declared outputs in place. For a
+`klt` run that is the file `klt sim` collected, under
+`<workspace>/<phase>/klt/klt/<corner-id>/` (each phase stages its decks and
+request in `<workspace>/<phase>/klt/` and gives `klt sim` the `klt`
+directory beneath it); for a local run it is the deck's own directory,
+`<workspace>/<phase>/<corner-id>/`. The outcome's file map names that file. A
+requested output that the report does not list as delivered, that the worker
+reported missing or that is not on disk is graded `missing output(s): …` on
+that deck, an `error` every reader refuses, whether or not a file is there.
+(`runner.run_grid` keeps collecting its outputs into `<workspace>/<corner-id>/`.)
+
 **ngspice-47 facts the bench relies on** (measured 2026-12-19):
 
 - `trnoise na nt` breaks the timestep at every `nt` and is smooth in
