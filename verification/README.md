@@ -18,9 +18,14 @@ cocotb testbenches. Recorded results are append-only evidence.
 | `digital/digital_cases.py` | Which cases of the digital bench a parameter set can exercise, with the reason for each it cannot (`inapplicable`), and the constant the raw-tap case is built on. Imported by the bench and by the gate-level runner; needs no cocotb. |
 | `smoke.py` | The digital smoke runner: compiles the RTL with Icarus, runs the four benches and the two planted-fault negative controls, reports JUnit counts. |
 | `gate_level.py` | The gate-level runner: compiles the digital bench with `flow/trng_digital_synth.v` and the `sg13g2_stdcell` Verilog cell models instead of the RTL, after binding the netlist to its synthesis record and the cell models to the pinned PDK release; runs every case the netlist's parameter set can exercise and two planted netlist faults, and appends a JSON record. |
+| `throughput/trng_throughput_bench.v` | The throughput bench top: the netlist behind a clock whose period is a parameter (125 ns or 25 ns), a sample-vector memory, a consumer that holds `data_ready` high or withdraws it for the negative control's stretch, and a cycle-stamped transfer log. |
+| `throughput/test_throughput.py` | The cocotb bench of the throughput count: feeds the whole vector stream with `data_ready` high, reads back the final registers and the bench's ready counters. Runs only inside a simulator (`verification/throughput.py`); `conftest.py` keeps pytest out of this directory. |
+| `throughput.py` | The throughput runner: the `RATE` row's count of accepted words over ≥ 10⁶ sample periods with `data_ready` high on the mapped netlist at 8 MHz and 40 MHz, after the gate-level runner's binding checks; replays the model, compares every transfer cycle for cycle, runs the stalled negative control and appends a JSON record. |
 | `records/` | Append-only gate-level records, one JSON file per run, named `<UTC stamp>-<netlist hash prefix>.json`: what was simulated (hashes, parameter set, PDK release, tool versions) and the result per case. |
+| `records/throughput/` | Append-only throughput records of `throughput.py`, named the same way: the stream, the window and the start-up interval, each clock period's accepted words and rate beside the row's bounds, the control, the hashes and the tool versions. |
 | `tests/` | Hermetic unit tests of the models, the fixture, the bench configurations and the runners (no simulator needed). |
 | `tests/test_gate_level.py` | Hermetic unit tests of the gate-level runner: the netlist binding against a mutated copy of the tree, the PDK resolution against a temporary install, every verdict path against an injected simulator result, the planted faults' anchors, the committed record against the committed tree. |
+| `tests/test_throughput.py` | Hermetic unit tests of the throughput runner: the plan against the model and the conditioner's own function, the rate reading at the bounds' exact boundary, every verdict path against an injected simulator result (a dropped, corrupted or delayed word, a short log, a trip, a withdrawn `data_ready`, a wrong build, a control caught or not), each refusal and skip, and the committed record against the committed tree and the two READMEs that cite it. |
 | `tests/test_flow_evidence.py` | Cold-start freshness and schema tests for the committed `flow/` synthesis and multi-corner STA records (issue #36). Re-derives in pure Python the hash checks of `klt synthesize --check --skip-deck --netlist` and `klt sta --check` — the three RTL sources, the mapped netlist, each corner's Liberty deck — and checks what the two reports claim: a clean structural verdict with no latch warning, a gate-level `sg13g2_*` netlist whose cell counts match the record, the three paired corners in spec order, finite setup and hold slack, and the `klt` build pinned in `layout/toolchain.json`. Needs no `klt`, Yosys, OpenROAD or PDK; negative controls pin each refusal against a mutated copy of the tree. On a host with the PDK, the recorded deck hashes are also checked against the installed Liberty files. |
 
 
@@ -302,6 +307,99 @@ not show is formal equivalence to the RTL, SDF-timed simulation and the two
 inapplicable cases; `flow/README.md` says the same beside the synthesis
 record.
 
+## Sustained throughput on the netlist (the `RATE` row's count)
+
+The `RATE` row's test condition asks for a count of accepted words over
+≥ 10⁶ sample periods with `data_ready` high at 8 MHz (40 MHz for stretch),
+by gate-level simulation of the digital partition. `python3
+verification/throughput.py` takes it on the same netlist and cell models as
+the gate-level run, after the same binding checks and refusals (exit 3, no
+simulator started), and appends a record under `records/throughput/`.
+
+- **Stimulus.** A healthy pseudorandom stream (`digital_model.uniform_samples`,
+  seed 47047: the raw bit and the three ring bits, every bit fair and
+  independent) fed from a reset release on every cycle, `data_ready` high
+  throughout, once at a 125 ns clock and once at 25 ns. The bench top
+  `throughput/trng_throughput_bench.v` generates the clock at the period the
+  runner passes and writes a cycle-stamped transfer log; the cocotb case
+  `throughput/test_throughput.py` feeds the stream and checks only what it
+  can see by itself — the vector memory sized to the stream, the measured
+  clock period, the whole stream fed, the stall applied — then reads back
+  the final registers and the bench's ready counters.
+- **Window.** The model's first accepted word fixes it: the window opens the
+  sample period after that word and spans 7813 blocks of 128 samples,
+  1,000,064 sample periods, the smallest whole number of blocks that is at
+  least 10⁶, and the stream ends on its last cycle. The start-up interval —
+  the sample periods through the first accepted word — is reported apart
+  from the window. Fed from a reset, the core counts the two idle samples
+  the crossings hold before the first fed one, so with `L = 1076` the first
+  word is accepted on cycle 1204 and the interval is 1205 sample periods.
+- **Verdict.** The runner replays `digital_model` once on the same stream
+  with `data_ready` high (the model is cycle-level, so both clock periods
+  and the control share one replay) and requires every transfer of each run
+  to equal the model's on the same cycle, the final registers to be the
+  model's with `fault` low and `trip_count` 0, and the netlist to have seen
+  `data_ready` high on every fed cycle. Each window's words/s and bit/s are
+  then read beside the row's 2.0 Mbit/s floor and 10 Mbit/s stretch — a
+  reading, whatever it comes to, not a verdict. The comparison with each
+  bound is exact, because one word per 128 samples lands on the floor at
+  8 MHz and on the stretch at 40 MHz exactly, where a rounded quotient could
+  fall either side.
+- **Negative control.** A third run of the same build with the consumer's
+  `data_ready` withdrawn for 4000 fed cycles from the middle of the window.
+  That is longer than the two-word FIFO and the gathering block absorb (three
+  blocks), so the conditioner stops admitting samples and words the model
+  accepts in the window go missing. The control is caught only when the
+  transfers before the stall equal the model's, the first differing one lies
+  at or after the stall, at least one window word is missing, the stall was
+  applied as asked, the bench was built as asked and nothing latched. A
+  shorter stall is absorbed and loses no word — a run shifted by a cycle
+  with no word lost is *not* a detection — and neither is a crash, a short
+  log, a compile error or a run that still matches.
+
+**Recorded result** (`records/throughput/20261222-101440-6b840763.json`,
+2026-12-22; netlist sha256 `6b840763…`; cell models `sg13g2_stdcell.v`
+`9c91c531…` and `sg13g2_udp.v` `5491a3ed…` of `ihp-sg13g2` release 0.3.0;
+Icarus Verilog 13.0, cocotb 1.9.2, Python 3.12.3): `pass`.
+
+| Clock period | Accepted words | words/s | bit/s | Beside the row's bounds | Start-up interval |
+|---|---|---|---|---|---|
+| 125 ns (8.0 MHz) | 7813 in 1,000,064 sample periods (0.125008 s) | 62,500 | 2,000,000 | floor 2.0 Mbit/s, met exactly; stretch not | 1205 sample periods, 150.6 µs |
+| 25 ns (40 MHz) | 7813 in the same 1,000,064 cycles (0.0250016 s) | 312,500 | 10,000,000 | floor met; stretch 10 Mbit/s, met exactly | 1205 sample periods, 30.1 µs |
+
+In each run all 7814 transfers — the first word and the window's 7813 —
+equal the model's cycle for cycle, the run ended with `fault` low and
+`trip_count` 0, and the netlist saw `data_ready` high on all 1,001,269 fed
+cycles. The control, a stall of 4000 cycles from cycle 501,237, left 30 of
+the model's 7813 window words missing and was caught. The three runs take
+about four minutes on that host: 73 to 82 s of simulation per run at gate
+level, and about ten for the runner's own replay of the stream.
+
+**What the record is not.** A zero-delay functional count at `N = 3`: the
+cell models' `specify` blocks are compiled and not timed, and no SDF is
+annotated, so the 25 ns run shows nothing about timing at 40 MHz — the
+netlist has been timed only at 8 MHz. The rate is the digital partition's
+conditioning cadence of one 32-bit word per 128 samples multiplied by the
+sample clock, on a healthy pseudorandom stream, not on a simulation of the
+entropy source, and the parameter set is the in-file defaults (bench
+values, not ratified numbers). **The `RATE` row is not met by this record**:
+the row also needs `f_s,max` from `RAW-TAP` to exceed 8.0 MHz for the floor
+and to cover 40 MHz for the stretch. The record's `reading` carries these
+statements, and `flow/README.md` repeats them beside the synthesis record.
+
+Records are append-only: `--record [DIR]` writes
+`DIR/<UTC stamp>-<netlist hash prefix>.json` (default DIR
+`records/throughput`) and refuses to overwrite, and refuses `records/`
+itself, where `tests/test_gate_level.py` would read the newest file as a
+gate-level record. `tests/test_throughput.py` checks the newest throughput
+record against the committed tree with no tools: it is a passed run of the
+committed netlist's hash, names both cell-model hashes and the tool
+versions, was made with the committed bench, models and runner, counts
+7813 words in 7813 blocks of at least 10⁶ periods at both clock periods
+with rates that recompute from the window, saw `data_ready` high on every
+fed cycle with nothing latched, caught the control, and says what it is
+not; both READMEs cite it by name.
+
 ## Test entry points
 
 From the repository root:
@@ -312,6 +410,8 @@ python3 verification/smoke.py                                              # coc
 python3 verification/smoke.py --require-tools --json
 python3 verification/gate_level.py                                         # cocotb + Icarus + the PDK; the netlist at gate level
 python3 verification/gate_level.py --record verification/records           # the same, appending a record
+python3 verification/throughput.py                                         # cocotb + Icarus + the PDK; the RATE row's count at 8 MHz and 40 MHz
+python3 verification/throughput.py --record                                # the same, appending a record under verification/records/throughput
 ```
 
 `tests/` also runs under pytest (`python3 -m pytest verification/tests`).
@@ -330,6 +430,11 @@ that into a failure. A netlist, RTL or PDK that is not what the record
 binds refuses the run with exit 3 before any simulator starts. One test in
 `tests/test_gate_level.py` runs the real gate-level bench and skips when
 cocotb, Icarus or the PDK is absent; the rest need none of them.
+
+The throughput runner shares that discipline: the same skips, refusals and
+`--require-tools`, and a record directory of its own. One test in
+`tests/test_throughput.py` runs the real throughput bench, the control
+included, over a short window and skips likewise; the rest need no tool.
 
 CI runs the benches on every pull request and merge group: the `checks`
 job of `.github/workflows/ci.yml` (the check named `Syntax, unit tests,
