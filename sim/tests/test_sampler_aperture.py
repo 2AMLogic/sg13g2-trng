@@ -296,15 +296,22 @@ def fake_run_point():
 
 
 class FakeFleet:
-    """Answers like ``klt sim`` on the fleet: keeps each unit's outputs and a report."""
+    """Answers like ``klt sim`` on the fleet: keeps each unit's outputs and a report.
 
-    def __init__(self, drop=(), pdk_versions=(), engine_versions=()):
+    ``drop`` names outputs the worker reports missing, ``vanish`` outputs it
+    reports delivered without leaving on disk and ``omit`` units the report
+    leaves out.  ``outdirs`` is where each request was collected."""
+
+    def __init__(self, drop=(), pdk_versions=(), engine_versions=(), vanish=(), omit=()):
         self.drop = drop
+        self.vanish = vanish
+        self.omit = omit
         self.pdk_versions = iter(pdk_versions)
         self.engine_versions = iter(engine_versions)
         self.calls = []
         self.backends = []
         self.pdk_roots = []
+        self.outdirs = []
 
     def __call__(self, request_path, *, backend, outdir, capacity_wait_s, pdk_root=None):
         request_path, outdir = Path(request_path), Path(outdir)
@@ -313,6 +320,7 @@ class FakeFleet:
         self.calls.append(request)
         self.backends.append(backend)
         self.pdk_roots.append(pdk_root)
+        self.outdirs.append(outdir)
         units = []
         for deck in request["decks"]:
             unit_id = deck["id"]
@@ -326,7 +334,8 @@ class FakeFleet:
             (unit_dir / "stderr.bin").write_text("")
             present = [n for n in deck.get("outputs", []) if n not in self.drop]
             for name in present:
-                (unit_dir / name).write_text(wave_text(t, vectors))
+                if name not in self.vanish:
+                    (unit_dir / name).write_text(wave_text(t, vectors))
             units.append(
                 {
                     "id": unit_id,
@@ -346,7 +355,7 @@ class FakeFleet:
         report = {
             "status": "pass",
             "backend": backend,
-            "units": units,
+            "units": [u for u in units if u["id"] not in self.omit],
             "environment": {
                 "engine_version": next(self.engine_versions, "47"),
                 "klt_version": "0.10.7.dev",
@@ -1272,6 +1281,39 @@ class EndToEndTests(unittest.TestCase):
             path = units / f"{phase['phase']}-klt-request.json"
             self.assertEqual(json.loads(path.read_text()), request)
         self.assertIn("`klt sim --backend local-parallel`", self._record_text(report))
+        # One waveform on disk per declared output: the file klt delivered,
+        # which is the file every sweep outcome's map names.
+        workspace = Path(report["scratch_workspace"])
+        delivered = sorted(
+            outdir / d["id"] / name
+            for outdir, call in zip(klt.outdirs, klt.calls)
+            for d in call["decks"]
+            for name in d["outputs"]
+        )
+        payloads = sorted(
+            p
+            for p in workspace.rglob("*")
+            if p.is_file() and p.name in {q.name for q in delivered}
+        )
+        self.assertEqual(payloads, delivered)
+        mapped = [Path(o.files[bench_mod.WAVE_FILE]) for o in report["_outcomes"]]
+        self.assertEqual(len(set(mapped)), len(report["_outcomes"]))
+        self.assertTrue(set(mapped) <= set(delivered))
+
+    def test_local_parallel_results_match_a_local_run(self):
+        local = self._run(tuples="nominal", no_write=True)
+        parallel = self._run(
+            backend=klt_request.LOCAL_PARALLEL,
+            tuples="nominal",
+            max_workers=6,
+            no_write=True,
+            run_point=mock.Mock(side_effect=AssertionError("expected klt execution")),
+            submitter=FakeFleet(),
+        )
+        self.assertEqual(local["status"], "pass", local.get("reason"))
+        self.assertEqual(parallel["status"], "pass", parallel.get("reason"))
+        self.assertEqual(parallel["tuples"], local["tuples"])
+        self.assertEqual(parallel["checks"], local["checks"])
 
     def test_a_sampler_that_never_captures_fails_the_record(self):
         def never_captures(tb, pdk, point, workdir, **kwargs):
@@ -1379,6 +1421,30 @@ class EndToEndTests(unittest.TestCase):
         self.assertFalse((self.sim / bench_mod.EXPERIMENT / "records").exists())
         bundle = self.sim / bench_mod.EXPERIMENT / "corners"
         self.assertTrue(any((b / "INCOMPLETE").is_file() for b in bundle.iterdir()))
+
+    def test_an_absent_waveform_or_unit_fails_the_bench_without_a_record(self):
+        for lost, fleet, reason in (
+            (
+                "listed as delivered but absent on disk",
+                FakeFleet(vanish=(bench_mod.WAVE_FILE,)),
+                "is not ok: missing output(s): wave.txt",
+            ),
+            (
+                "unit absent from the report",
+                FakeFleet(omit=("tt-bare_25c_1.20v",)),
+                "tt-bare_25c_1.20v is not ok: klt sim report has no unit for "
+                "tt-bare_25c_1.20v; missing output(s): wave.txt",
+            ),
+        ):
+            with self.subTest(lost):
+                report = self._run(
+                    backend=None, tuples="nominal", run_point=fake_run_point(), submitter=fleet
+                )
+                self.assertEqual(report["status"], "fail")
+                self.assertIn(reason, report["reason"])
+                self.assertFalse((self.sim / bench_mod.EXPERIMENT / "records").exists())
+                bundle = self.sim / bench_mod.EXPERIMENT / "corners"
+                self.assertTrue(any((b / "INCOMPLETE").is_file() for b in bundle.iterdir()))
 
     def test_missing_pdk_skips_a_disposable_run_and_fails_a_recorded_one(self):
         skipped = self._run(which=lambda name: None, no_write=True)

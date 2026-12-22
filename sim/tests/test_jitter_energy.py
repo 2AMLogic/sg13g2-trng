@@ -148,17 +148,27 @@ def _fake_run_point(sigma_1, period=1.01e-9, sense_sigma=None):
 
 
 class FakeFleet:
-    """Answers like ``klt sim`` on the fleet: keeps each unit's outputs and a report."""
+    """Answers like ``klt sim`` on the fleet: keeps each unit's outputs and a report.
 
-    def __init__(self, drop=()):
+    ``drop`` names outputs the worker reports missing, ``vanish`` outputs it
+    reports delivered without leaving on disk, ``disputed`` outputs it leaves
+    on disk and lists as delivered yet reports missing, and ``omit`` units
+    the report leaves out.  ``outdirs`` is where each request was collected."""
+
+    def __init__(self, drop=(), vanish=(), omit=(), disputed=()):
         self.drop = drop
+        self.vanish = vanish
+        self.omit = omit
+        self.disputed = disputed
         self.calls = []
+        self.outdirs = []
 
     def __call__(self, request_path, *, backend, outdir, capacity_wait_s):
         request_path, outdir = Path(request_path), Path(outdir)
         outdir.mkdir(parents=True, exist_ok=True)
         request = json.loads(request_path.read_text())
         self.calls.append(request)
+        self.outdirs.append(outdir)
         units = []
         for deck in request["decks"]:
             unit_id = deck["id"]
@@ -175,7 +185,8 @@ class FakeFleet:
             (unit_dir / "stderr.bin").write_text("")
             present = [n for n in deck.get("outputs", []) if n not in self.drop]
             for name in present:
-                (unit_dir / name).write_text("0 0\n")
+                if name not in self.vanish:
+                    (unit_dir / name).write_text("0 0\n")
             units.append(
                 {
                     "id": unit_id,
@@ -190,13 +201,17 @@ class FakeFleet:
                     "stdout": f"{unit_id}/stdout.bin",
                     "stderr": f"{unit_id}/stderr.bin",
                     "outputs": present,
-                    "missing_outputs": [n for n in deck.get("outputs", []) if n not in present],
+                    "missing_outputs": [
+                        n
+                        for n in deck.get("outputs", [])
+                        if n not in present or n in self.disputed
+                    ],
                     "diagnostics": [],
                 }
             )
         report = {
             "status": "pass",
-            "units": units,
+            "units": [u for u in units if u["id"] not in self.omit],
             "environment": {
                 "engine_version": "47",
                 "klt_version": "0.10.7.dev",
@@ -606,6 +621,20 @@ class DeckTests(unittest.TestCase):
         self.assertEqual(dispatch["job_id"], "job-abc")
         self.assertEqual(dispatch["resolved"], "batch")
         self.assertTrue(all(o.result.status == "ok" for o in outcomes))
+        # One payload on disk per declared output: the file klt delivered,
+        # which is the file each outcome's map names.
+        declared = [(d["id"], n) for d in fleet.calls[0]["decks"] for n in d["outputs"]]
+        delivered = [fleet.outdirs[0] / unit / name for unit, name in declared]
+        self.assertEqual(
+            sorted(o.files[n] for o in outcomes for n in o.job.outputs), sorted(delivered)
+        )
+        self.assertTrue(all(p.is_file() and p.read_text() for p in delivered))
+        payloads = sorted(
+            p
+            for p in (self.root / "fleet").rglob("*")
+            if p.is_file() and p.name in {name for _, name in declared}
+        )
+        self.assertEqual(payloads, sorted(delivered))
         # A one-deck phase stays local even with a fleet present.
         (_,), single = bench_mod.run_decks(
             jobs[:1],
@@ -619,6 +648,63 @@ class DeckTests(unittest.TestCase):
         )
         self.assertEqual(single["resolved"], "local")
         self.assertEqual(len(fleet.calls), 1)
+
+    def test_an_output_missing_four_ways_is_named_on_its_deck(self):
+        noise, ac = bench_mod.calibration_jobs(self.bench, self.tup)[:2]
+        unit = noise.point.corner_id
+        for k, (lost, fleet, on_disk, message) in enumerate(
+            (
+                (
+                    "reported missing by the worker",
+                    FakeFleet(drop=(bench_mod.NOISE_FILE,)),
+                    False,
+                    "missing output(s): noise.txt",
+                ),
+                (
+                    "listed as delivered but absent on disk",
+                    FakeFleet(vanish=(bench_mod.NOISE_FILE,)),
+                    False,
+                    "missing output(s): noise.txt",
+                ),
+                (
+                    "reported missing though on disk",
+                    FakeFleet(disputed=(bench_mod.NOISE_FILE,)),
+                    True,
+                    "missing output(s): noise.txt",
+                ),
+                (
+                    "its unit absent from the report",
+                    FakeFleet(omit=(unit,)),
+                    True,
+                    f"klt sim report has no unit for {unit}; missing output(s): noise.txt",
+                ),
+            )
+        ):
+            with self.subTest(lost):
+                outcomes, _ = bench_mod.run_decks(
+                    [noise, ac],
+                    self.pdk,
+                    self.root / f"fleet-{k}",
+                    hook=self.hook,
+                    timeout_s=5,
+                    submitter=fleet,
+                    which=lambda n: "/bin/klt",
+                )
+                self.assertEqual(
+                    (fleet.outdirs[0] / unit / bench_mod.NOISE_FILE).is_file(), on_disk
+                )
+                self.assertEqual(outcomes[0].result.status, "error")
+                self.assertEqual(outcomes[0].result.message, message)
+                self.assertEqual(outcomes[0].files, {})
+                # The other deck's output is read where klt delivered it.
+                self.assertEqual(
+                    outcomes[1].files,
+                    {
+                        bench_mod.AC_FILE: fleet.outdirs[0]
+                        / ac.point.corner_id
+                        / bench_mod.AC_FILE
+                    },
+                )
 
     def test_no_klt_refuses_a_fleet_phase(self):
         with self.assertRaises(klt_request.KltMissing):
