@@ -37,6 +37,8 @@ as one ``klt sim`` request. On this host, ``--backend local`` runs ngspice
 directly and ``--backend local-parallel`` runs a klt request per phase.
 The record is append-only under
 ``sim/sampler-aperture/records/`` with its bundle under ``corners/<id>/``.
+The run itself, from the resolved toolchain to the written record, is
+``jitter_energy.BenchRun``, which the jitter-energy bench runs on too.
 
 Noise-free transient SPICE has no thermal noise to widen a metastable
 window: the window measured here is the cell's geometric one (the data
@@ -55,8 +57,6 @@ started holding the old bit.
 
 from __future__ import annotations
 
-import argparse
-import datetime as _dt
 import hashlib
 import json
 import math
@@ -69,26 +69,21 @@ from pathlib import Path
 from . import corners, klt_request, runner, sg13g2
 from . import entropy as entropy_mod
 from . import pdk as pdk_mod
-from . import report as report_mod
 from . import testbench as testbench_mod
-from . import toolchain as toolchain_mod
 from .evidence import BaseExtensions
 from .jitter_energy import (
     BenchError,
-    BenchSkipped,
+    BenchRun,
     DeckOutcome,
     _ANY,
-    _allocate_workspace,
     _corner,
     _exact,
     _int,
     _number,
     _object,
-    _retain,
-    _toolchain,
-    _worker_drift,
+    cli_main,
+    design_hook as design_hook,
     phase_lines,
-    prerequisites,
     read_wrdata_real,
     run_decks,
 )
@@ -844,19 +839,6 @@ def load_bench(path: Path) -> Bench:
 # --------------------------------------------------------------------------
 
 
-def design_hook(design_texts):
-    """``extra_subckts`` hook: the OSDI prelude, then every design netlist's
-    own lines, so each deck is self-contained and fleet-portable."""
-
-    def hook(pdk) -> list[str]:
-        lines = list(sg13g2.osdi_prelude(pdk))
-        for text in design_texts:
-            lines += text.splitlines()
-        return lines
-
-    return hook
-
-
 @dataclass(frozen=True)
 class DeckJob:
     """One deck the bench composes, runs and reads back."""
@@ -1487,10 +1469,8 @@ def run_bench(
     supersedes="",
 ) -> dict:
     """Run the three phases and return the bench report (see :func:`main`)."""
-    sim_dir = Path(sim_dir or SIM_DIR)
-    experiment_dir = sim_dir / EXPERIMENT
-    report: dict = {"experiment": EXPERIMENT, "status": "fail", "exit": EXIT_FAIL}
-    try:
+
+    def tune(bench):
         if max_workers is not None and (
             backend != klt_request.LOCAL_PARALLEL
             or isinstance(max_workers, bool)
@@ -1498,123 +1478,39 @@ def run_bench(
             or max_workers < 1
         ):
             raise BenchError("--max-workers requires --backend local-parallel and a positive integer")
-        bench = load_bench(experiment_dir / testbench_mod.TESTBENCH_DIRNAME / BENCH_FILENAME)
-    except BenchError as exc:
-        report["reason"] = str(exc)
-        report["exit"] = EXIT_USAGE
-        return report
-    if tuples:
-        wanted = (
-            tuples
-            if isinstance(tuples, (list, tuple))
-            else [t.strip() for t in str(tuples).split(",")]
-        )
-        unknown = [t for t in wanted if t not in {x.name for x in bench.tuples}]
-        if unknown or not wanted:
-            raise BenchError(
-                f"unknown tuple(s) {', '.join(unknown)}; known: "
-                f"{', '.join(x.name for x in bench.tuples)}"
-            )
-        bench = replace(bench, tuples=tuple(x for x in bench.tuples if x.name in wanted))
-    report["bench"] = str(bench.source)
-    report["tuples"] = [t.name for t in bench.tuples]
+        return bench
 
-    try:
-        pre = prerequisites(sim_dir, which=which, pdk_finder=pdk_finder, osdi_support=osdi_support)
-        pdk = pre["pdk"]
-        ngspice = ngspice_version()
-        drifts, tc_summary = _toolchain(pdk, ngspice, allow_toolchain_drift)
-    except (pdk_mod.PdkConfigError, toolchain_mod.PinsError, runner.NgspiceMissing) as exc:
-        report["reason"] = str(exc)
-        report["exit"] = EXIT_USAGE
-        return report
-    except BenchSkipped as exc:
-        report["skipped"] = exc.reason
-        report["exit"] = EXIT_OK if no_write else EXIT_FAIL
-        return report
-    if drifts and not allow_toolchain_drift:
-        report["reason"] = toolchain_mod.format_drifts(drifts)
-        report["exit"] = EXIT_DRIFT
-        return report
-    report["pdk"] = pdk.provenance()
-    report["ngspice"] = ngspice
-    report["toolchain"] = tc_summary
-
-    design_texts = [p.read_text() for p in bench.design_netlists]
+    run = BenchRun(
+        EXPERIMENT,
+        sim_dir,
+        workdir,
+        error=ApertureError,
+        run_decks=run_decks,
+        timeout_s=timeout_s,
+        backend=backend,
+        max_workers=max_workers,
+        supersedes=supersedes,
+        allow_toolchain_drift=allow_toolchain_drift,
+        which=which,
+        run_point=run_point,
+        submitter=submitter,
+    )
+    if not run.resolve(
+        load=load_bench,
+        designs=lambda bench: bench.design_netlists,
+        tuples=tuples,
+        no_write=no_write,
+        tune=tune,
+        pdk_finder=pdk_finder,
+        osdi_support=osdi_support,
+        ngspice_version=ngspice_version,
+    ):
+        return run.report
+    bench = run.bench
     design_sha = {
-        p.relative_to(sim_dir.parent).as_posix(): hashlib.sha256(text.encode()).hexdigest()
-        for p, text in zip(bench.design_netlists, design_texts)
+        p.relative_to(run.sim_dir.parent).as_posix(): hashlib.sha256(text.encode()).hexdigest()
+        for p, text in zip(bench.design_netlists, run.design_texts)
     }
-    hook = design_hook(design_texts)
-    started = _dt.datetime.now(_dt.timezone.utc)
-    git = report_mod.git_provenance(sim_dir.parent)
-    parent = workdir or experiment_dir / "_build"
-
-    if no_write:
-        workspace = _allocate_workspace(parent)
-        report["scratch_workspace"] = str(workspace)
-        record_id, bundle = None, None
-    else:
-        record_id, bundle = report_mod.reserve_record_id(
-            sim_dir.parent, experiment_dir, started, git
-        )
-        workspace = _allocate_workspace(parent)
-        report["record_id"] = record_id
-        report["scratch_workspace"] = str(workspace)
-    report["started_utc"] = started.isoformat()
-    dispatches: list[dict] = []
-
-    def phase(name: str, jobs: list[DeckJob]) -> list[DeckOutcome]:
-        outcomes, dispatch = run_decks(
-            jobs,
-            pdk,
-            workspace / name,
-            hook=hook,
-            timeout_s=timeout_s,
-            backend=backend,
-            run_point=run_point,
-            submitter=submitter,
-            which=which,
-            freeze_fragment=True,
-            max_workers=max_workers,
-        )
-        dispatches.append({"phase": name, **dispatch})
-        if bundle is not None:
-            units = bundle / "units"
-            frozen = units / testbench_mod.FROZEN_DIRNAME
-            frozen.mkdir(parents=True, exist_ok=True)
-            for o in outcomes:
-                job = o.job
-                if o.result.deck_path and Path(o.result.deck_path).is_file():
-                    deck_path = Path(o.result.deck_path)
-                    fragment = deck_path.parent / frozen.name / job.tb.netlist.name
-                    if not fragment.is_file():
-                        raise ApertureError(f"{name}: missing staged stimulus {fragment.name}")
-                    destination = frozen / fragment.name
-                    contents = fragment.read_bytes()
-                    if not destination.exists():
-                        destination.write_bytes(contents)
-                    elif destination.read_bytes() != contents:
-                        raise ApertureError(f"{name}: staged stimulus changed: {fragment.name}")
-                    o.result.deck_path = units / (job.point.corner_id + ".spice")
-                    shutil.copyfile(deck_path, o.result.deck_path)
-                    o.result.deck = o.result.deck_path.name
-                log = (
-                    Path(o.result.log_path or "").read_text()
-                    if o.result.log_path and Path(o.result.log_path).is_file()
-                    else ""
-                )
-                if log:
-                    o.result.log_path = _retain(units, job.point.corner_id + ".log", log)
-                    o.result.log = o.result.log_path.name
-            request = workspace / name / "klt" / klt_request.REQUEST_FILENAME
-            klt_dir = workspace / name / "klt" / klt_request.ARTIFACTS_DIRNAME
-            if request.is_file():
-                shutil.copyfile(request, units / f"{name}-{klt_request.REQUEST_FILENAME}")
-                fleet_report = klt_dir / klt_request.REPORT_FILENAME
-                if fleet_report.is_file():
-                    shutil.copyfile(fleet_report, units / f"{name}-{klt_request.REPORT_FILENAME}")
-        return outcomes
 
     lead, observe = bench.clock["lead_s"], bench.clock["observe_s"]
     coarse_step, fine_step = bench.sweep["coarse_step_s"], bench.sweep["fine_step_s"]
@@ -1623,7 +1519,7 @@ def run_bench(
         sweep_outcomes: list[DeckOutcome] = []
         ring_by_tag = {
             o.job.point.corner.name: o
-            for o in phase("ring", [j for tup in bench.tuples for j in ring_jobs(bench, tup)])
+            for o in run.phase("ring", [j for tup in bench.tuples for j in ring_jobs(bench, tup)])
         }
         for tup in bench.tuples:
             prefix = f"{_corner(tup.corner).name}-"
@@ -1641,7 +1537,7 @@ def run_bench(
                 for d in DIRECTIONS
                 for j in sweep_jobs(bench, tup, d, refs[d]["t_data_s"], coarse_offsets(bench), "c")
             ]
-            coarse_out = phase("coarse-" + tup.name, coarse_jobs)
+            coarse_out = run.phase("coarse-" + tup.name, coarse_jobs)
             load = read_load(
                 coarse_out[0], tup, bench, refs["up"]["rise_slew_s"], refs["up"]["fall_slew_s"]
             )
@@ -1667,7 +1563,7 @@ def run_bench(
             }
             fine_out: list[DeckOutcome] = []
             if all(coarse[d]["aperture"] is not None for d in DIRECTIONS):
-                fine_out = phase(
+                fine_out = run.phase(
                     "fine-" + tup.name,
                     [
                         j
@@ -1703,108 +1599,48 @@ def run_bench(
                     bench, tup, bare, refs, static, load, directions, with_fine=bool(fine_out)
                 )
             )
-        report["tuples"] = results
+        run.report["tuples"] = results
     except (ApertureError, klt_request.KltSimError) as exc:
-        report["reason"] = f"{type(exc).__name__}: {exc}"
-        if bundle is not None:
-            report_mod.mark_incomplete(bundle, report["reason"])
-        return report
-
-    drift = [
-        (dispatch["phase"], mismatch)
-        for dispatch in dispatches
-        for mismatch in _worker_drift(tc_summary, dispatch)
-    ]
-    if drift and not allow_toolchain_drift:
-        source = "klt local-parallel" if backend == klt_request.LOCAL_PARALLEL else "fleet worker"
-        report["reason"] = f"{source} toolchain drift: " + "; ".join(
-            f"{name}: {mismatch}" for name, mismatch in drift
-        )
-        report["exit"] = EXIT_DRIFT
-        if bundle is not None:
-            report_mod.mark_incomplete(bundle, report["reason"])
-        return report
-    if drift:
-        worker = toolchain_mod.summary(
-            [mismatch for _, mismatch in drift], tc_summary["pins"], allowed=True
-        )
-        for (name, _), mismatch in zip(drift, worker["drift"]):
-            mismatch["phase"] = name
-        tc_summary = {
-            **tc_summary,
-            "conforms": False,
-            "worker": worker,
-        }
-        report["toolchain"] = tc_summary
-    checks = [c for r in results for c in r["checks"]]
-    ok = all(c["pass"] for c in checks)
-    report["checks"] = checks
-    report["status"] = "pass" if ok else "fail"
-    report["exit"] = EXIT_OK if ok else EXIT_FAIL
-    report["_outcomes"] = sweep_outcomes
-    report["_design_sha"] = design_sha
-    report["_dispatches"] = dispatches
+        return run.aborted(exc)
+    if run.drift_refused():
+        return run.report
+    run.judge([c for r in results for c in r["checks"]])
+    run.report["_outcomes"] = sweep_outcomes
+    run.report["_design_sha"] = design_sha
+    run.report["_dispatches"] = run.dispatches
     if no_write:
-        return report
+        return run.report
 
     # The sweep deck IDs identify individual results. The physical tuples
     # describe process coverage independently of the number of offsets.
     sweep_tb = sweep_outcomes[0].job.tb
     points = [o.job.point for o in sweep_outcomes]
     sweep_results = [o.result for o in sweep_outcomes]
-    record = report_mod.build_record(
+    record = run.build_record(
         sweep_tb,
-        pdk,
         points,
         sweep_results,
-        ngspice,
-        sim_dir.parent,
-        record_id,
-        started.isoformat(),
-        (_dt.datetime.now(_dt.timezone.utc) - started).total_seconds(),
+        render_evidence(run.record_id, design_sha, results, run.dispatches, bench),
         statistical_convention=STATISTICAL_CONVENTION,
         subset_reason=SUBSET_REASON,
-        supersedes=supersedes,
-        git=git,
-        extensions=sweep_tb.evidence,
-        allow_unswept_axes=True,
-        toolchain=tc_summary,
-        evidence_dir=bundle,
         pvt_points=[
             corners.PvtPoint(_corner(tup.corner), tup.temp_c, tup.vdd) for tup in bench.tuples
         ],
     )
-    record["status"] = "characterized" if (ok and record["status"] != "error") else "fail"
-    record["_evidence_lines"] = render_evidence(record_id, design_sha, results, dispatches, bench)
-    report["record"] = record["record_id"]
-    report["status"] = record["status"]
-    report["exit"] = EXIT_OK if record["status"] == "characterized" else EXIT_FAIL
-    try:
-        report_mod.write_record(record, experiment_dir)
-    except report_mod.RecordExists as exc:
-        report["reason"] = str(exc)
-        report["exit"] = EXIT_FAIL
-        return report
-    _retain(
-        bundle / "evidence",
-        f"{EXPERIMENT}.json",
-        json.dumps(
-            {
-                "record_id": record_id,
-                "design_sha256": design_sha,
-                "criterion": CRITERION,
-                "dispatches": dispatches,
-                "toolchain": tc_summary,
-                "bench": str(bench.source.relative_to(sim_dir.parent)),
-                "tuples": results,
-            },
-            indent=2,
-            default=str,
-        ),
+    payload = json.dumps(
+        {
+            "record_id": run.record_id,
+            "design_sha256": design_sha,
+            "criterion": CRITERION,
+            "dispatches": run.dispatches,
+            "toolchain": run.toolchain,
+            "bench": str(bench.source.relative_to(run.sim_dir.parent)),
+            "tuples": results,
+        },
+        indent=2,
+        default=str,
     )
-    _retain(bundle, "design-snapshot.sp", "\n".join(design_texts))
-    report_mod.finalize_bundle(bundle)
-    return report
+    return run.publish(record, [(run.bundle / "evidence" / f"{EXPERIMENT}.json", payload)])
 
 
 # --------------------------------------------------------------------------
@@ -2097,53 +1933,18 @@ def format_report(report: dict) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    return cli_main(
+        argv,
+        run_bench,
+        format_report,
         prog="python3 -m harness.sampler_aperture",
         description="sampler-aperture bench: run the loaded ring, sweep the data-to-clock "
         "offset for a rising and a falling data edge and extract the paired setup/hold "
         "resolution window at the fixed tuples.",
+        timeout_s=DEFAULT_TIMEOUT_S,
+        backends=("auto", "local", klt_request.LOCAL_PARALLEL, "batch"),
+        options=(("--max-workers", dict(type=int, help="worker limit for local-parallel")),),
     )
-    parser.add_argument("--sim-dir", default=None, help="simulate a different sim/ tree")
-    parser.add_argument("--workdir", default=None, help="parent for the scratch workspace")
-    parser.add_argument(
-        "--backend",
-        choices=("auto", "local", klt_request.LOCAL_PARALLEL, "batch"),
-        default="auto",
-        help="where each phase runs: auto keeps one deck local and sends a "
-        "multi-deck phase to the fleet (default), local uses ngspice directly, "
-        "and local-parallel runs klt requests on this host",
-    )
-    parser.add_argument("--max-workers", type=int, help="worker limit for local-parallel")
-    parser.add_argument("--tuples", default=None, help="comma-separated tuple names to run")
-    parser.add_argument("--no-write", action="store_true", help="record nothing")
-    parser.add_argument("--allow-toolchain-drift", action="store_true")
-    parser.add_argument("--timeout-s", type=int, default=DEFAULT_TIMEOUT_S)
-    parser.add_argument("--supersedes", default="", help="record id this run replaces")
-    parser.add_argument("--json", action="store_true", help="print the full report as JSON")
-    args = parser.parse_args(argv)
-    try:
-        report = run_bench(
-            args.sim_dir,
-            args.workdir,
-            backend=None if args.backend == "auto" else args.backend,
-            max_workers=args.max_workers,
-            tuples=args.tuples,
-            no_write=args.no_write,
-            allow_toolchain_drift=args.allow_toolchain_drift,
-            timeout_s=args.timeout_s,
-            supersedes=args.supersedes,
-        )
-    except (BenchError, FileNotFoundError, OSError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return EXIT_USAGE
-    if args.json:
-        print(json.dumps(report, indent=2, default=str))
-    else:
-        if report["exit"] == EXIT_USAGE and "reason" in report:
-            print(f"error: {report['reason']}", file=sys.stderr)
-        else:
-            print(format_report(report))
-    return report["exit"]
 
 
 if __name__ == "__main__":
