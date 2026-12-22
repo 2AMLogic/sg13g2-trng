@@ -89,10 +89,9 @@ def small_plan() -> tp.Plan:
 
 
 def stalled(plan: tp.Plan, stall: tuple[int, int]) -> list[tuple[int, int]]:
-    """A stalled run's transfers, as the netlist gives them: the words
-    before the stall on the model's cycles, the rest pushed past it."""
+    """Model a stall by delaying subsequent transfers, keeping only fed cycles."""
     return [transfer for transfer in plan.transfers if transfer[0] < stall[0]] + [
-        (cycle + stall[1], word) for cycle, word in plan.transfers if cycle >= stall[0]
+        (cycle + stall[1], word) for cycle, word in plan.transfers if stall[0] <= cycle < plan.samples - stall[1]
     ]
 
 
@@ -117,6 +116,7 @@ def clean_results(run: tp.ThroughputRun, plan: tp.Plan, *, transfers=None, final
             "fed_cycles": plan.samples,
             "ready_cycles": plan.samples - low,
             "stall_cycles": low,
+            "accepted_handshakes": len(transfers),
         },
         "settings": settings
         or {"half_period_ns": f"{run.period_ns / 2:g}", "sample_words": plan.samples, "stall_at": run.stall[0], "stall_len": run.stall[1]},
@@ -264,6 +264,7 @@ class VerdictTests(unittest.TestCase):
                 (float(key), period, SMALL, SMALL, SMALL + 1),
             )
             self.assertEqual(entry["rate"], tp.rate(SMALL, SMALL * BLOCK, float(key)))
+            self.assertEqual(entry["accepted_handshakes"], entry["transfers"])
             self.assertEqual(entry["final"], {"fault": 0, "fault_src": 0, "trip_count": 0})
             self.assertEqual((entry["fed_cycles"], entry["ready_cycles"], entry["data_ready_low_cycles"]), (self.plan.samples, self.plan.samples, 0))
             self.assertEqual(
@@ -277,7 +278,8 @@ class VerdictTests(unittest.TestCase):
         self.assertTrue(control["caught"])
         self.assertEqual((control["stall_at"], control["stall_len"]), tp.control_stall(self.plan))
         self.assertGreaterEqual(control["missing"], 1)
-        self.assertGreaterEqual(control["first_cycle"], control["stall_at"])
+        self.assertEqual(control["first_cycle"], next(cycle for cycle, _ in self.plan.transfers if cycle >= control["stall_at"]))
+        self.assertEqual(control["accepted_handshakes"], control["transfers"])
         self.assertIn("stall of 2048 cycles from cycle", check(report, "throughput_negative_control")["detail"])
         self.assertEqual(report["netlist"]["sha256"], gl.sha256_file(REPO_ROOT / gl.NETLIST))
         self.assertEqual(report["parameters"]["C_LIVE"], [1076, 1076, 1076])
@@ -325,7 +327,7 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual((report["status"], report["exit"]), ("fail", 1))
         for name in ("throughput_125ns", "throughput_25ns"):
             self.assertFalse(check(report, name)["pass"])
-            self.assertIn(f"the transfer on cycle {plan.transfers[21][0]} differs from the model's", check(report, name)["detail"])
+            self.assertIn(f"the transfer on cycle {plan.transfers[20][0]} differs from the model's", check(report, name)["detail"])
             self.assertIn("accepted words in the window", check(report, name)["detail"])
             self.assertIn("63, the model 64", check(report, name)["detail"])
         self.assertEqual(report["runs"]["125"]["accepted"], 63)
@@ -335,7 +337,7 @@ class VerdictTests(unittest.TestCase):
         head, tail, word = list(plan.transfers)[:10], list(plan.transfers)[11:], plan.transfers[10]
         for label, changed, cycle in (
             ("corrupted", (word[0], word[1] ^ 1), word[0]),
-            ("delayed", (word[0] + 5, word[1]), word[0] + 5),
+            ("delayed", (word[0] + 5, word[1]), word[0]),
             ("early", (word[0] - 1, word[1]), word[0] - 1),
         ):
             with self.subTest(label=label):
@@ -349,7 +351,20 @@ class VerdictTests(unittest.TestCase):
         report = self.run_throughput(FakeSimulator(clean=lambda r, run, p: {**r, "transfers": plan.transfers[:-3]}))
         self.assertEqual(report["negative_control"]["caught"], True)
         self.assertEqual(report["exit"], 1)
-        self.assertIn(f"the transfer on cycle {plan.transfers[-3][0]} differs", check(report, "throughput_125ns")["detail"])
+        detail = check(report, "throughput_125ns")["detail"]
+        self.assertIn(f"the transfer on cycle {plan.transfers[-3][0]} differs", detail)
+        self.assertIn("transfer log has 62 entries, bench counted 65 accepted handshakes", detail)
+
+    def test_the_handshake_count_rejects_a_truncated_control_log(self):
+        stall_at, _ = tp.control_stall(self.plan)
+
+        def truncate(results, run, plan):
+            return {**results, "transfers": [entry for entry in results["transfers"] if entry[0] < stall_at]}
+
+        report = self.run_throughput(FakeSimulator(control=truncate))
+        self.assertEqual(report["exit"], 1)
+        self.assertFalse(report["negative_control"]["caught"])
+        self.assertIn("transfer log has 33 entries, bench counted 49 accepted handshakes", check(report, "throughput_negative_control")["detail"])
 
     def test_an_extra_word_fails_the_run(self):
         plan = self.plan
@@ -417,6 +432,17 @@ class VerdictTests(unittest.TestCase):
                 detail = check(report, "throughput_125ns")["detail"]
                 self.assertIn(needle, detail)
 
+    def test_text_cli_reports_no_junit_and_unavailable_measurements(self):
+        diagnostic = "cocotb wrote no JUnit report"
+        report = self.run_throughput(FakeSimulator(clean={"cases": {}, "detail": diagnostic}))
+        out = io.StringIO()
+        with mock.patch.object(tp, "run_throughput", return_value=report), contextlib.redirect_stdout(out):
+            self.assertEqual(tp.main([]), 1)
+        output = out.getvalue()
+        self.assertIn(diagnostic, output)
+        self.assertIn("throughput unavailable; final registers unavailable; wall time unavailable", output)
+        self.assertTrue(output.endswith("RESULT: FAIL\n"))
+
     def test_the_control_must_fail_the_comparison_the_way_it_intends(self):
         plan = self.plan
         stall = tp.control_stall(plan)
@@ -424,15 +450,21 @@ class VerdictTests(unittest.TestCase):
         self.run_throughput(clean)
         control_run = clean.runs[2]
         stalled_results = clean_results(control_run, plan)
-        first = next(cycle for cycle, _ in plan.transfers if cycle >= stall[0]) + stall[1]
+        first = next(cycle for cycle, _ in plan.transfers if cycle >= stall[0])
         self.assertIn(f"the transfer on cycle {first} differs", tp.words_check(stalled_results, plan, period_ns=125.0, stall=stall)["detail"])
         fourth = plan.transfers[3]
         before_stall = list(plan.transfers)[:3] + [(fourth[0] + 1, fourth[1])] + list(plan.transfers)[4:]
+        missing_before_stall = [entry for entry in plan.transfers if entry[0] != stall[0] - 1]
         shifted = [(c + 1, w) if stall[0] <= c < stall[0] + 8 * BLOCK else (c, w) for c, w in plan.transfers]
         for label, results, needle in (
             ("unstalled", clean_results(control_run, plan, transfers=plan.transfers), "every transfer still equals the model's"),
             ("crashed", {"cases": {}, "detections": [], "detail": "cocotb wrote no JUnit report"}, "cocotb wrote no JUnit report"),
             ("differs before the stall", clean_results(control_run, plan, transfers=before_stall), "differ from the model before the stall"),
+            (
+                "missing transfer just before the stall",
+                clean_results(control_run, plan, transfers=missing_before_stall),
+                f"differ from the model before the stall (cycle {stall[0] - 1} < {stall[0]})",
+            ),
             ("words shifted, none lost", clean_results(control_run, plan, transfers=shifted), "none missing"),
             ("stall not applied", clean_results(control_run, plan, low=0), "saw data_ready low on 0 fed cycles"),
             ("stall too short", clean_results(control_run, plan, low=100), "saw data_ready low on 100 fed cycles"),
@@ -461,8 +493,7 @@ class VerdictTests(unittest.TestCase):
                 self.assertFalse(report["negative_control"]["caught"])
 
     def test_a_control_whose_words_are_only_delayed_past_the_window_is_caught(self):
-        """The netlist's own answer to a long stall: the words before it on
-        the model's cycles, every later word pushed past the window."""
+        """Delays can move some words out of the counting window."""
         plan = self.plan
         stall = tp.control_stall(plan)
         report = self.run_throughput(FakeSimulator())
@@ -531,6 +562,9 @@ class VerdictTests(unittest.TestCase):
             log.write_text("1204 d19870f3\n1332 b691d3g\n")
             with self.assertRaisesRegex(ValueError, r"transfers.txt:2: malformed transfer line '1332 b691d3g'"):
                 tp.parse_transfers(log)
+            log.write_text("1332 b691d3fa\n1204 d19870f3\n")
+            with self.assertRaisesRegex(ValueError, r"transfers.txt:2: transfer cycles must strictly increase"):
+                tp.parse_transfers(log)
             sim = Path(scratch) / "simulator.log"
             sim.write_text(
                 "trng_throughput_bench: half_period_ns 12.5 sample_words 1001269 stall_at 501237 stall_len 4000\n"
@@ -583,6 +617,7 @@ class RecordTests(unittest.TestCase):
             self.assertEqual(entry["rate"]["meets_floor"], True)
         self.assertEqual(record["runs"]["25"]["rate"]["meets_stretch"], True)
         self.assertTrue(record["negative_control"]["caught"])
+        self.assertEqual(record["negative_control"]["first_cycle"], 501_300)
         self.assertEqual(record["pdk"]["release"], json.loads((REPO_ROOT / gl.SIM_TOOLCHAIN).read_text())["pdk_version"])
         for source in record["bench"]["sources"]:
             self.assertEqual(source["sha256"], gl.sha256_file(REPO_ROOT / source["path"]), source["path"])
@@ -627,6 +662,8 @@ class RecordTests(unittest.TestCase):
             (lambda r: r["runs"].pop("25"), "runs are"),
             (lambda r: r["runs"]["125"].update(accepted=7812), "accepted 7812"),
             (lambda r: r["runs"]["125"].update(transfers=7813), "7813 transfers"),
+            (lambda r: r["runs"]["125"].update(accepted_handshakes=7813), "7813 accepted handshakes"),
+            (lambda r: r["runs"]["25"].update(period_measured_ns=125), "measured period is 125 ns, expected 25 ns"),
             (lambda r: r["runs"]["125"]["rate"].update(meets_floor=False), "rate is"),
             (lambda r: r["runs"]["125"].update(final={"fault": 1, "fault_src": 1, "trip_count": 0}), "final registers"),
             (lambda r: r["runs"]["125"].update(ready_cycles=1_001_268, data_ready_low_cycles=1), "data_ready"),
@@ -634,6 +671,7 @@ class RecordTests(unittest.TestCase):
             (lambda r: r["negative_control"].update(caught=False), "not caught"),
             (lambda r: r["negative_control"].update(stall_len=100), "negative control is"),
             (lambda r: r["negative_control"].pop("missing"), "missing words"),
+            (lambda r: r["negative_control"].update(accepted_handshakes=0), "negative control transfer log length"),
             (lambda r: r["negative_control"].update(first_cycle=1), "before its stall"),
             (lambda r: r["reading"].pop(0), "reading does not say"),
             (flunk_check, "did not pass"),
@@ -667,11 +705,14 @@ class RealThroughputTests(unittest.TestCase):
         self.assertEqual(report["exit"], 0, json.dumps(report["checks"], indent=1))
         for entry in report["runs"].values():
             self.assertEqual(entry["period_measured_ns"], entry["period_ns"])
+            self.assertEqual(entry["accepted_handshakes"], entry["transfers"])
             edges = entry["fed_cycles"] + 1 + tp.PERIOD_EDGES + 1
             self.assertLess(abs(entry["sim_time_ns"] - (edges * entry["period_ns"] + 2)), 0.5)
         self.assertEqual(report["compiler"]["other"], 0)
         self.assertGreater(report["compiler"]["ifnone_edge_sensitive_path"], 0)
         self.assertTrue(report["negative_control"]["caught"])
+        control = report["negative_control"]
+        self.assertEqual(control["accepted_handshakes"], control["transfers"])
 
 
 if __name__ == "__main__":

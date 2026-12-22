@@ -7,7 +7,7 @@ its 40 MHz stretch), a sample-vector memory loaded from the runner's file,
 a consumer that holds ``data_ready`` high and a cycle-stamped transfer log.
 The case feeds the whole vector stream at the simulator's clock rate,
 ``data_ready`` high throughout, reads the final registers and the bench's
-ready counters back, closes the log and writes what it read.
+ready and handshake counters back, closes the log and writes what it read.
 
 The verdict is the runner's (``verification/throughput.py``): it replays
 the normative model (``verification/digital_model.py``) on the same stream
@@ -91,7 +91,7 @@ def _parameter(handle) -> int:
 async def test_sustained_throughput(dut):
     """Feed the whole vector stream with ``data_ready`` high at the given
     clock period; collect the transfers, the final registers and the ready
-    counters for the runner to compare with the model.
+    and handshake counters for the runner to compare with the model.
 
     The clock period is measured across ``PERIOD_EDGES`` edges while the
     DUT is held in reset, so the bench top's cycle counter still starts at
@@ -135,6 +135,7 @@ async def test_sustained_throughput(dut):
         "fed_cycles": _resolve(dut.fed_cycles),
         "ready_cycles": _resolve(dut.ready_cycles),
         "stall_cycles": _resolve(dut.stall_cycles),
+        "accepted_handshakes": _resolve(dut.accepted_handshakes),
         "stall_at": STALL_AT,
         "stall_len": STALL_LEN,
         "sim_time_steps": int(get_sim_time()),

@@ -36,6 +36,9 @@
 //            the fed edges so far, and among them those on which the DUT
 //            saw data_ready high and low. The bench reads them back so the
 //            record states the condition it measured.
+//   accepted_handshakes
+//            the accepted words on fed edges, counted independently of
+//            whether the transfer log is open.
 //
 // SAMPLE_WORDS sizes the vector memory; the runner sets it to the length of
 // the vector file it writes, so that the file fills the memory exactly.
@@ -69,7 +72,8 @@ module trng_throughput_bench #(
     output wire [15:0] trip_count,
     output wire [31:0] fed_cycles,
     output wire [31:0] ready_cycles,
-    output wire [31:0] stall_cycles
+    output wire [31:0] stall_cycles,
+    output wire [31:0] accepted_handshakes
 );
 
     reg clk;
@@ -131,13 +135,17 @@ module trng_throughput_bench #(
     wire stall     = (stall_len > 0) && (cycle >= stall_at) && (cycle < stall_at + stall_len);
     wire ready_eff = data_ready && !stall;
 
-    reg [31:0] fed_count   = 32'd0;
-    reg [31:0] ready_count = 32'd0;
-    reg [31:0] stall_count = 32'd0;
+    reg [31:0] fed_count      = 32'd0;
+    reg [31:0] ready_count    = 32'd0;
+    reg [31:0] stall_count    = 32'd0;
+    reg [31:0] accepted_count = 32'd0;
 
     always @(posedge clk) begin
-        if (data_valid && ready_eff && feed && fed && log_fd != 0) $fdisplay(log_fd, "%0d %08x", cycle, data);
         if (feed && fed) begin
+            if (data_valid && ready_eff) begin
+                accepted_count <= accepted_count + 1'b1;
+                if (log_fd != 0) $fdisplay(log_fd, "%0d %08x", cycle, data);
+            end
             fed_count <= fed_count + 1'b1;
             if (ready_eff) ready_count <= ready_count + 1'b1;
             else stall_count <= stall_count + 1'b1;
@@ -147,6 +155,7 @@ module trng_throughput_bench #(
     assign fed_cycles   = fed_count;
     assign ready_cycles = ready_count;
     assign stall_cycles = stall_count;
+    assign accepted_handshakes = accepted_count;
 
     always @(posedge close_log) begin
         if (log_fd != 0) begin

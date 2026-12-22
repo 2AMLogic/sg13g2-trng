@@ -379,18 +379,27 @@ def words_check(results: Mapping, plan_: Plan, *, period_ns: float, stall: tuple
     details.extend(_settings_problems(results, plan_, period_ns, stall))
     start, end = plan_.window_start, plan_.window_end
     got = results.get("transfers")
+    observed = results.get("observed") or {}
+    handshakes = _count(observed.get("accepted_handshakes"))
+    log_problem = None
     accepted = expected = missing = 0
     first: int | None = None
     if got is None:
-        details.append("no transfer log: the run did not complete")
+        log_problem = "no transfer log: the run did not complete"
     else:
         got = [tuple(transfer) for transfer in got]
+        if handshakes is None:
+            log_problem = "accepted handshake count unavailable"
+        elif len(got) != handshakes:
+            log_problem = f"transfer log has {len(got)} entries, bench counted {handshakes} accepted handshakes"
         accepted = sum(start <= cycle <= end for cycle, _ in got)
         expected = sum(start <= cycle <= end for cycle, _ in plan_.transfers)
         missing = max(0, expected - accepted)
         for got_transfer, transfer in zip_longest(got, plan_.transfers):
             if got_transfer != transfer:
-                first = (got_transfer or transfer)[0]
+                # Either stream can expose the first difference. For a
+                # missing word the model's cycle precedes the next log entry.
+                first = min(item[0] for item in (got_transfer, transfer) if item is not None)
                 break
         if first is not None:
             details.append(
@@ -399,7 +408,8 @@ def words_check(results: Mapping, plan_: Plan, *, period_ns: float, stall: tuple
             )
         if accepted != expected:
             details.append(f"accepted words in the window (cycles {start} to {end}): {accepted}, the model {expected}")
-    observed = results.get("observed") or {}
+    if log_problem is not None:
+        details.append(log_problem)
     final = observed.get("final")
     want = {"fault": int(plan_.model_final[0]), "fault_src": plan_.model_final[1], "trip_count": plan_.model_final[2]}
     if final != want:
@@ -427,6 +437,7 @@ def words_check(results: Mapping, plan_: Plan, *, period_ns: float, stall: tuple
         "missing": missing,
         "first_cycle": first,
         "observed": observed,
+        "log_problem": log_problem,
     }
 
 
@@ -437,10 +448,12 @@ def caught(results: Mapping, plan_: Plan, stall: tuple[int, int]) -> dict:
     before the stall, loses no word in the window, did not see the stall or
     ended with anything latched is not a detection."""
     comparison = words_check(results, plan_, period_ns=CONTROL.period_ns, stall=stall)
-    observed = results.get("observed") or {}
+    observed = comparison["observed"]
     reasons = []
-    if "transfers" not in results:
-        reasons.append(results.get("detail") or "no transfer log: the run did not complete")
+    if results.get("detail"):
+        reasons.append(results["detail"])
+    if comparison["log_problem"]:
+        reasons.append(comparison["log_problem"])
     else:
         if comparison["first_cycle"] is None:
             reasons.append("every transfer still equals the model's")
@@ -471,6 +484,8 @@ def caught(results: Mapping, plan_: Plan, stall: tuple[int, int]) -> dict:
         "accepted": comparison["accepted"],
         "expected": comparison["expected"],
         "first_cycle": comparison["first_cycle"],
+        "transfers": len(results["transfers"]),
+        "accepted_handshakes": observed["accepted_handshakes"],
     }
 
 
@@ -488,7 +503,10 @@ def parse_transfers(path: Path) -> list[tuple[int, int]]:
         match = TRANSFER.match(line)
         if match is None:
             raise ValueError(f"{Path(path).name}:{number}: malformed transfer line {line!r}")
-        transfers.append((int(match.group(1)), int(match.group(2), 16)))
+        cycle = int(match.group(1))
+        if transfers and cycle <= transfers[-1][0]:
+            raise ValueError(f"{Path(path).name}:{number}: transfer cycles must strictly increase")
+        transfers.append((cycle, int(match.group(2), 16)))
     return transfers
 
 
@@ -603,6 +621,7 @@ def _run_entry(results: Mapping, check: Mapping, period: Period, plan_: Plan) ->
         "clock_mhz": period.mhz,
         "condition": "data_ready high on every fed cycle",
         "transfers": len(results["transfers"]) if "transfers" in results else None,
+        "accepted_handshakes": observed.get("accepted_handshakes"),
         "accepted": check["accepted"],
         "expected": check["expected"],
         "rate": rate(check["accepted"], plan_.window_periods, period.period_ns),
@@ -741,7 +760,7 @@ def run_throughput(
         "stall_at": stall[0],
         "stall_len": stall[1],
         "caught": control["pass"],
-        **{key: control[key] for key in ("missing", "accepted", "expected", "first_cycle") if key in control},
+        **{key: control[key] for key in ("missing", "accepted", "expected", "first_cycle", "transfers", "accepted_handshakes") if key in control},
     }
     report["checks"].append({"name": "throughput_negative_control", "pass": control["pass"], "detail": control["detail"]})
 
@@ -851,6 +870,9 @@ def record_problems(report: dict, root: Path = REPO_ROOT) -> list[str]:
         )
     if _count(control.get("missing")) is None or control["missing"] < 1:
         problems.append(f"negative control missing words is {control.get('missing')!r}")
+    transfers = _count(control.get("transfers"))
+    if transfers is None or transfers != _count(control.get("accepted_handshakes")):
+        problems.append("negative control transfer log length does not match the accepted handshake count")
     control_stall_at = _count(control.get("stall_at"))
     if _count(control.get("first_cycle")) is None or control_stall_at is None or control["first_cycle"] < control_stall_at:
         problems.append(f"negative control first_cycle is {control.get('first_cycle')!r}, before its stall at {control.get('stall_at')!r}")
@@ -876,12 +898,16 @@ def _run_problems(entry: Mapping, period: Period, block: int, blocks: int, first
     problems = []
     if (entry.get("period_ns"), entry.get("clock_mhz")) != (period.period_ns, period.mhz):
         problems.append(f"period is {entry.get('period_ns')!r} ns / {entry.get('clock_mhz')!r} MHz, not {period.period_ns:g} ns / {period.mhz:g} MHz")
+    if entry.get("period_measured_ns") != period.period_ns:
+        problems.append(f"measured period is {entry.get('period_measured_ns')!r} ns, expected {period.period_ns:g} ns")
     accepted, expected = entry.get("accepted"), entry.get("expected")
     if (accepted, expected) != (blocks, blocks) or entry.get("transfers") != blocks + 1:
         problems.append(
             f"accepted {accepted} of {expected} in the window and {entry.get('transfers')} transfers over the run, "
             f"not {blocks} of {blocks} and {blocks + 1}"
         )
+    if entry.get("accepted_handshakes") != blocks + 1:
+        problems.append(f"bench counted {entry.get('accepted_handshakes')!r} accepted handshakes, expected {blocks + 1}")
     if entry.get("rate") != rate(blocks, blocks * block, period.period_ns):
         problems.append(f"rate is {entry.get('rate')!r}, not the {blocks} accepted words over {blocks * block} periods of {period.period_ns:g} ns")
     if entry.get("final") != {"fault": 0, "fault_src": 0, "trip_count": 0}:
@@ -937,13 +963,21 @@ def format_report(report: dict, logs: Mapping[str, str] | None = None) -> str:
         )
     for entry in (report.get("runs") or {}).values():
         rate_ = entry["rate"]
+        rate_text = "throughput unavailable"
+        if entry["transfers"] is not None:
+            rate_text = (
+                f"{entry['accepted']} accepted words, {rate_['words_per_s']:.3f} words/s, "
+                f"{rate_['bits_per_s']:,.1f} bit/s = {rate_['mbit_s']:.6f} Mbit/s; "
+                f"floor {rate_['floor_mbit_s']} Mbit/s {'met' if rate_['meets_floor'] else 'NOT met'}, "
+                f"stretch {rate_['stretch_mbit_s']} Mbit/s {'met' if rate_['meets_stretch'] else 'NOT met'}; "
+                f"start-up {entry['startup']['sample_periods']} periods = {entry['startup']['us']} us"
+            )
+        final = entry["final"]
+        final_text = "final registers unavailable" if final is None else f"fault {final['fault']}, trip_count {final['trip_count']}"
+        wall = entry["wall_time_s"]
+        wall_text = "wall time unavailable" if wall is None else f"{wall:.1f} s wall"
         lines.append(
-            f"{entry['period_ns']:g} ns ({entry['clock_mhz']:g} MHz, {entry['label']}): {entry['accepted']} accepted words, "
-            f"{rate_['words_per_s']:.3f} words/s, {rate_['bits_per_s']:,.1f} bit/s = {rate_['mbit_s']:.6f} Mbit/s; "
-            f"floor {rate_['floor_mbit_s']} Mbit/s "
-            f"{'met' if rate_['meets_floor'] else 'NOT met'}, stretch {rate_['stretch_mbit_s']} Mbit/s "
-            f"{'met' if rate_['meets_stretch'] else 'NOT met'}; start-up {entry['startup']['sample_periods']} periods = {entry['startup']['us']} us; "
-            f"fault {entry['final']['fault']}, trip_count {entry['final']['trip_count']}; {entry['wall_time_s']:.1f} s wall"
+            f"{entry['period_ns']:g} ns ({entry['clock_mhz']:g} MHz, {entry['label']}): {rate_text}; {final_text}; {wall_text}"
         )
     control = report.get("negative_control")
     if control:

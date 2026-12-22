@@ -130,7 +130,7 @@ samples, the smallest whole number of blocks that is at least 10⁶); the
 start-up interval through that first word is read apart from it.
 `verification/README.md`, "Sustained throughput on the netlist", has the
 bench, the window and the negative control. **Recorded result**
-(`verification/records/throughput/20261222-101440-6b840763.json`,
+(`verification/records/throughput/20261222-112809-6b840763.json`,
 2026-12-22; netlist sha256 `6b840763…`, the same two cell models; Icarus
 Verilog 13.0, cocotb 1.9.2, Python 3.12.3, zero delay):
 
@@ -146,8 +146,9 @@ release (seed 47047, 1,001,269 samples), the run ends with `fault` low and
 1,001,269 fed cycles. The negative control — the same build with the
 consumer withdrawing `data_ready` for 4000 fed cycles (about 31 blocks, so
 the two-word FIFO and the gathering block fill and the conditioner admits
-nothing more) from cycle 501,237 — fails the words check as intended: 30
-of the model's 7813 window words are missing.
+nothing more) from cycle 501,237. The first missing transfer is at cycle
+501,300, and 30 of the model's 7813 window words are missing. The log
+matches the bench's independent count of 7784 accepted handshakes.
 
 **What this count is.** A zero-delay functional count at `N = 3`: the
 cell models' `specify` blocks are compiled and not timed, and no SDF is

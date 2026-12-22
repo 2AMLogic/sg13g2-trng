@@ -19,7 +19,7 @@ cocotb testbenches. Recorded results are append-only evidence.
 | `smoke.py` | The digital smoke runner: compiles the RTL with Icarus, runs the four benches and the two planted-fault negative controls, reports JUnit counts. |
 | `gate_level.py` | The gate-level runner: compiles the digital bench with `flow/trng_digital_synth.v` and the `sg13g2_stdcell` Verilog cell models instead of the RTL, after binding the netlist to its synthesis record and the cell models to the pinned PDK release; runs every case the netlist's parameter set can exercise and two planted netlist faults, and appends a JSON record. |
 | `throughput/trng_throughput_bench.v` | The throughput bench top: the netlist behind a clock whose period is a parameter (125 ns or 25 ns), a sample-vector memory, a consumer that holds `data_ready` high or withdraws it for the negative control's stretch, and a cycle-stamped transfer log. |
-| `throughput/test_throughput.py` | The cocotb bench of the throughput count: feeds the whole vector stream with `data_ready` high, reads back the final registers and the bench's ready counters. Runs only inside a simulator (`verification/throughput.py`); `conftest.py` keeps pytest out of this directory. |
+| `throughput/test_throughput.py` | The cocotb bench of the throughput count. Feeds the vector stream, then reads the final registers, ready counters and accepted handshake count. Runs through `verification/throughput.py` inside the simulator. `conftest.py` keeps pytest out of this directory. |
 | `throughput.py` | The throughput runner: the `RATE` row's count of accepted words over ≥ 10⁶ sample periods with `data_ready` high on the mapped netlist at 8 MHz and 40 MHz, after the gate-level runner's binding checks; replays the model, compares every transfer cycle for cycle, runs the stalled negative control and appends a JSON record. |
 | `records/` | Append-only gate-level records, one JSON file per run, named `<UTC stamp>-<netlist hash prefix>.json`: what was simulated (hashes, parameter set, PDK release, tool versions) and the result per case. |
 | `records/throughput/` | Append-only throughput records of `throughput.py`, named the same way: the stream, the window and the start-up interval, each clock period's accepted words and rate beside the row's bounds, the control, the hashes and the tool versions. |
@@ -325,7 +325,9 @@ simulator started), and appends a record under `records/throughput/`.
   `throughput/test_throughput.py` feeds the stream and checks only what it
   can see by itself — the vector memory sized to the stream, the measured
   clock period, the whole stream fed, the stall applied — then reads back
-  the final registers and the bench's ready counters.
+  the final registers, ready counters and the number of accepted handshakes.
+  The runner checks the log length against that independent count in all
+  three runs.
 - **Window.** The model's first accepted word fixes it: the window opens the
   sample period after that word and spans 7813 blocks of 128 samples,
   1,000,064 sample periods, the smallest whole number of blocks that is at
@@ -350,14 +352,13 @@ simulator started), and appends a record under `records/throughput/`.
   That is longer than the two-word FIFO and the gathering block absorb (three
   blocks), so the conditioner stops admitting samples and words the model
   accepts in the window go missing. The control is caught only when the
-  transfers before the stall equal the model's, the first differing one lies
-  at or after the stall, at least one window word is missing, the stall was
-  applied as asked, the bench was built as asked and nothing latched. A
-  shorter stall is absorbed and loses no word — a run shifted by a cycle
-  with no word lost is *not* a detection — and neither is a crash, a short
-  log, a compile error or a run that still matches.
+  transfers before the stall equal the model's, the full transfer log agrees
+  with the bench's handshake count, and at least one window word is missing.
+  The comparison reports a missing word on the cycle where the model
+  expected it. The bench must also complete successfully, apply the requested
+  stall and finish with the fault registers clear.
 
-**Recorded result** (`records/throughput/20261222-101440-6b840763.json`,
+**Recorded result** (`records/throughput/20261222-112809-6b840763.json`,
 2026-12-22; netlist sha256 `6b840763…`; cell models `sg13g2_stdcell.v`
 `9c91c531…` and `sg13g2_udp.v` `5491a3ed…` of `ihp-sg13g2` release 0.3.0;
 Icarus Verilog 13.0, cocotb 1.9.2, Python 3.12.3): `pass`.
@@ -370,10 +371,9 @@ Icarus Verilog 13.0, cocotb 1.9.2, Python 3.12.3): `pass`.
 In each run all 7814 transfers — the first word and the window's 7813 —
 equal the model's cycle for cycle, the run ended with `fault` low and
 `trip_count` 0, and the netlist saw `data_ready` high on all 1,001,269 fed
-cycles. The control, a stall of 4000 cycles from cycle 501,237, left 30 of
-the model's 7813 window words missing and was caught. The three runs take
-about four minutes on that host: 73 to 82 s of simulation per run at gate
-level, and about ten for the runner's own replay of the stream.
+cycles. The control stalled for 4000 cycles starting at cycle 501,237.
+The first missing transfer was at cycle 501,300. The control logged all
+7784 accepted handshakes, with 30 of the model's 7813 window words missing.
 
 **What the record is not.** A zero-delay functional count at `N = 3`: the
 cell models' `specify` blocks are compiled and not timed, and no SDF is
