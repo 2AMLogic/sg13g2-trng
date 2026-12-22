@@ -1,0 +1,168 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "trng_digital_bench",
+  "testbench": "test_digital",
+  "status": "pass",
+  "test_count": 13,
+  "passed_count": 13,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_block_fault_acceptance_trace",
+      "status": "passed",
+      "sim_time_ns": 27370.0,
+      "real_time_s": 0.277
+    },
+    {
+      "name": "test_first_trip_on_a_ready_edge_transfers_nothing",
+      "status": "passed",
+      "sim_time_ns": 26339.999,
+      "real_time_s": 0.17
+    },
+    {
+      "name": "test_retrip_on_the_last_rerun_sample_latches_fault",
+      "status": "passed",
+      "sim_time_ns": 44959.999,
+      "real_time_s": 0.293
+    },
+    {
+      "name": "test_single_transient_trip_recovers_into_a_fresh_word",
+      "status": "passed",
+      "sim_time_ns": 25039.998999999996,
+      "real_time_s": 0.16
+    },
+    {
+      "name": "test_raw_tap_is_never_gated",
+      "status": "passed",
+      "sim_time_ns": 13589.998999999996,
+      "real_time_s": 0.113
+    },
+    {
+      "name": "test_test_req_on_a_ready_edge_transfers_nothing",
+      "status": "passed",
+      "sim_time_ns": 24189.99900000001,
+      "real_time_s": 0.155
+    },
+    {
+      "name": "test_enabled_clear_fault_on_a_ready_edge_transfers_nothing",
+      "status": "passed",
+      "sim_time_ns": 24189.99900000001,
+      "real_time_s": 0.156
+    },
+    {
+      "name": "test_each_ring_liveness_rct_trips_at_its_own_cutoff",
+      "status": "passed",
+      "sim_time_ns": 50419.99900000001,
+      "real_time_s": 0.323
+    },
+    {
+      "name": "test_rct_and_apt_trip_at_their_cutoffs",
+      "status": "passed",
+      "sim_time_ns": 10539.99900000001,
+      "real_time_s": 0.067
+    },
+    {
+      "name": "test_test_req_acceptance_rules",
+      "status": "passed",
+      "sim_time_ns": 50519.99900000001,
+      "real_time_s": 0.322
+    },
+    {
+      "name": "test_a_trip_takes_priority_over_a_coincident_clear",
+      "status": "passed",
+      "sim_time_ns": 15319.99900000001,
+      "real_time_s": 0.098
+    },
+    {
+      "name": "test_random_stimulus_matches_the_model_cycle_by_cycle",
+      "status": "passed",
+      "sim_time_ns": 300049.999,
+      "real_time_s": 2.654
+    },
+    {
+      "name": "test_long_random_stream_matches_the_model",
+      "status": "passed",
+      "sim_time_ns": 1011729.999,
+      "real_time_s": 1.277
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "flow/.klt/functional-verification/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:5e2fd5cd7086430e9051182fc6e334bbe800276fe8e212e96ecd3237346d05e4"
+    },
+    "test_log": {
+      "path": "flow/.klt/functional-verification/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:2ab76a7b19a6f5b91b68a8b4ddbb0dabaaa2702f7632eb76f2cb4bc7dee5f80c"
+    },
+    "build_log": {
+      "path": "flow/.klt/functional-verification/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "random_seed": 29,
+    "source_defines": [],
+    "env": {
+      "TRNG_DIGITAL_COUNT": "101163",
+      "TRNG_DIGITAL_TRANSFERS": "transfers.txt",
+      "TRNG_DIGITAL_DETECT": "detections.jsonl",
+      "TRNG_DIGITAL_C_LIVE": "1076,639,87"
+    },
+    "parameters": {
+      "N": 3,
+      "W": 1024,
+      "C_RCT": 87,
+      "C_APT": 828,
+      "C_LIVE": 373704033332,
+      "K": 4,
+      "SAMPLE_WORDS": 101163
+    },
+    "plusargs": [
+      "+samples=samples.hex",
+      "+count=101163",
+      "+transfers=transfers.txt"
+    ],
+    "initial_state": null,
+    "sdf": null,
+    "sources": [
+      {
+        "path": "verification/digital/trng_digital_bench.v",
+        "scope": "repo",
+        "sha256": "fd983a83c895cc73570a9de401228f4bdcaf492a09346e04f46d06bde092c5b6"
+      },
+      {
+        "path": "rtl/trng_digital.v",
+        "scope": "repo",
+        "sha256": "f37090e5c170aa1f5e9b5f0345408736416fb55562b9896a373664881b112616"
+      },
+      {
+        "path": "rtl/trng_conditioner.v",
+        "scope": "repo",
+        "sha256": "0942253d4d7ac1f41e0db29ace8cdc7ff9114bc7190618f89c19df97760eeee1"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.6.dev12+g7e828bd94292",
+    "klt_git_commit": "7e828bd942921e45841a7eec6bd02011212700d8",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7e828bd942921e45841a7eec6bd02011212700d8",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:966646f20f7cc7a239c25bfe16e75c423eee1e325f52584009d0d82972c8451e"
+    },
+    "request_sha256": "38c3bc7aa2a46d99ad01762b05bb195863c7c246cc7bb9d8966830632e3217da"
+  }
+}

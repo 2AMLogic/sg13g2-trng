@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "kind": "t1-attestation-inventory",
+  "t1_item": 1,
+  "description": "Digital partition only: the three RTL files of rtl/ and the gate-level netlist synthesized from them; the analog partition's hand-written SPICE sources are not attested here.",
+  "sources": [
+    "rtl/trng_digital.v",
+    "rtl/trng_conditioner.v",
+    "rtl/trng_health_test.v"
+  ],
+  "derived": [
+    {
+      "path": "flow/trng_digital_synth.v",
+      "generator": "klt synthesize flow/synthesize-request.json --format json",
+      "check": {
+        "argv": [
+          "uvx",
+          "--from",
+          "git+https://github.com/2AMLogic/klayout-tools@7e828bd942921e45841a7eec6bd02011212700d8",
+          "klt",
+          "synthesize",
+          "flow/synthesize-request.json",
+          "--check",
+          "flow/synthesize-report.json",
+          "--skip-deck",
+          "--netlist",
+          "flow/trng_digital_synth.v"
+        ]
+      }
+    }
+  ]
+}

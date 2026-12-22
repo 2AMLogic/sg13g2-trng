@@ -1,0 +1,44 @@
+{
+  "schema": "klt.functional_verification.request/1",
+  "engine": "icarus",
+  "sources": [
+    "../verification/digital/trng_digital_bench.v",
+    "../rtl/trng_digital.v",
+    "../rtl/trng_conditioner.v"
+  ],
+  "hdl_toplevel": "trng_digital_bench",
+  "testbench": {
+    "module": "test_digital",
+    "search_path": [
+      "../verification/digital"
+    ],
+    "plusargs": [
+      "+samples=samples.hex",
+      "+count=101163",
+      "+transfers=transfers.txt"
+    ]
+  },
+  "parameters": {
+    "N": 3,
+    "W": 1024,
+    "C_RCT": 87,
+    "C_APT": 828,
+    "C_LIVE": 373704033332,
+    "K": 4,
+    "SAMPLE_WORDS": 101163
+  },
+  "env": {
+    "TRNG_DIGITAL_COUNT": "101163",
+    "TRNG_DIGITAL_TRANSFERS": "transfers.txt",
+    "TRNG_DIGITAL_DETECT": "detections.jsonl",
+    "TRNG_DIGITAL_C_LIVE": "1076,639,87"
+  },
+  "options": {
+    "coverage": false,
+    "timescale": [
+      "1ns",
+      "1ps"
+    ],
+    "random_seed": 29
+  }
+}

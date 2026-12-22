@@ -19,6 +19,18 @@ grader from the repository root (relative evidence paths resolve against
 the working directory), and accepts only an exit status and a report that
 agree with each other.
 
+The report must also be a rendering of the manifest it was graded from.
+A manifest that declares ``partition_boundary`` -- the ``mixed-signal``
+field saying which nets and cells belong to which partition, klayout-tools
+``docs/cli/signoff.md``, "The declared partition boundary" -- must find it
+echoed verbatim in the report, at the top level and on every T1 row of a
+declared partition. The grader reports that field and grades nothing on
+it, so :func:`boundary_problems` is what refuses a report that drops it.
+Every T1 row of such a report must also say which partition it grades: a
+row that names neither ``analog`` nor ``digital`` is refused rather than
+left out of the check, because a credited row with no partition cannot be
+read against the boundary at all.
+
 The grader is run through the ``run`` callable so
 :mod:`tests.test_signoff_check` can pin the exit-code contract without the
 pinned install. ``--expect-rejected`` inverts the gate for a manifest the
@@ -50,6 +62,9 @@ EXIT_INVALID_MANIFEST = 1
 EXIT_BELOW_T1 = 3
 RENDER_EXITS = (EXIT_T1, EXIT_BELOW_T1)
 BLOCK_KINDS = ("analog", "digital", "mixed-signal")
+# The two partitions of a ``mixed-signal`` block, the only kind that may
+# declare a boundary: every T1 row of its report is graded for one of them.
+PARTITIONS = ("analog", "digital")
 REPORT_SCHEMA_VERSION = 1
 SATISFIED = ("met", "not_applicable")
 # Row statuses per the pinned contract (``docs/cli/signoff.md``, "items[]
@@ -95,6 +110,72 @@ def read_klt_install(toolchain: Path) -> str:
             f"{toolchain}: klt_install must be a non-empty string, got {pin!r}"
         )
     return pin
+
+
+def read_manifest(manifest: Path) -> object:
+    """The manifest document the grader rendered, strictly decoded.
+
+    Raises :class:`SignoffCheckError` when it cannot be read back: the
+    grader has just rendered it, so a copy this gate cannot read is a gate
+    fault, never a pass.
+    """
+    try:
+        return loads_strict(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SignoffCheckError(f"{manifest}: cannot read back: {exc}") from exc
+
+
+def boundary_problems(manifest: object, report: object) -> list[str]:
+    """Why ``report`` does not carry the ``partition_boundary`` ``manifest`` declares.
+
+    ``klt signoff --manifest`` echoes a ``mixed-signal`` manifest's declared
+    boundary verbatim, at the top level and on every T1 row of a declared
+    partition, and grades nothing on it (klayout-tools ``docs/cli/signoff.md``,
+    "The declared partition boundary"). A report that drops or alters it is
+    not a rendering of this manifest.
+
+    Only a ``mixed-signal`` manifest may declare a boundary, and every T1 row
+    of its report is graded for one partition. So each T1 row must name
+    ``analog`` or ``digital`` and carry exactly what the manifest declares
+    for that side: the declared text, or nothing when the manifest declares
+    only the other side. A row with no valid partition is a problem in
+    itself, never a row to skip -- it could be credited with no way to tell
+    which silicon its evidence covers.
+
+    A manifest that declares nothing (or is not an object) is not checked.
+    Empty means clean.
+    """
+    declared = manifest.get("partition_boundary") if isinstance(manifest, dict) else None
+    if not isinstance(declared, dict) or not declared or not isinstance(report, dict):
+        return []
+    problems = []
+    if report.get("partition_boundary") != declared:
+        problems.append(
+            f"tier report partition_boundary {report.get('partition_boundary')!r} "
+            f"is not the declared {declared!r}"
+        )
+    items = report.get("items")
+    for index, row in enumerate(items if isinstance(items, list) else []):
+        if not isinstance(row, dict) or row.get("tier") != "T1":
+            continue
+        side = row.get("partition")
+        if not isinstance(side, str) or side not in PARTITIONS:
+            problems.append(
+                f"items[{index}] ({row.get('id')!r}) partition {side!r} is not one of "
+                f"{', '.join(PARTITIONS)}, so the declared partition_boundary cannot "
+                "say which silicon the row covers"
+            )
+        elif row.get("partition_boundary") != declared.get(side):
+            wanted = (
+                f"the declared {declared[side]!r}"
+                if side in declared
+                else "absent, as the manifest declares none for that partition"
+            )
+            problems.append(
+                f"items[{index}] ({row.get('id')!r} {side}) partition_boundary "
+                f"{row.get('partition_boundary')!r} is not {wanted}"
+            )
+    return problems
 
 
 def grader_argv(klt_install: str, manifest: Path) -> list[str]:
@@ -306,6 +387,9 @@ def _verdict(status: int, report: dict) -> str:
     if reasons:
         counted = ", ".join(f"{reason}: {count}" for reason, count in reasons.items())
         verdict += f" ({counted})"
+    boundary = report.get("partition_boundary")
+    if isinstance(boundary, dict) and boundary:
+        verdict += f"; partition boundary: {', '.join(boundary)}"
     return verdict
 
 
@@ -365,6 +449,11 @@ def _evaluate(
     except ValueError as exc:
         return [f"grader exit {status} but stdout is not a JSON report: {exc}"], ""
     problems = report_problems(report, status)
+    if not problems:
+        try:
+            problems = boundary_problems(read_manifest(manifest), report)
+        except SignoffCheckError as exc:
+            problems = [str(exc)]
     return problems, "" if problems else _verdict(status, report)
 
 

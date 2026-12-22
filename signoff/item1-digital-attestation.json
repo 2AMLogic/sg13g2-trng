@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "status": "pass",
+  "t1_item": 1,
+  "summary": "T1 item 1 (Design sources): 5/5 attestation checks passed (klt signoff --attest)",
+  "source": "signoff/item1-digital-inventory.json",
+  "attestation": {
+    "producer": "klt signoff --attest",
+    "inventory_schema_version": 1,
+    "hash_algorithm": "sha256-raw-bytes",
+    "check_count": 5,
+    "passed_count": 5,
+    "checks": [
+      {
+        "check": "present",
+        "role": "source",
+        "path": "rtl/trng_conditioner.v",
+        "passed": true,
+        "content_hash": "sha256:0942253d4d7ac1f41e0db29ace8cdc7ff9114bc7190618f89c19df97760eeee1"
+      },
+      {
+        "check": "present",
+        "role": "source",
+        "path": "rtl/trng_digital.v",
+        "passed": true,
+        "content_hash": "sha256:f37090e5c170aa1f5e9b5f0345408736416fb55562b9896a373664881b112616"
+      },
+      {
+        "check": "present",
+        "role": "source",
+        "path": "rtl/trng_health_test.v",
+        "passed": true,
+        "content_hash": "sha256:342922f9a8f4f5e8092be5bce2226e00e439bb0230567d8e5a665d7a3fd31f7a"
+      },
+      {
+        "check": "present",
+        "role": "derived",
+        "path": "flow/trng_digital_synth.v",
+        "passed": true,
+        "content_hash": "sha256:6b84076386dc8b57be0a90a780b916c3c71d4605ebe20d67507f7fbc15a714fc"
+      },
+      {
+        "check": "command",
+        "role": "freshness",
+        "target": "flow/trng_digital_synth.v",
+        "generator": "klt synthesize flow/synthesize-request.json --format json",
+        "argv": [
+          "uvx",
+          "--from",
+          "git+https://github.com/2AMLogic/klayout-tools@7e828bd942921e45841a7eec6bd02011212700d8",
+          "klt",
+          "synthesize",
+          "flow/synthesize-request.json",
+          "--check",
+          "flow/synthesize-report.json",
+          "--skip-deck",
+          "--netlist",
+          "flow/trng_digital_synth.v"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      }
+    ],
+    "description": "Digital partition only: the three RTL files of rtl/ and the gate-level netlist synthesized from them; the analog partition's hand-written SPICE sources are not attested here."
+  },
+  "provenance": {
+    "klt_version": "0.10.6.dev12+g7e828bd94292",
+    "klt_git_commit": "7e828bd942921e45841a7eec6bd02011212700d8",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7e828bd942921e45841a7eec6bd02011212700d8",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "paths": [
+        {
+          "path": {
+            "path": "flow/trng_digital_synth.v",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:6b84076386dc8b57be0a90a780b916c3c71d4605ebe20d67507f7fbc15a714fc"
+        },
+        {
+          "path": {
+            "path": "rtl/trng_conditioner.v",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:0942253d4d7ac1f41e0db29ace8cdc7ff9114bc7190618f89c19df97760eeee1"
+        },
+        {
+          "path": {
+            "path": "rtl/trng_digital.v",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:f37090e5c170aa1f5e9b5f0345408736416fb55562b9896a373664881b112616"
+        },
+        {
+          "path": {
+            "path": "rtl/trng_health_test.v",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:342922f9a8f4f5e8092be5bce2226e00e439bb0230567d8e5a665d7a3fd31f7a"
+        },
+        {
+          "path": {
+            "path": "signoff/item1-digital-inventory.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:0ed60021058b7e4be10372bd397a000d5a198d5f418e244514f513bf423ae1ca"
+        }
+      ],
+      "content_hash": "sha256:c0ac253feae9ab01000d11f690e234379258a2540e73e6ff68b2a314fabc128e"
+    }
+  }
+}

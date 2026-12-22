@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -329,6 +330,163 @@ class MalformedReportTest(unittest.TestCase):
                 self.assertTrue(signoff_check.report_problems(broken, 3))
 
 
+BOUNDARY = {"analog": "the rings", "digital": "from the synchronizers on"}
+
+
+def declared_report(boundary=BOUNDARY, *, rows_carry=True, **overrides) -> dict:
+    """A report rendered from a manifest that declares ``boundary``.
+
+    ``klt signoff --manifest`` echoes the declaration at the top level and on
+    every T1 row of a declared partition -- one analog and one digital row
+    here; ``None`` omits the top-level echo.
+    """
+    out = report(
+        None,
+        [
+            t1_row("unmet", "no_evidence", partition="analog"),
+            t1_row("unmet", "no_evidence", partition="digital"),
+        ],
+    )
+    if boundary is not None:
+        out["partition_boundary"] = dict(boundary)
+    if rows_carry:
+        for row in out["items"]:
+            if row["tier"] == "T1" and row["partition"] in BOUNDARY:
+                row["partition_boundary"] = BOUNDARY[row["partition"]]
+    out.update(overrides)
+    return out
+
+
+def credited_report() -> dict:
+    """A declared-boundary report whose digital row is credited: item 5
+    ``met`` at ``items[1]``, beside an unmet analog row."""
+    out = report(
+        None,
+        [
+            t1_row("unmet", "no_evidence", partition="analog"),
+            t1_row("met", id=5, partition="digital"),
+        ],
+        partition_boundary=dict(BOUNDARY),
+    )
+    for row in out["items"][:2]:
+        row["partition_boundary"] = BOUNDARY[row["partition"]]
+    return out
+
+
+# Ways a grader could stop saying which partition the credited row covers.
+UNLABELLED = {
+    "partition and boundary dropped": lambda row: (
+        row.pop("partition"),
+        row.pop("partition_boundary"),
+    ),
+    "partition dropped, boundary kept": lambda row: row.pop("partition"),
+    "partition null": lambda row: row.update(partition=None),
+    "a partition the block does not have": lambda row: row.update(partition="mixed"),
+    "a partition that is not a name": lambda row: row.update(partition=["digital"]),
+}
+
+
+class PartitionBoundaryTest(unittest.TestCase):
+    """The report must carry the boundary the manifest declares, where the
+    grader documents echoing it."""
+
+    def test_undeclared_manifest_is_not_checked(self):
+        manifest = {"block": "b", "kind": "mixed-signal", "evidence": {}}
+        for rendered in (BELOW_T1, declared_report()):
+            with self.subTest(rendered=bool(rendered.get("partition_boundary"))):
+                self.assertEqual(
+                    signoff_check.boundary_problems(manifest, rendered), []
+                )
+
+    def test_declared_boundary_must_be_echoed_at_the_top_level(self):
+        problems = signoff_check.boundary_problems(
+            {"partition_boundary": BOUNDARY}, declared_report(boundary=None)
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("partition_boundary", problems[0])
+
+    def test_an_altered_declaration_is_not_a_rendering_of_the_manifest(self):
+        altered = declared_report()
+        altered["partition_boundary"]["digital"] = "something else"
+        problems = signoff_check.boundary_problems(
+            {"partition_boundary": BOUNDARY}, altered
+        )
+        self.assertEqual(len(problems), 1, problems)
+
+    def test_every_t1_row_of_a_declared_partition_carries_its_side(self):
+        problems = signoff_check.boundary_problems(
+            {"partition_boundary": BOUNDARY}, declared_report(rows_carry=False)
+        )
+        self.assertEqual(len(problems), 2, problems)
+        for problem in problems:
+            self.assertIn("items[", problem)
+        altered = declared_report()
+        altered["items"][1]["partition_boundary"] = BOUNDARY["analog"]
+        problems = signoff_check.boundary_problems(
+            {"partition_boundary": BOUNDARY}, altered
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("digital", problems[0])
+
+    def test_a_well_formed_rendering_has_no_boundary_problem(self):
+        for rendered in (declared_report(), credited_report()):
+            with self.subTest(met=rendered["t1_met_count"]):
+                self.assertEqual(
+                    signoff_check.boundary_problems(
+                        {"partition_boundary": BOUNDARY}, rendered
+                    ),
+                    [],
+                )
+
+    def test_a_t1_row_that_names_no_valid_partition_is_a_problem(self):
+        """A credited row the grader stops labelling is refused, not skipped:
+        with its partition gone, nothing says which silicon it covers."""
+        for name, unlabel in UNLABELLED.items():
+            with self.subTest(name=name):
+                rendered = credited_report()
+                unlabel(rendered["items"][1])
+                # The report is still well formed on its own counts and tier.
+                self.assertEqual(signoff_check.report_problems(rendered, 3), [])
+                problems = signoff_check.boundary_problems(
+                    {"partition_boundary": BOUNDARY}, rendered
+                )
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("items[1] (5) partition ", problems[0])
+                self.assertIn("is not one of analog, digital", problems[0])
+
+    def test_a_ladder_row_needs_no_partition(self):
+        rendered = credited_report()
+        self.assertTrue(
+            all("partition" not in row for row in rendered["items"][2:]),
+            rendered["items"][2:],
+        )
+        rendered["items"].append("not a row")
+        self.assertEqual(
+            signoff_check.boundary_problems(
+                {"partition_boundary": BOUNDARY}, rendered
+            ),
+            [],
+        )
+
+    def test_a_row_of_an_undeclared_partition_carries_no_boundary(self):
+        """The grader accepts a declaration of one side only; a row of the
+        other side then carries nothing, and must still name its partition."""
+        analog_only = {"analog": BOUNDARY["analog"]}
+        manifest = {"partition_boundary": analog_only}
+        rendered = declared_report(boundary=analog_only)
+        del rendered["items"][1]["partition_boundary"]
+        self.assertEqual(signoff_check.boundary_problems(manifest, rendered), [])
+        invented = declared_report(boundary=analog_only)
+        problems = signoff_check.boundary_problems(manifest, invented)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("items[1]", problems[0])
+        self.assertIn("declares none for that partition", problems[0])
+        del rendered["items"][1]["partition"]
+        problems = signoff_check.boundary_problems(manifest, rendered)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("is not one of analog, digital", problems[0])
+
+
 class CheckTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -415,6 +573,73 @@ class CheckTest(unittest.TestCase):
                 self.assertTrue(
                     signoff_check.check(self.manifest, self.toolchain, run=run)
                 )
+
+    def test_render_that_drops_the_declared_boundary_is_a_problem(self):
+        self.write(
+            "signoff/block-manifest.json",
+            json.dumps(
+                {
+                    "block": "sg13g2-trng",
+                    "kind": "mixed-signal",
+                    "partition_boundary": BOUNDARY,
+                    "evidence": {},
+                }
+            ),
+        )
+        run = FakeRun(completed(3, BELOW_T1))
+        problems = signoff_check.check(self.manifest, self.toolchain, run=run)
+        self.assertEqual(len(problems), 3, problems)
+        for problem in problems:
+            self.assertIn("partition_boundary", problem)
+
+    def test_render_that_echoes_the_declared_boundary_passes(self):
+        self.write(
+            "signoff/block-manifest.json",
+            json.dumps(
+                {
+                    "block": "sg13g2-trng",
+                    "kind": "mixed-signal",
+                    "partition_boundary": BOUNDARY,
+                    "evidence": {},
+                }
+            ),
+        )
+        run = FakeRun(completed(3, declared_report()))
+        self.assertEqual(
+            signoff_check.check(self.manifest, self.toolchain, run=run), []
+        )
+
+    def test_render_with_a_credited_row_that_lost_its_partition_is_a_problem(self):
+        self.write(
+            "signoff/block-manifest.json",
+            json.dumps(
+                {
+                    "block": "sg13g2-trng",
+                    "kind": "mixed-signal",
+                    "partition_boundary": BOUNDARY,
+                    "evidence": {},
+                }
+            ),
+        )
+        run = FakeRun(completed(3, credited_report()))
+        self.assertEqual(
+            signoff_check.check(self.manifest, self.toolchain, run=run), []
+        )
+        for name, unlabel in UNLABELLED.items():
+            with self.subTest(name=name):
+                rendered = credited_report()
+                unlabel(rendered["items"][1])
+                run = FakeRun(completed(3, rendered))
+                problems = signoff_check.check(self.manifest, self.toolchain, run=run)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("items[1] (5) partition ", problems[0])
+
+    def test_render_of_a_manifest_the_gate_cannot_read_back_is_a_problem(self):
+        self.manifest.unlink()
+        run = FakeRun(completed(3, BELOW_T1))
+        problems = signoff_check.check(self.manifest, self.toolchain, run=run)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("cannot read", problems[0])
 
     def test_unreadable_pin_is_a_problem_and_nothing_is_run(self):
         unreadable = (
@@ -541,22 +766,41 @@ class CliTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         toolchain = Path(tmp.name) / "toolchain.json"
         toolchain.write_text(json.dumps({"klt_install": PIN}))
-        argv = [
-            "--toolchain",
-            str(toolchain),
-            "--manifest",
-            str(Path(tmp.name) / "block-manifest.json"),
-        ]
+        manifest = Path(tmp.name) / "block-manifest.json"
+        manifest.write_text(json.dumps({"kind": "mixed-signal", "evidence": {}}))
+        argv = ["--toolchain", str(toolchain), "--manifest", str(manifest)]
         status, out, err = self.run_cli(argv, completed(3, BELOW_T1))
         self.assertEqual((status, err), (0, ""), err)
         self.assertIn("exit 3", out)
         self.assertIn("0/2", out)
+
+    def test_verdict_names_the_rendered_partition_boundary(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        toolchain = Path(tmp.name) / "toolchain.json"
+        toolchain.write_text(json.dumps({"klt_install": PIN}))
+        manifest = Path(tmp.name) / "block-manifest.json"
+        manifest.write_text(
+            json.dumps(
+                {"kind": "mixed-signal", "partition_boundary": BOUNDARY, "evidence": {}}
+            )
+        )
+        argv = ["--toolchain", str(toolchain), "--manifest", str(manifest)]
+        status, out, err = self.run_cli(argv, completed(3, declared_report()))
+        self.assertEqual((status, err), (0, ""), err)
+        self.assertIn("partition boundary: analog, digital", out)
 
     def test_relative_manifest_is_resolved_before_the_grader_changes_directory(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         toolchain = Path(tmp.name) / "toolchain.json"
         toolchain.write_text(json.dumps({"klt_install": PIN}))
+        (Path(tmp.name) / "rel").mkdir()
+        (Path(tmp.name) / "rel" / "m.json").write_text(
+            json.dumps({"kind": "mixed-signal", "evidence": {}})
+        )
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(tmp.name)
         run = FakeRun(completed(3, BELOW_T1))
         with contextlib.redirect_stdout(io.StringIO()):
             status = signoff_check.main(
@@ -565,18 +809,16 @@ class CliTest(unittest.TestCase):
         self.assertEqual(status, 0)
         passed = Path(run.argv[run.argv.index("--manifest") + 1])
         self.assertTrue(passed.is_absolute(), passed)
+        self.assertEqual(passed, Path(tmp.name) / "rel" / "m.json")
 
     def test_problem_exits_1_and_goes_to_stderr(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         toolchain = Path(tmp.name) / "toolchain.json"
         toolchain.write_text(json.dumps({"klt_install": PIN}))
-        argv = [
-            "--toolchain",
-            str(toolchain),
-            "--manifest",
-            str(Path(tmp.name) / "block-manifest.json"),
-        ]
+        manifest = Path(tmp.name) / "block-manifest.json"
+        manifest.write_text(json.dumps({"kind": "mixed-signal", "evidence": {}}))
+        argv = ["--toolchain", str(toolchain), "--manifest", str(manifest)]
         status, _, err = self.run_cli(argv, completed(1, stderr=REJECTION))
         self.assertEqual(status, 1)
         self.assertIn("exit 1", err)
