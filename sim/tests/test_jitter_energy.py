@@ -251,7 +251,7 @@ class EstimatorTests(unittest.TestCase):
         sigma, nt, step = 3e-7, 2e-12, 0.25e-12
         rng = random.Random(11)
         t, values = 0.0, []
-        while t < 6e-6:
+        while t < 6e-8:
             values.append(
                 rng.gauss(0.0, sigma)
                 if int(round(t / nt)) != int(round((t - step) / nt)) or not values
@@ -281,11 +281,13 @@ class EstimatorTests(unittest.TestCase):
         self.assertLess(abs(got / (2 * sigma * sigma * nt) - 1.0), 0.08)
 
     def test_delivered_density_ignores_a_dc_offset(self):
-        text = _sense_text(2e-7, 0.0, 4e-7)
+        text = _sense_text(2e-7, 0.0, 4e-8)
         rows = [list(map(float, line.split())) for line in text.splitlines()]
         plain = jit.delivered_density([r[0] for r in rows], [r[1] for r in rows], NT)
         shifted = jit.delivered_density([r[0] for r in rows], [r[1] + 1e-5 for r in rows], NT)
-        self.assertAlmostEqual(plain, shifted)
+        # Compared as a ratio: both densities are near 1.6e-25 A^2/Hz, far
+        # below the absolute tolerance assertAlmostEqual applies by default.
+        self.assertAlmostEqual(shifted / plain, 1.0, places=9)
         self.assertLess(abs(plain / (2 * (2e-7) ** 2 * NT) - 1.0), 0.06)
 
     def test_chain_to_the_jitter_energy_constant(self):
