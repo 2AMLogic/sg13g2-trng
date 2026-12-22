@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -329,6 +330,84 @@ class MalformedReportTest(unittest.TestCase):
                 self.assertTrue(signoff_check.report_problems(broken, 3))
 
 
+BOUNDARY = {"analog": "the rings", "digital": "from the synchronizers on"}
+
+
+def declared_report(boundary=BOUNDARY, *, rows_carry=True, **overrides) -> dict:
+    """A report rendered from a manifest that declares ``boundary``.
+
+    ``klt signoff --manifest`` echoes the declaration at the top level and on
+    every T1 row of a declared partition -- one analog and one digital row
+    here; ``None`` omits the top-level echo.
+    """
+    out = report(
+        None,
+        [
+            t1_row("unmet", "no_evidence", partition="analog"),
+            t1_row("unmet", "no_evidence", partition="digital"),
+        ],
+    )
+    if boundary is not None:
+        out["partition_boundary"] = dict(boundary)
+    if rows_carry:
+        for row in out["items"]:
+            if row["tier"] == "T1" and row["partition"] in BOUNDARY:
+                row["partition_boundary"] = BOUNDARY[row["partition"]]
+    out.update(overrides)
+    return out
+
+
+class PartitionBoundaryTest(unittest.TestCase):
+    """The report must carry the boundary the manifest declares, where the
+    grader documents echoing it."""
+
+    def test_undeclared_manifest_is_not_checked(self):
+        manifest = {"block": "b", "kind": "mixed-signal", "evidence": {}}
+        for rendered in (BELOW_T1, declared_report()):
+            with self.subTest(rendered=bool(rendered.get("partition_boundary"))):
+                self.assertEqual(
+                    signoff_check.boundary_problems(manifest, rendered), []
+                )
+
+    def test_declared_boundary_must_be_echoed_at_the_top_level(self):
+        problems = signoff_check.boundary_problems(
+            {"partition_boundary": BOUNDARY}, declared_report(boundary=None)
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("partition_boundary", problems[0])
+
+    def test_an_altered_declaration_is_not_a_rendering_of_the_manifest(self):
+        altered = declared_report()
+        altered["partition_boundary"]["digital"] = "something else"
+        problems = signoff_check.boundary_problems(
+            {"partition_boundary": BOUNDARY}, altered
+        )
+        self.assertEqual(len(problems), 1, problems)
+
+    def test_every_t1_row_of_a_declared_partition_carries_its_side(self):
+        problems = signoff_check.boundary_problems(
+            {"partition_boundary": BOUNDARY}, declared_report(rows_carry=False)
+        )
+        self.assertEqual(len(problems), 2, problems)
+        for problem in problems:
+            self.assertIn("items[", problem)
+        altered = declared_report()
+        altered["items"][1]["partition_boundary"] = BOUNDARY["analog"]
+        problems = signoff_check.boundary_problems(
+            {"partition_boundary": BOUNDARY}, altered
+        )
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("digital", problems[0])
+
+    def test_a_well_formed_rendering_has_no_boundary_problem(self):
+        self.assertEqual(
+            signoff_check.boundary_problems(
+                {"partition_boundary": BOUNDARY}, declared_report()
+            ),
+            [],
+        )
+
+
 class CheckTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -415,6 +494,48 @@ class CheckTest(unittest.TestCase):
                 self.assertTrue(
                     signoff_check.check(self.manifest, self.toolchain, run=run)
                 )
+
+    def test_render_that_drops_the_declared_boundary_is_a_problem(self):
+        self.write(
+            "signoff/block-manifest.json",
+            json.dumps(
+                {
+                    "block": "sg13g2-trng",
+                    "kind": "mixed-signal",
+                    "partition_boundary": BOUNDARY,
+                    "evidence": {},
+                }
+            ),
+        )
+        run = FakeRun(completed(3, BELOW_T1))
+        problems = signoff_check.check(self.manifest, self.toolchain, run=run)
+        self.assertEqual(len(problems), 3, problems)
+        for problem in problems:
+            self.assertIn("partition_boundary", problem)
+
+    def test_render_that_echoes_the_declared_boundary_passes(self):
+        self.write(
+            "signoff/block-manifest.json",
+            json.dumps(
+                {
+                    "block": "sg13g2-trng",
+                    "kind": "mixed-signal",
+                    "partition_boundary": BOUNDARY,
+                    "evidence": {},
+                }
+            ),
+        )
+        run = FakeRun(completed(3, declared_report()))
+        self.assertEqual(
+            signoff_check.check(self.manifest, self.toolchain, run=run), []
+        )
+
+    def test_render_of_a_manifest_the_gate_cannot_read_back_is_a_problem(self):
+        self.manifest.unlink()
+        run = FakeRun(completed(3, BELOW_T1))
+        problems = signoff_check.check(self.manifest, self.toolchain, run=run)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("cannot read", problems[0])
 
     def test_unreadable_pin_is_a_problem_and_nothing_is_run(self):
         unreadable = (
@@ -541,22 +662,41 @@ class CliTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         toolchain = Path(tmp.name) / "toolchain.json"
         toolchain.write_text(json.dumps({"klt_install": PIN}))
-        argv = [
-            "--toolchain",
-            str(toolchain),
-            "--manifest",
-            str(Path(tmp.name) / "block-manifest.json"),
-        ]
+        manifest = Path(tmp.name) / "block-manifest.json"
+        manifest.write_text(json.dumps({"kind": "mixed-signal", "evidence": {}}))
+        argv = ["--toolchain", str(toolchain), "--manifest", str(manifest)]
         status, out, err = self.run_cli(argv, completed(3, BELOW_T1))
         self.assertEqual((status, err), (0, ""), err)
         self.assertIn("exit 3", out)
         self.assertIn("0/2", out)
+
+    def test_verdict_names_the_rendered_partition_boundary(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        toolchain = Path(tmp.name) / "toolchain.json"
+        toolchain.write_text(json.dumps({"klt_install": PIN}))
+        manifest = Path(tmp.name) / "block-manifest.json"
+        manifest.write_text(
+            json.dumps(
+                {"kind": "mixed-signal", "partition_boundary": BOUNDARY, "evidence": {}}
+            )
+        )
+        argv = ["--toolchain", str(toolchain), "--manifest", str(manifest)]
+        status, out, err = self.run_cli(argv, completed(3, declared_report()))
+        self.assertEqual((status, err), (0, ""), err)
+        self.assertIn("partition boundary: analog, digital", out)
 
     def test_relative_manifest_is_resolved_before_the_grader_changes_directory(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         toolchain = Path(tmp.name) / "toolchain.json"
         toolchain.write_text(json.dumps({"klt_install": PIN}))
+        (Path(tmp.name) / "rel").mkdir()
+        (Path(tmp.name) / "rel" / "m.json").write_text(
+            json.dumps({"kind": "mixed-signal", "evidence": {}})
+        )
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(tmp.name)
         run = FakeRun(completed(3, BELOW_T1))
         with contextlib.redirect_stdout(io.StringIO()):
             status = signoff_check.main(
@@ -565,18 +705,16 @@ class CliTest(unittest.TestCase):
         self.assertEqual(status, 0)
         passed = Path(run.argv[run.argv.index("--manifest") + 1])
         self.assertTrue(passed.is_absolute(), passed)
+        self.assertEqual(passed, Path(tmp.name) / "rel" / "m.json")
 
     def test_problem_exits_1_and_goes_to_stderr(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         toolchain = Path(tmp.name) / "toolchain.json"
         toolchain.write_text(json.dumps({"klt_install": PIN}))
-        argv = [
-            "--toolchain",
-            str(toolchain),
-            "--manifest",
-            str(Path(tmp.name) / "block-manifest.json"),
-        ]
+        manifest = Path(tmp.name) / "block-manifest.json"
+        manifest.write_text(json.dumps({"kind": "mixed-signal", "evidence": {}}))
+        argv = ["--toolchain", str(toolchain), "--manifest", str(manifest)]
         status, _, err = self.run_cli(argv, completed(1, stderr=REJECTION))
         self.assertEqual(status, 1)
         self.assertIn("exit 1", err)

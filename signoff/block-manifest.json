@@ -11,15 +11,18 @@
     "  kind      `mixed-signal`: an analog entropy source and digitizer",
     "            beside a digital conditioner and health-test section, so",
     "            both columns of the per-kind items (1, 2, 5, 7, 11) apply,",
-    "            once per partition. `partition_boundary` is deliberately not",
-    "            declared yet: which nets and cells belong to which side is a",
-    "            design decision this repo has not made.",
-    "  evidence  item id -> evidence entry. Empty on purpose: no `klt`",
-    "            evidence envelope exists yet. Add an entry as each piece of",
-    "            design and verification lands, citing a committed `klt`",
-    "            JSON envelope and pinning its `content_hash` where the",
-    "            envelope records one, so a stale citation fails loudly",
-    "            instead of passing silently.",
+    "            once per partition.",
+    "  partition_boundary",
+    "            what the two partitions denote, from spec/target-spec.md",
+    "            (\"Partition boundary\"). The grader reports it and grades",
+    "            nothing on it.",
+    "  evidence  item id -> evidence entry, keyed `<item>.<partition>` for a",
+    "            per-kind item. Each entry cites a committed `klt` JSON",
+    "            envelope and pins the `provenance.input.content_hash` the",
+    "            envelope records, so a stale citation fails loudly instead",
+    "            of passing silently. Only digital rows are cited; every",
+    "            analog row stays `unmet` until analog evidence exists",
+    "            (signoff/README.md).",
     "",
     "Tiers are graded per block per PDK; this one is IHP SG13G2",
     "(IHP-GmbH/IHP-Open-PDK). The grader is installed at the exact commit",
@@ -29,5 +32,24 @@
   ],
   "block": "sg13g2-trng",
   "kind": "mixed-signal",
-  "evidence": {}
+  "partition_boundary": {
+    "analog": "The N ring oscillators and their starve bias, the N per-ring sampler cells, and the XOR that combines the sampled ring bits (spec/target-spec.md, \"Partition boundary\"). It crosses into the digital partition once per sample clock with the combined raw_bit and each ring's own sampled bit ring_bit[i]: N + 1 bits, internal signals and not ports.",
+    "digital": "From the clk-synchronized raw_bit register onward: the synchronizers, per-ring liveness, RCT, APT, conditioner, FIFO, status and the streaming handshakes, in rtl/, mapped onto sg13g2_stdcell as flow/trng_digital_synth.v. It receives the analog partition's N + 1 crossing bits raw_bit and ring_bit[i], each through its own synchronizer on clk (spec/target-spec.md, \"Partition boundary\")."
+  },
+  "evidence": {
+    "1.digital": {
+      "file": "signoff/item1-digital-attestation.json",
+      "content_hash": "sha256:c0ac253feae9ab01000d11f690e234379258a2540e73e6ff68b2a314fabc128e"
+    },
+    "5.digital": [
+      {
+        "file": "flow/sta-report.json",
+        "content_hash": "sha256:6b84076386dc8b57be0a90a780b916c3c71d4605ebe20d67507f7fbc15a714fc"
+      },
+      {
+        "file": "flow/functional-verification-report.json",
+        "content_hash": "sha256:966646f20f7cc7a239c25bfe16e75c423eee1e325f52584009d0d82972c8451e"
+      }
+    ]
+  }
 }
