@@ -547,6 +547,8 @@ class ConfigTests(unittest.TestCase):
             "missing tuple field": lambda r: r["tuples"][0].pop("tstop_s"),
             "duplicate tuple name": lambda r: r["tuples"].append(dict(r["tuples"][0])),
             "non-integer trials": lambda r: r.update(trials=2.5),
+            "unknown check": lambda r: r["checks"].update(tolerance=1.0),
+            "missing check": lambda r: r["checks"].pop("min_periods"),
         }
         for label, mutate in cases.items():
             with self.subTest(label):
@@ -554,10 +556,34 @@ class ConfigTests(unittest.TestCase):
                     bench_mod.load_bench(self._copy(mutate))
 
     def test_duplicate_key_is_refused(self):
+        for label, old, new in (
+            ("top level", '"trials": 8', '"trials": 8, "trials": 9'),
+            ("checks", '"min_periods": 200', '"min_periods": 200, "min_periods": 100'),
+        ):
+            with self.subTest(label):
+                path = self._copy(lambda r: None)
+                path.write_text(path.read_text().replace(old, new))
+                with self.assertRaises(bench_mod.BenchError):
+                    bench_mod.load_bench(path)
+
+    def test_comment_is_not_a_setting(self):
+        sections = {
+            "top level": lambda r: r,
+            "tuple": lambda r: r["tuples"][1],
+            "noise": lambda r: r["noise"],
+            "transient": lambda r: r["transient"],
+            "checks": lambda r: r["checks"],
+        }
         path = self._copy(lambda r: None)
-        path.write_text(path.read_text().replace('"trials": 8', '"trials": 8, "trials": 9'))
-        with self.assertRaises(bench_mod.BenchError):
-            bench_mod.load_bench(path)
+        plain = bench_mod.load_bench(path)
+        text = path.read_text()
+        for comment in (["operator note"], 7):
+            for label, section in sections.items():
+                with self.subTest(section=label, comment=comment):
+                    raw = json.loads(text)
+                    section(raw)["_comment"] = comment
+                    path.write_text(json.dumps(raw))
+                    self.assertEqual(bench_mod.load_bench(path), plain)
 
 
 class DeckTests(unittest.TestCase):
