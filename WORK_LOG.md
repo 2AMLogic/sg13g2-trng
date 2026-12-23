@@ -10,8 +10,21 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-23
+
+- **PR #65**: fix: have analog bench loaders use the settings they validate
+- **Issue #64** (closed): Have the analog bench loaders use the settings they validate
+
 ### 2026-12-22
 
+- **PR #63**: perf: stream wrdata rows instead of reading each file whole
+- **PR #62**: perf: read analog deck outputs where klt collected them
+- **PR #60**: test: shorten delivered-density waveforms, compare DC shift by ratio
+- **PR #58**: refactor: share one run scaffold between the analog benches
+- **Issue #61** (closed): Stream wrdata text rows to reduce peak memory in analog waveform readers
+- **Issue #59** (closed): Read analog bench outputs directly from the klt unit directory
+- **Issue #57** (closed): Shorten two delivered-density unit tests that take 79 s of the 168 s sim suite and peak at 4.3 GiB
+- **Issue #54** (closed): Share one run scaffold between the jitter-energy and sampler-aperture benches: the two run_bench copies have drifted
 - **PR #55**: test: cite the digital partition's evidence in the signoff manifest
 - **Issue #53** (closed): Cite the digital partition's committed evidence in the signoff manifest and add the missing klt functional-verification report
 - **PR #51**: docs: say why the first throughput record is superseded
