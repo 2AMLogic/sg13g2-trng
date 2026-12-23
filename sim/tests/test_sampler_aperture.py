@@ -897,6 +897,7 @@ class ConfigTests(unittest.TestCase):
             "ring amplitude out of range": lambda r: r["checks"].update(min_ring_amplitude=1.5),
             "hold disturbance out of range": lambda r: r["checks"].update(max_hold_disturbance=0.9),
             "unknown check": lambda r: r["checks"].update(tolerance=1.0),
+            "missing check": lambda r: r["checks"].pop("min_ring_amplitude"),
             "non-string option": lambda r: r.update(options=[1]),
             "empty design list": lambda r: r.update(design_netlists=[]),
             "tuple field missing": lambda r: r["tuples"][0].pop("ring_tstop_s"),
@@ -907,12 +908,40 @@ class ConfigTests(unittest.TestCase):
                     bench_mod.load_bench(self._copy(mutate))
 
     def test_duplicate_key_is_refused(self):
+        for label, old, new in (
+            ("sweep", '"edge_index": 5', '"edge_index": 5, "edge_index": 4'),
+            (
+                "checks",
+                '"min_ring_amplitude": 0.9',
+                '"min_ring_amplitude": 0.9, "min_ring_amplitude": 0.8',
+            ),
+        ):
+            with self.subTest(label):
+                path = self._copy(lambda r: None)
+                path.write_text(path.read_text().replace(old, new))
+                with self.assertRaises(bench_mod.BenchError):
+                    bench_mod.load_bench(path)
+
+    def test_comment_is_not_a_setting(self):
+        sections = {
+            "top level": lambda r: r,
+            "fragments": lambda r: r["fragments"],
+            "tuple": lambda r: r["tuples"][1],
+            "clock": lambda r: r["clock"],
+            "sweep": lambda r: r["sweep"],
+            "transient": lambda r: r["transient"],
+            "checks": lambda r: r["checks"],
+        }
         path = self._copy(lambda r: None)
-        path.write_text(
-            path.read_text().replace('"edge_index": 5', '"edge_index": 5, "edge_index": 4')
-        )
-        with self.assertRaises(bench_mod.BenchError):
-            bench_mod.load_bench(path)
+        plain = bench_mod.load_bench(path)
+        text = path.read_text()
+        for comment in (["operator note"], 7):
+            for label, section in sections.items():
+                with self.subTest(section=label, comment=comment):
+                    raw = json.loads(text)
+                    section(raw)["_comment"] = comment
+                    path.write_text(json.dumps(raw))
+                    self.assertEqual(bench_mod.load_bench(path), plain)
 
     def test_fractional_picosecond_grid_is_refused_before_composing_decks(self):
         path = self._copy(lambda raw: raw["sweep"].update(fine_step_s=0.5e-12))

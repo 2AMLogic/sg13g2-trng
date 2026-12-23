@@ -80,7 +80,6 @@ from .jitter_energy import (
     _exact,
     _int,
     _number,
-    _object,
     cli_main,
     design_hook as design_hook,
     phase_lines,
@@ -702,8 +701,7 @@ def load_bench(path: Path) -> Bench:
         raw = json.loads(path.read_text(), object_pairs_hook=no_duplicate_keys)
     except (OSError, ValueError) as exc:
         raise BenchError(f"{path}: {exc}") from exc
-    raw = _object(raw, "the bench file", path)
-    _exact(
+    raw = _exact(
         raw,
         (
             "design_netlists",
@@ -729,8 +727,7 @@ def load_bench(path: Path) -> Bench:
         if not p.is_file():
             raise BenchError(f"{path}: {p} is not a file")
         designs.append(p)
-    frags_raw = _object(raw["fragments"], "'fragments'", path)
-    _exact(frags_raw, ("ring", "bare", "load", "static"), "'fragments'", path)
+    frags_raw = _exact(raw["fragments"], ("ring", "bare", "load", "static"), "'fragments'", path)
     fragments = {}
     for key, rel in frags_raw.items():
         p = (base / rel).resolve()
@@ -743,8 +740,7 @@ def load_bench(path: Path) -> Bench:
     names: set[str] = set()
     tuples = []
     for i, t in enumerate(tuples_raw):
-        t = _object(t, f"tuples[{i}]", path)
-        _exact(t, ("name", "corner", "temp_c", "vdd", "ring_tstop_s"), f"tuples[{i}]", path)
+        t = _exact(t, ("name", "corner", "temp_c", "vdd", "ring_tstop_s"), f"tuples[{i}]", path)
         if not isinstance(t["name"], str) or not t["name"].strip() or t["name"] in names:
             raise BenchError(f"{path}: tuples[{i}].name must be a unique non-blank string")
         names.add(t["name"])
@@ -759,8 +755,9 @@ def load_bench(path: Path) -> Bench:
                 ring_tstop_s=_number(t["ring_tstop_s"], f"tuples[{i}].ring_tstop_s", path),
             )
         )
-    clock = _object(raw["clock"], "'clock'", path)
-    _exact(clock, ("slew_10_90_s", "high_s", "lead_s", "observe_s"), "'clock'", path)
+    clock = _exact(
+        raw["clock"], ("slew_10_90_s", "high_s", "lead_s", "observe_s"), "'clock'", path
+    )
     clk = {k: _number(v, f"clock.{k}", path) for k, v in clock.items()}
     half = clk["slew_10_90_s"] / 1.6
     if clk["lead_s"] <= half:
@@ -773,9 +770,8 @@ def load_bench(path: Path) -> Bench:
             f"{path}: clock.observe_s must exceed the pulse's extent after its crossing "
             f"({3 * half + clk['high_s']:g} s) so the whole pulse and the settling are observed"
         )
-    sweep = _object(raw["sweep"], "'sweep'", path)
-    _exact(
-        sweep,
+    sweep = _exact(
+        raw["sweep"],
         ("lo_s", "hi_s", "coarse_step_s", "fine_step_s", "edge_index", "periods"),
         "'sweep'",
         path,
@@ -797,12 +793,15 @@ def load_bench(path: Path) -> Bench:
     _whole_multiple(sw["hi_s"], sw["coarse_step_s"], "the sweep range above 0", path)
     sw["edge_index"] = _int(sweep["edge_index"], "sweep.edge_index", path, 1)
     sw["periods"] = _int(sweep["periods"], "sweep.periods", path, 1)
-    tr = _object(raw["transient"], "'transient'", path)
-    _exact(tr, ("tstep_s", "tmax_s", "static_tstop_s", "load_settle_s"), "'transient'", path)
+    tr = _exact(
+        raw["transient"],
+        ("tstep_s", "tmax_s", "static_tstop_s", "load_settle_s"),
+        "'transient'",
+        path,
+    )
     transient = {k: _number(v, f"transient.{k}", path) for k, v in tr.items()}
-    checks_raw = _object(raw["checks"], "'checks'", path)
-    _exact(
-        checks_raw,
+    checks_raw = _exact(
+        raw["checks"],
         (
             "min_ring_amplitude",
             "max_period_spread",

@@ -242,16 +242,19 @@ def _object(value, where: str, source: Path) -> dict:
     return value
 
 
-def _exact(obj: dict, keys: tuple[str, ...], where: str, source: Path) -> None:
+def _exact(value, keys: tuple[str, ...], where: str, source: Path) -> dict:
     # A `_`-prefixed key is commentary and is never a setting.
-    obj = {k: v for k, v in obj.items() if not k.startswith("_")}
-    unknown = sorted(set(obj) - set(keys))
-    missing = sorted(set(keys) - set(obj))
+    settings = {
+        k: v for k, v in _object(value, where, source).items() if not k.startswith("_")
+    }
+    unknown = sorted(set(settings) - set(keys))
+    missing = sorted(set(keys) - set(settings))
     if unknown or missing:
         raise BenchError(
             f"{source}: {where} must hold exactly {', '.join(keys)} "
             f"(unknown: {unknown or 'none'}; missing: {missing or 'none'})"
         )
+    return settings
 
 
 def _int(value, where: str, source: Path, minimum: int) -> int:
@@ -267,8 +270,7 @@ def load_bench(path: Path) -> Bench:
         raw = json.loads(path.read_text(), object_pairs_hook=no_duplicate_keys)
     except (OSError, ValueError) as exc:
         raise BenchError(f"{path}: {exc}") from exc
-    raw = _object(raw, "the bench file", path)
-    _exact(
+    raw = _exact(
         raw,
         (
             "design_netlist",
@@ -298,8 +300,7 @@ def load_bench(path: Path) -> Bench:
     names: set[str] = set()
     tuples = []
     for i, t in enumerate(tuples_raw):
-        t = _object(t, f"tuples[{i}]", path)
-        _exact(t, ("name", "corner", "temp_c", "vdd", "tstop_s"), f"tuples[{i}]", path)
+        t = _exact(t, ("name", "corner", "temp_c", "vdd", "tstop_s"), f"tuples[{i}]", path)
         if not isinstance(t["name"], str) or not t["name"].strip() or t["name"] in names:
             raise BenchError(f"{path}: tuples[{i}].name must be a unique non-blank string")
         names.add(t["name"])
@@ -314,9 +315,8 @@ def load_bench(path: Path) -> Bench:
                 tstop_s=_number(t["tstop_s"], f"tuples[{i}].tstop_s", path),
             )
         )
-    noise = _object(raw["noise"], "'noise'", path)
-    _exact(
-        noise,
+    noise = _exact(
+        raw["noise"],
         ("nt_s", "states", "f1_hz", "f2_hz", "sweep_f1_hz", "points_per_decade"),
         "'noise'",
         path,
@@ -332,17 +332,15 @@ def load_bench(path: Path) -> Bench:
     fs1 = _number(noise["sweep_f1_hz"], "noise.sweep_f1_hz", path)
     if not fs1 < f1 < f2:
         raise BenchError(f"{path}: need sweep_f1_hz < f1_hz < f2_hz")
-    transient = _object(raw["transient"], "'transient'", path)
-    _exact(
-        transient,
+    transient = _exact(
+        raw["transient"],
         ("tstep_s", "tmax_s", "startup_s", "sense_tstart_s", "sense_tstop_s"),
         "'transient'",
         path,
     )
     tr = {k: _number(transient[k], f"transient.{k}", path) for k in transient}
-    checks_raw = _object(raw["checks"], "'checks'", path)
-    _exact(
-        checks_raw,
+    checks_raw = _exact(
+        raw["checks"],
         (
             "min_periods",
             "control_max_fraction",
