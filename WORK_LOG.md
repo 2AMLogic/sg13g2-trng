@@ -12,6 +12,8 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-24
 
+- **PR #77**: Measure the starved-ring re-sizing sweep and propose DR-0002 (#67)
+- **Issue #67** (closed): Re-size the starved ring cell so the entropy floor needs six rings or fewer
 - **PR #75**: feat(sim): record the first sampler mismatch campaign and let it resume (issue #68)
 - **PR #74**: feat(sim): size the mismatch campaign to the fleet (job cap, recorded repeat); campaign record in progress
 - **Issue #68** (closed): Measure how local mismatch moves the sampler's resolution window at the three fixed tuples
