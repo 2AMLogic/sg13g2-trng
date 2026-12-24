@@ -15,7 +15,12 @@ Per fixed PVT tuple it runs
 3. **``draws`` seeded draws** of the sampler's 28 ``sg13_lv`` devices under
    the corner's ``*_mismatch`` twin section.  The ring that drives the
    cell is in every deck with ``mm_ok = 0``, so its 20 devices stay
-   nominal and the spread measured is the sampler's alone.
+   nominal and the spread measured is the sampler's alone;
+4. **a recorded repeat**: the first ``repeat_draws`` seeds drawn a second
+   time, each from a second reference deck of the same seed and section,
+   which must give its draw's window and draw-set digest again (the
+   ``mm_ok = 0`` control cannot show a seed replaying, since nothing is
+   drawn there).
 
 Each draw owns one reference deck (the loaded ring and the cell, no
 sampling edge, seeded): it gives the draw its own data edges and loaded
@@ -92,6 +97,11 @@ SAMPLER_DEVICES = 28
 CONTROL = "control"
 NEGATIVE = "negative"
 DRAW = "draw"
+REPEAT = "repeat"
+
+#: How the repeat's decks are told from the draw's own: the same section
+#: under a corner renamed with this suffix, so no deck id collides.
+REPEAT_SUFFIX = "-r"
 
 STATISTICAL_CONVENTION = (
     "seeded local mismatch of the sampler's devices only: every deck of draw k "
@@ -436,13 +446,22 @@ def mm_corner(tup: Tuple) -> corners.Corner:
     return _corner(tup.corner + sg13g2.MISMATCH_SUFFIX)
 
 
+def repeat_corner(mm: corners.Corner) -> corners.Corner:
+    """The repeat's corner: the same mismatch section, renamed so its decks
+    and probes never share an id with the draw's own."""
+    return replace(mm, name=f"{mm.name}{REPEAT_SUFFIX}")
+
+
 def reference_group(kind: str, seed: int | None) -> str:
-    return CONTROL if kind == CONTROL else ("n" if kind == NEGATIVE else "d") + str(seed)
+    if kind == CONTROL:
+        return CONTROL
+    return {NEGATIVE: "n", DRAW: "d", REPEAT: "r"}[kind] + str(seed)
 
 
-def reference_jobs(bench, cfg: MismatchConfig, tup: Tuple, seeds, control_seeds):
-    """The control's, the negative control's and every draw's reference deck
-    of one tuple, each tagged with the group its searches read."""
+def reference_jobs(bench, cfg: MismatchConfig, tup: Tuple, seeds, control_seeds, repeat_seeds=()):
+    """The control's, the negative control's, every draw's reference deck and
+    each repeat's own reference deck of one tuple, each tagged with the group
+    its searches read."""
     mm = mm_corner(tup)
     jobs = [
         replace(
@@ -469,6 +488,15 @@ def reference_jobs(bench, cfg: MismatchConfig, tup: Tuple, seeds, control_seeds)
             replace(
                 reference_job(bench, tup, corner=mm, seed=seed, mm=DRAW_MM, tag=f"d{k:03d}"),
                 group=reference_group(DRAW, seed),
+            )
+        )
+    for k, seed in enumerate(repeat_seeds, 1):
+        jobs.append(
+            replace(
+                reference_job(
+                    bench, tup, corner=repeat_corner(mm), seed=seed, mm=DRAW_MM, tag=f"d{k:03d}"
+                ),
+                group=reference_group(REPEAT, seed),
             )
         )
     return jobs
@@ -511,11 +539,12 @@ def read_draw_reference(outcome, bench, tup: Tuple) -> dict:
     }
 
 
-def streams_for(bench, cfg: MismatchConfig, tup: Tuple, refs: dict, seeds, control_seeds):
+def streams_for(bench, cfg: MismatchConfig, tup: Tuple, refs: dict, seeds, control_seeds, repeat_seeds=()):
     """Every search of one tuple, placed by its reference's data edges."""
     mm = mm_corner(tup)
     nominal = _corner(tup.corner)
     mm0 = replace(mm, name=f"{mm.name}-mm0")
+    repeated = repeat_corner(mm)
 
     def make(kind, seed, direction, corner, mm_ok):
         group = reference_group(kind, seed)
@@ -546,6 +575,8 @@ def streams_for(bench, cfg: MismatchConfig, tup: Tuple, refs: dict, seeds, contr
         out += [make(NEGATIVE, seed, d, mm0, NO_MM) for d in DIRECTIONS]
     for seed in seeds:
         out += [make(DRAW, seed, d, mm, DRAW_MM) for d in DIRECTIONS]
+    for seed in repeat_seeds:
+        out += [make(REPEAT, seed, d, repeated, DRAW_MM) for d in DIRECTIONS]
     return out
 
 
@@ -593,9 +624,14 @@ def run_campaign(
     ngspice_version=runner.ngspice_version,
     supersedes="",
     draws: int | None = None,
+    max_units_per_job: int | None = None,
+    max_concurrent_jobs: int | None = None,
 ) -> dict:
     """Run the mismatch campaign and return its report (see
-    :func:`format_campaign`)."""
+    :func:`format_campaign`).  ``max_units_per_job`` caps the decks of one
+    fleet job, so ``klt sim`` splits a round that would outlive the fleet's
+    whole-job ceiling into shards; ``max_concurrent_jobs`` bounds the shards
+    in flight at once."""
     requested = draws
 
     def tune(bench):
@@ -606,6 +642,16 @@ def run_campaign(
             or max_workers < 1
         ):
             raise BenchError("--max-workers requires --backend local-parallel and a positive integer")
+        for name, value in (
+            ("--max-units-per-job", max_units_per_job),
+            ("--max-concurrent-jobs", max_concurrent_jobs),
+        ):
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 1
+            ):
+                raise BenchError(f"{name} must be a positive integer")
+        if max_concurrent_jobs is not None and max_units_per_job is None:
+            raise BenchError("--max-concurrent-jobs needs --max-units-per-job")
         if bench.mismatch is None:
             raise BenchError(f"{bench.source}: the mismatch mode needs a 'mismatch' section")
         if requested is None:
@@ -615,7 +661,12 @@ def run_campaign(
         cfg = bench.mismatch
         return replace(
             bench,
-            mismatch=replace(cfg, draws=requested, control_draws=min(cfg.control_draws, requested)),
+            mismatch=replace(
+                cfg,
+                draws=requested,
+                control_draws=min(cfg.control_draws, requested),
+                repeat_draws=min(cfg.repeat_draws, requested),
+            ),
         )
 
     run = BenchRun(
@@ -627,6 +678,8 @@ def run_campaign(
         timeout_s=timeout_s,
         backend=backend,
         max_workers=max_workers,
+        max_units_per_job=max_units_per_job,
+        max_concurrent_jobs=max_concurrent_jobs,
         supersedes=supersedes,
         allow_toolchain_drift=allow_toolchain_drift,
         which=which,
@@ -650,6 +703,7 @@ def run_campaign(
     lead, observe = bench.clock["lead_s"], bench.clock["observe_s"]
     seeds = [cfg.base_seed + k for k in range(1, cfg.draws + 1)]
     control_seeds = seeds[: cfg.control_draws]
+    repeat_seeds = seeds[: cfg.repeat_draws]
     design_sha = {
         p.relative_to(run.sim_dir.parent).as_posix(): hashlib.sha256(text.encode()).hexdigest()
         for p, text in zip(bench.design_netlists, run.design_texts)
@@ -657,20 +711,26 @@ def run_campaign(
     campaign = {
         "draws_per_tuple": cfg.draws,
         "control_draws_per_tuple": cfg.control_draws,
+        "repeat_draws_per_tuple": cfg.repeat_draws,
         "base_seed": cfg.base_seed,
         "seeds": seeds,
         "control_seeds": control_seeds,
+        "repeat_seeds": repeat_seeds,
         "prior_s": cfg.prior_s,
         "coarse_step_s": cfg.coarse_step_s,
         "search_step_s": cfg.search_step_s,
         "control_record": cfg.control_record,
+        "max_units_per_job": max_units_per_job,
+        "max_concurrent_jobs": max_concurrent_jobs,
     }
 
     try:
         # Round 1: every reference deck, which carries the seed acknowledgement
         # and the draw set in its log.
         ref_jobs = [
-            j for tup in bench.tuples for j in reference_jobs(bench, cfg, tup, seeds, control_seeds)
+            j
+            for tup in bench.tuples
+            for j in reference_jobs(bench, cfg, tup, seeds, control_seeds, repeat_seeds)
         ]
         ref_outcomes = run.phase("reference", ref_jobs)
         refs = {tup.name: {} for tup in bench.tuples}
@@ -692,7 +752,9 @@ def run_campaign(
         streams = [
             st
             for tup in bench.tuples
-            for st in streams_for(bench, cfg, tup, refs[tup.name], seeds, control_seeds)
+            for st in streams_for(
+                bench, cfg, tup, refs[tup.name], seeds, control_seeds, repeat_seeds
+            )
         ]
         # A reference that could not be read leaves its searches unplaced.
         placed = []
@@ -810,15 +872,17 @@ def tuple_result(bench, cfg: MismatchConfig, tup: Tuple, streams, refs, ref_fail
         failed = [n for n, ok in ref["checks"].items() if not ok]
         if failed:
             bad_refs.append(f"{ref['corner_id']}: {', '.join(failed)}")
+    n_repeats = len(by(REPEAT)) // 2
+    kinds = ["one control", "one per negative-control seed", "one per draw"]
+    if n_repeats:
+        kinds.append(f"one per repeat of the first {n_repeats} seeds")
     checks.append(
         {
             "name": f"references_ok_{tup.name}",
-            "pass": not bad_refs and len(refs) == 1 + len(by(NEGATIVE)) // 2 + len(by(DRAW)) // 2,
-            "detail": (
-                f"{len(refs)} reference decks read (one control, one per negative-control "
-                "seed, one per draw)"
-                + ("" if not bad_refs else "; failed: " + "; ".join(bad_refs[:8]))
-            ),
+            "pass": not bad_refs
+            and len(refs) == 1 + len(by(NEGATIVE)) // 2 + len(by(DRAW)) // 2 + n_repeats,
+            "detail": f"{len(refs)} reference decks read ({', '.join(kinds)})"
+            + ("" if not bad_refs else "; failed: " + "; ".join(bad_refs[:8])),
         }
     )
 
@@ -926,6 +990,23 @@ def tuple_result(bench, cfg: MismatchConfig, tup: Tuple, streams, refs, ref_fail
         }
     )
 
+    repeats = _repeats(by, refs, cfg.search_step_s)
+    if by(REPEAT):
+        bad = [r for r in repeats if not r["reproduced"]]
+        checks.append(
+            {
+                "name": f"repeat_reproduces_window_{tup.name}",
+                "pass": bool(repeats) and not bad,
+                "detail": (
+                    f"{len(repeats)} seed(s) drawn twice give the same window within "
+                    f"{_ps(cfg.search_step_s)} and one draw-set digest: "
+                    + "; ".join(_repeat_text(r) for r in repeats)
+                    if not bad
+                    else "a repeat differs from its draw: " + "; ".join(_repeat_text(r) for r in bad)
+                ),
+            }
+        )
+
     draws = by(DRAW)
     unresolved = [st for st in draws if not st.search.resolved]
     checks.append(
@@ -1024,6 +1105,7 @@ def tuple_result(bench, cfg: MismatchConfig, tup: Tuple, streams, refs, ref_fail
             "digests": neg_digests,
             "windows": [_stream_record(st) for st in negative],
         },
+        "repeats": repeats,
         "summary": {"per_direction": per_direction, "worst_union": worst, "n_draws": len(seeds)},
         "draws": draw_list,
         "checks": checks,
@@ -1038,6 +1120,65 @@ def _control_text(r: dict, cfg: MismatchConfig, tup: Tuple, direction: str) -> s
         else f"not resolved ({r['failure']})"
     )
     return f"{direction} {found} against `{cfg.control_record}` [{_ps(lo, 2)}, {_ps(hi, 2)}]"
+
+
+def _repeats(by, refs: dict, step_s: float) -> list[dict]:
+    """Each repeated seed's two searches side by side: the draw's own and the
+    repeat's, with whether the repeat gave the same window (within one step)
+    and the same draw set."""
+    out = []
+    for seed in sorted({st.seed for st in by(REPEAT)}):
+        own = {st.direction: st.search.result() for st in by(DRAW) if st.seed == seed}
+        again = {st.direction: st.search.result() for st in by(REPEAT) if st.seed == seed}
+        draw_ref = refs.get(reference_group(DRAW, seed))
+        ref = refs.get(reference_group(REPEAT, seed))
+        same_digest = bool(draw_ref and ref) and draw_ref["digest"] == ref["digest"]
+        directions = {}
+        for d in DIRECTIONS:
+            a, b = own.get(d), again.get(d)
+            same = bool(
+                a
+                and b
+                and a["resolved"]
+                and b["resolved"]
+                and within_step(a["last_clean_capture_offset_s"], b["last_clean_capture_offset_s"], step_s)
+                and within_step(a["first_clean_hold_offset_s"], b["first_clean_hold_offset_s"], step_s)
+            )
+            directions[d] = {"draw": a, "repeat": b, "same_window": same}
+        out.append(
+            {
+                "seed": seed,
+                "digest": ref["digest"] if ref else None,
+                "same_digest": same_digest,
+                "t_data_s": {
+                    "draw": draw_ref["t_data_s"] if draw_ref else None,
+                    "repeat": ref["t_data_s"] if ref else None,
+                },
+                "directions": directions,
+                "reproduced": same_digest and all(x["same_window"] for x in directions.values()),
+            }
+        )
+    return out
+
+
+def _repeat_text(r: dict) -> str:
+    if not r["same_digest"]:
+        return f"seed {r['seed']}: the repeat's draw-set digest differs from the draw's"
+    parts = []
+    for d in DIRECTIONS:
+        x = r["directions"][d]
+        parts.append(
+            f"{d} {_search_text(x['draw'])} then {_search_text(x['repeat'])}"
+            + ("" if x["same_window"] else " (differs)")
+        )
+    return f"seed {r['seed']} `{(r['digest'] or '')[:16]}`: " + "; ".join(parts)
+
+
+def _search_text(r) -> str:
+    """A search's window, or why it did not resolve."""
+    if not r:
+        return "not run"
+    return _window_cell(r) if r["resolved"] else f"not resolved: {r['failure']}"
 
 
 def _stream_text(st: Stream) -> str:
@@ -1061,6 +1202,24 @@ def _stream_record(st: Stream) -> dict:
 
 def _ps(value, digits: int = 1) -> str:
     return "n/a" if value is None else f"{value * 1e12:.{digits}f} ps"
+
+
+def _jobs_text(campaign: dict) -> str:
+    """How the rounds were sized to the fleet's whole-job ceiling."""
+    cap = campaign.get("max_units_per_job")
+    if not cap:
+        return (
+            "no job cap: each round is one `klt sim` job, so no round may outlive "
+            "the fleet's whole-job ceiling"
+        )
+    text = (
+        f"each round's deck list is split by `klt sim` into balanced batch jobs of "
+        f"at most {cap} decks (a round that fits is one job), so no job needs to "
+        "outlive the fleet's whole-job ceiling"
+    )
+    if campaign.get("max_concurrent_jobs"):
+        text += f"; at most {campaign['max_concurrent_jobs']} shards in flight at once"
+    return text
 
 
 def _stats(s: dict, key: str, digits: int = 2) -> str:
@@ -1112,6 +1271,16 @@ def render_campaign(
         f"for k = 1 .. {campaign['draws_per_tuple']} (stated before the run); the negative "
         "control re-runs the first "
         f"{campaign['control_draws_per_tuple']} seeds with `mm_ok = 0` on every device",
+        f"- **Recorded repeat**: "
+        + (
+            f"the first {campaign['repeat_draws_per_tuple']} seeds are drawn a second time, each "
+            "from a second reference deck of the same seed and section; a repeat must give its "
+            "draw's window within the search step and the same draw-set digest (the `mm_ok = 0` "
+            "negative control cannot show this: nothing is drawn there)"
+            if campaign.get("repeat_draws_per_tuple")
+            else "none configured (`mismatch.repeat_draws` is 0), so the record does not show "
+            "that a seed replays"
+        ),
         "- **Statistical convention**: " + STATISTICAL_CONVENTION,
         f"- **Search**: a bracketing search per draw and data direction on a "
         f"{_ps(cfg.search_step_s, 0)} grid: one round at {_ps(cfg.coarse_step_s, 0)} from "
@@ -1127,6 +1296,7 @@ def render_campaign(
         "- **Retention**: " + retention_note(evidence_prefix),
         "- **Where each round ran**: " + phase_lines(dispatches),
         f"- **Probe decks**: {campaign['probe_decks']}",
+        "- **Fleet jobs**: " + _jobs_text(campaign),
         f"- **Noise**: {bench_mod.NOISE_NOTE}",
         f"- **Scope**: {SUBSET_REASON}.",
         "",
@@ -1228,6 +1398,14 @@ def _tuple_lines(r: dict, cfg: MismatchConfig) -> list[str]:
             if w["resolved"]
             else f"seed {w['seed']} {w['direction']} not resolved: {w['failure']}"
             for w in neg["windows"]
+        )
+    )
+    out.append(
+        "- **Recorded repeat** (the same seed drawn twice): "
+        + (
+            "; ".join(_repeat_text(x) for x in r["repeats"])
+            if r["repeats"]
+            else "none configured"
         )
     )
     for d in DIRECTIONS:

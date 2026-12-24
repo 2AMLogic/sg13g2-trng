@@ -26,6 +26,14 @@ instead of failing the step (2am#6872).  A submission that fails is raised
 as :class:`KltSimError`; the harness never falls back to running a grid
 locally.  This module names the contract; the fleet, the S3 job and the
 Spot instances stay ``klt sim``'s.
+
+A deck list that would outlive the fleet's whole-job ceiling is split by
+``klt sim`` itself when the request caps its jobs
+(``batch.max_units_per_job``, optionally with ``batch.max_concurrent_jobs``
+so a burst waits for the fleet's instance budget instead of being refused):
+the per-shard reports come back merged into one report in request order,
+so the harness reads a split run exactly as it reads a one-job run, and
+:func:`dispatch_record` records every shard's job and worker.
 """
 
 from __future__ import annotations
@@ -184,12 +192,20 @@ def _check_output(name: str) -> None:
         )
 
 
+def _positive_int(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be a positive integer, got {value!r}")
+    return value
+
+
 def build_request(
     units,
     *,
     pdk,
     timeout_s: float,
     capacity_wait_s: float = DEFAULT_CAPACITY_WAIT_S,
+    max_units_per_job: int | None = None,
+    max_concurrent_jobs: int | None = None,
 ) -> dict:
     """Compose one deck-list request for ``units`` (in order).
 
@@ -197,8 +213,13 @@ def build_request(
     directory the image ships under its ``$PDK_ROOT``), ``timeout_s`` is the
     per-unit budget -- the same number the local path gives one
     ``ngspice -b`` -- and ``capacity_wait_s`` the request's own capacity
-    wait.  Every refusable condition is refused here, before a request file
-    exists.  A pure function: nothing is read or written.
+    wait.  ``max_units_per_job`` makes ``klt sim`` split the list into
+    balanced batch jobs of at most that many decks (a list that fits stays
+    one job), so no job needs to outlive the fleet's whole-job ceiling;
+    ``max_concurrent_jobs`` bounds the shard jobs in flight at once, so a
+    split waits for fleet capacity shard by shard.  Every refusable
+    condition is refused here, before a request file exists.  A pure
+    function: nothing is read or written.
     """
     decks: list[dict] = []
     seen: set[str] = set()
@@ -223,10 +244,19 @@ def build_request(
             f"capacity_wait_s must be a non-negative number of seconds, "
             f"got {capacity_wait_s!r}"
         )
+    batch: dict = {"capacity_wait_s": capacity_wait_s}
+    if max_units_per_job is not None:
+        batch["max_units_per_job"] = _positive_int(
+            max_units_per_job, "max_units_per_job"
+        )
+    if max_concurrent_jobs is not None:
+        batch["max_concurrent_jobs"] = _positive_int(
+            max_concurrent_jobs, "max_concurrent_jobs"
+        )
     return {
         "backend": BATCH,
         "models": {"pdk": pdk.variant},
-        "batch": {"capacity_wait_s": capacity_wait_s},
+        "batch": batch,
         "options": {"timeout_s": timeout_s},
         "decks": decks,
     }
@@ -340,8 +370,12 @@ def dispatch_record(
     one exception is ``capacity_wait_s``: what the harness asked for (the
     ``--wait-for-capacity`` it passed) is evidence of its own, and a deck
     report need not echo it; the report's echo is used only when no request
-    value is given.  The harness submits one unsharded deck list, so one
-    job id.
+    value is given.  The harness submits one deck list, so one job id --
+    unless the request capped its jobs and ``klt sim`` split the list: a
+    split report carries no single job or worker, so ``job_id`` and
+    ``worker_pdk`` are ``None`` and the shards are recorded instead as
+    ``job_ids``, ``shard_count`` and ``worker_pdks`` (one per shard, in
+    shard order, ``None`` for a shard whose worker was not collected).
     """
     record: dict = {
         "resolved": routing.backend,
@@ -370,7 +404,37 @@ def dispatch_record(
         engine_version=environment.get("engine_version"),
         worker_pdk=worker_pdk if isinstance(worker_pdk, dict) else None,
     )
+    shards = remote.get("shards")
+    if remote.get("split") and isinstance(shards, list):
+        record.update(
+            job_id=None,
+            worker_pdk=None,
+            job_ids=[s.get("job_id") for s in shards if isinstance(s, dict)],
+            shard_count=remote.get("shard_count", len(shards)),
+            worker_pdks=_shard_pdks(shards),
+        )
     return record
+
+
+def _shard_pdks(shards) -> list:
+    """Each shard's worker PDK, ``None`` where the shard reports none."""
+    out = []
+    for shard in shards:
+        pdk = shard.get("worker_pdk") if isinstance(shard, dict) else None
+        if pdk is None and isinstance(shard, dict):
+            pdk = ((shard.get("remote") or {}).get("worker_environment") or {}).get("pdk")
+        out.append(pdk if isinstance(pdk, dict) else None)
+    return out
+
+
+def worker_pdk_releases(dispatch: dict) -> list[str]:
+    """The reported worker release(s) of one dispatch, with the install
+    version preferred to the stamp: one per shard of a split run, else the
+    one job's; ``unknown`` wherever the report carried none."""
+    shards = dispatch.get("worker_pdks")
+    if isinstance(shards, list) and shards:
+        return [worker_pdk_release({"worker_pdk": pdk}) for pdk in shards]
+    return [worker_pdk_release(dispatch)]
 
 
 def worker_pdk_release(dispatch: dict) -> str:

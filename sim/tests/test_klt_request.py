@@ -340,6 +340,35 @@ class RequestTests(HarnessCase):
         with self.assertRaisesRegex(ValueError, "timeout_s"):
             klt_request.build_request(self.units(), pdk=self.pdk, timeout_s=0)
 
+    def test_a_job_cap_and_a_concurrency_cap_ride_the_batch_block(self):
+        request = klt_request.build_request(
+            self.units(), pdk=self.pdk, timeout_s=1, max_units_per_job=250,
+            max_concurrent_jobs=4,
+        )
+        self.assertEqual(
+            request["batch"],
+            {"capacity_wait_s": 600, "max_units_per_job": 250, "max_concurrent_jobs": 4},
+        )
+        capped_only = klt_request.build_request(
+            self.units(), pdk=self.pdk, timeout_s=1, max_units_per_job=250
+        )
+        self.assertEqual(capped_only["batch"], {"capacity_wait_s": 600, "max_units_per_job": 250})
+        self.assertEqual(
+            klt_request.request_text(request),
+            klt_request.request_text(json.loads(klt_request.request_text(request))),
+        )
+
+    def test_a_malformed_job_cap_is_refused_before_any_request_exists(self):
+        for name in ("max_units_per_job", "max_concurrent_jobs"):
+            for bad in (0, -5, 2.5, True, "10", "ten"):
+                with (
+                    self.subTest(name=name, bad=bad),
+                    self.assertRaisesRegex(ValueError, name),
+                ):
+                    klt_request.build_request(
+                        self.units(), pdk=self.pdk, timeout_s=1, **{name: bad}
+                    )
+
 
 class PortableDeckTests(HarnessCase):
     """A deck the fleet can run spells the PDK and the fragment the way
@@ -638,6 +667,68 @@ class DispatchRecordTests(unittest.TestCase):
             klt_request.route(2), {"environment": {}}, capacity_wait_s=600
         )
         self.assertEqual(record["capacity_wait_s"], 600)
+
+    def test_a_split_report_records_every_shard_and_no_single_job(self):
+        pdk = {"variant": "ihp-sg13g2", "install": {"version": "0.3.0"}}
+        report = {
+            "environment": {
+                "klt_version": KLT_VERSION,
+                "engine_version": "47",
+                "remote": {
+                    "provider": "aws-batch-fleet",
+                    "split": True,
+                    "shard_count": 3,
+                    "shards": [
+                        {"index": 0, "job_id": "job-a", "worker_pdk": pdk, "remote": {}},
+                        {
+                            "index": 1,
+                            "job_id": "job-b",
+                            "worker_pdk": None,
+                            "remote": {"worker_environment": {"pdk": {"variant": "ihp-sg13g2", "stamp_text": "store:0.3.0"}}},
+                        },
+                        {"index": 2, "job_id": "job-c", "worker_pdk": None, "remote": None},
+                    ],
+                },
+            }
+        }
+        record = klt_request.dispatch_record(klt_request.route(5), report, capacity_wait_s=600)
+        self.assertEqual(
+            record,
+            {
+                "resolved": "batch",
+                "source": "default",
+                "requested": None,
+                "job_id": None,
+                "capacity_wait_s": 600,
+                "klt_version": KLT_VERSION,
+                "engine_version": "47",
+                "worker_pdk": None,
+                "job_ids": ["job-a", "job-b", "job-c"],
+                "shard_count": 3,
+                "worker_pdks": [pdk, {"variant": "ihp-sg13g2", "stamp_text": "store:0.3.0"}, None],
+            },
+        )
+        self.assertEqual(
+            klt_request.worker_pdk_releases(record), ["0.3.0", "store:0.3.0", "unknown"]
+        )
+        # an unsplit record is unchanged and names the one worker
+        one = klt_request.dispatch_record(klt_request.route(3), self.report)
+        self.assertNotIn("job_ids", one)
+        self.assertEqual(klt_request.worker_pdk_releases(one), ["store:0.3.0"])
+        self.assertEqual(report_mod._job_text(record), "klt sim jobs job-a, job-b, job-c (3 shards)")
+        self.assertEqual(
+            report_mod._worker_pdk_lines(record),
+            [
+                "- Fleet worker PDK (shard 1): ihp-sg13g2 (release 0.3.0; stamp not reported)",
+                "- Fleet worker PDK (shard 2): ihp-sg13g2 (release store:0.3.0; stamp store:0.3.0)",
+                "- Fleet worker PDK (shard 3): not reported (release unknown; stamp not reported)",
+            ],
+        )
+        self.assertEqual(report_mod._job_text(one), f"klt sim job {JOB_ID}")
+        self.assertEqual(
+            report_mod._worker_pdk_lines(one),
+            ["- Fleet worker PDK: ihp-sg13g2 (release store:0.3.0; stamp store:0.3.0)"],
+        )
 
 
 class FleetGridTests(HarnessCase):

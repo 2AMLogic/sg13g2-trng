@@ -688,7 +688,10 @@ class MismatchConfig:
     clean hold)`` as that record measured them, in ``t_data - t_clk``.
     ``draws`` seeded draws per tuple come from ``base_seed + k`` for
     ``k = 1 .. draws``; the first ``control_draws`` of them run again with
-    ``mm_ok = 0`` on every device as the negative control.  Each window
+    ``mm_ok = 0`` on every device as the negative control, and the first
+    ``repeat_draws`` are drawn a second time as a recorded repeat (a second
+    reference deck and search of the same seed, which must give the same
+    window and draw set).  Each window
     edge is searched on the ``search_step_s`` grid inside the coarse
     bracket of ``coarse_step_s`` whose grid reaches ``prior_s`` beyond
     each control boundary.
@@ -698,6 +701,7 @@ class MismatchConfig:
     control_windows_s: dict[tuple[str, str], tuple[float, float]]
     draws: int
     control_draws: int
+    repeat_draws: int
     base_seed: int
     prior_s: float
     coarse_step_s: float
@@ -881,6 +885,7 @@ def load_mismatch(raw, tuples: list[Tuple], path: Path) -> MismatchConfig:
             "control_windows_s",
             "draws",
             "control_draws",
+            "repeat_draws",
             "base_seed",
             "prior_s",
             "coarse_step_s",
@@ -918,6 +923,7 @@ def load_mismatch(raw, tuples: list[Tuple], path: Path) -> MismatchConfig:
         control_windows_s=windows,
         draws=_int(raw["draws"], "mismatch.draws", path, 1),
         control_draws=_int(raw["control_draws"], "mismatch.control_draws", path, 1),
+        repeat_draws=_int(raw["repeat_draws"], "mismatch.repeat_draws", path, 0),
         base_seed=_int(raw["base_seed"], "mismatch.base_seed", path, runner.SEED_MIN),
         prior_s=_number(raw["prior_s"], "mismatch.prior_s", path),
         coarse_step_s=_number(raw["coarse_step_s"], "mismatch.coarse_step_s", path),
@@ -925,6 +931,8 @@ def load_mismatch(raw, tuples: list[Tuple], path: Path) -> MismatchConfig:
     )
     if cfg.control_draws > cfg.draws:
         raise BenchError(f"{path}: mismatch.control_draws must not exceed mismatch.draws")
+    if cfg.repeat_draws > cfg.draws:
+        raise BenchError(f"{path}: mismatch.repeat_draws must not exceed mismatch.draws")
     if cfg.base_seed + cfg.draws > runner.SEED_MAX:
         raise BenchError(f"{path}: mismatch.base_seed + draws leaves the range ngspice accepts")
     _whole_multiple(cfg.search_step_s, 1e-12, "mismatch.search_step_s (deck ID precision)", path)
@@ -1705,12 +1713,15 @@ def run_bench(
     supersedes="",
     mismatch=False,
     draws: int | None = None,
+    max_units_per_job: int | None = None,
+    max_concurrent_jobs: int | None = None,
 ) -> dict:
     """Run the three phases and return the bench report (see :func:`main`).
 
     ``mismatch`` runs the bench's mismatch mode instead (issue #68,
     :mod:`harness.sampler_mismatch`), with ``draws`` draws per tuple in
-    place of ``bench.json``'s ``mismatch.draws``."""
+    place of ``bench.json``'s ``mismatch.draws`` and its fleet rounds split
+    into jobs of at most ``max_units_per_job`` decks."""
     if mismatch:
         from . import sampler_mismatch
 
@@ -1731,6 +1742,8 @@ def run_bench(
             ngspice_version=ngspice_version,
             supersedes=supersedes,
             draws=draws,
+            max_units_per_job=max_units_per_job,
+            max_concurrent_jobs=max_concurrent_jobs,
         )
 
     def tune(bench):
@@ -1741,6 +1754,16 @@ def run_bench(
             or max_workers < 1
         ):
             raise BenchError("--max-workers requires --backend local-parallel and a positive integer")
+        for name, value in (
+            ("--max-units-per-job", max_units_per_job),
+            ("--max-concurrent-jobs", max_concurrent_jobs),
+        ):
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 1
+            ):
+                raise BenchError(f"{name} must be a positive integer")
+        if max_concurrent_jobs is not None and max_units_per_job is None:
+            raise BenchError("--max-concurrent-jobs needs --max-units-per-job")
         return bench
 
     run = BenchRun(
@@ -1752,6 +1775,8 @@ def run_bench(
         timeout_s=timeout_s,
         backend=backend,
         max_workers=max_workers,
+        max_units_per_job=max_units_per_job,
+        max_concurrent_jobs=max_concurrent_jobs,
         supersedes=supersedes,
         allow_toolchain_drift=allow_toolchain_drift,
         which=which,
@@ -2225,6 +2250,23 @@ def main(argv: list[str] | None = None) -> int:
                 dict(
                     type=int,
                     help="mismatch mode: draws per tuple instead of bench.json's mismatch.draws",
+                ),
+            ),
+            (
+                "--max-units-per-job",
+                dict(
+                    type=int,
+                    help="batch: split each phase's deck list into fleet jobs of at most "
+                    "this many decks, so no job outlives the fleet's whole-job ceiling "
+                    "(klt sim merges the shards into one report)",
+                ),
+            ),
+            (
+                "--max-concurrent-jobs",
+                dict(
+                    type=int,
+                    help="batch, with --max-units-per-job: shards in flight at once "
+                    "(each then waits for capacity on its own)",
                 ),
             ),
         ),

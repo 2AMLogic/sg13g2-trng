@@ -633,10 +633,23 @@ def run_local(
     return out
 
 
-def run_klt(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None, max_workers=None):
+def run_klt(
+    jobs,
+    pdk,
+    workdir,
+    *,
+    hook,
+    timeout_s,
+    routing,
+    submitter=None,
+    max_workers=None,
+    max_units_per_job=None,
+    max_concurrent_jobs=None,
+):
     """Every deck as one ``klt sim`` deck-list request; each unit is graded
     from the captured streams and its declared outputs are read where
-    ``klt`` collected them, not copied."""
+    ``klt`` collected them, not copied.  A job cap splits the list into
+    fleet jobs that ``klt sim`` merges back into the one report read here."""
     workdir = Path(workdir)
     staged = [
         runner.stage_point(
@@ -649,7 +662,13 @@ def run_klt(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None, max
         klt_request.DeckUnit(job.point.corner_id, Path(deck.deck_path.name), job.outputs)
         for job, deck in zip(jobs, staged)
     ]
-    request = klt_request.build_request(units, pdk=pdk, timeout_s=timeout_s)
+    request = klt_request.build_request(
+        units,
+        pdk=pdk,
+        timeout_s=timeout_s,
+        max_units_per_job=max_units_per_job,
+        max_concurrent_jobs=max_concurrent_jobs,
+    )
     request["backend"] = routing.backend
     if max_workers is not None:
         request["options"]["max_workers"] = max_workers
@@ -725,9 +744,13 @@ def run_decks(
     which=shutil.which,
     freeze_fragment=False,
     max_workers=None,
+    max_units_per_job=None,
+    max_concurrent_jobs=None,
 ):
     """Route and run one phase: a single deck stays on this host, two or more
-    go to the fleet as one request unless ``backend`` says otherwise."""
+    go to the fleet as one request unless ``backend`` says otherwise.  A job
+    cap (``max_units_per_job``) lets ``klt sim`` split a fleet phase into
+    jobs that each fit the fleet's whole-job ceiling."""
     routing = (
         klt_request.Routing(backend, "flag", backend)
         if backend == klt_request.LOCAL_PARALLEL
@@ -747,6 +770,10 @@ def run_decks(
             routing=routing,
             submitter=submitter,
             max_workers=max_workers,
+            max_units_per_job=max_units_per_job if routing.backend == klt_request.BATCH else None,
+            max_concurrent_jobs=(
+                max_concurrent_jobs if routing.backend == klt_request.BATCH else None
+            ),
         )
     return (
         run_local(
@@ -1083,21 +1110,24 @@ def _toolchain(pdk, ngspice: str, allow_drift: bool):
 
 
 def _worker_drift(tc_summary: dict, dispatch: dict) -> list:
-    """Check klt's reported engine and, for fleet runs, the worker's PDK."""
+    """Check klt's reported engine and, for fleet runs, the worker's PDK --
+    every shard's own for a split run."""
     backend = dispatch.get("resolved")
     if backend not in (klt_request.BATCH, klt_request.LOCAL_PARALLEL):
         return []
     worker_pins = dict(tc_summary["pins"])
     worker_pins.pop("python_min", None)
-    worker_pdk = ""
-    if backend == klt_request.BATCH:
-        worker_pdk = klt_request.worker_pdk_release(dispatch)
-    else:
+    if backend != klt_request.BATCH:
         worker_pins.pop("pdk_version", None)
     engine = str(dispatch.get("engine_version") or "")
     if engine.split(".", 1)[0].isdigit():
         engine = f"ngspice-{engine}"
-    return toolchain_mod.check(worker_pdk, engine, "", worker_pins)
+    if backend != klt_request.BATCH:
+        return toolchain_mod.check("", engine, "", worker_pins)
+    drifts = []
+    for release in klt_request.worker_pdk_releases(dispatch):
+        drifts.extend(d for d in toolchain_mod.check(release, engine, "", worker_pins) if d not in drifts)
+    return drifts
 
 
 # --------------------------------------------------------------------------
@@ -1130,6 +1160,8 @@ class BenchRun:
     timeout_s: int
     backend: str | None = None
     max_workers: int | None = None
+    max_units_per_job: int | None = None
+    max_concurrent_jobs: int | None = None
     supersedes: str = ""
     allow_toolchain_drift: bool = False
     which: Callable = shutil.which
@@ -1257,6 +1289,8 @@ class BenchRun:
             which=self.which,
             freeze_fragment=True,
             max_workers=self.max_workers,
+            max_units_per_job=self.max_units_per_job,
+            max_concurrent_jobs=self.max_concurrent_jobs,
         )
         self.dispatches.append({"phase": name, **dispatch})
         if self.bundle is not None:
@@ -1722,13 +1756,17 @@ def render_evidence(record_id: str, design_sha: str, results, nt_s: float, dispa
 
 
 def phase_lines(dispatches) -> str:
-    """One clause per phase giving the execution backend and any fleet job ID."""
+    """One clause per phase giving the execution backend and any fleet job ID
+    (every shard's, for a phase ``klt sim`` split into several jobs)."""
     if not dispatches:
         return "not recorded"
     phases = []
     for dispatch in dispatches:
         backend = dispatch.get("resolved")
-        if backend == klt_request.BATCH:
+        if backend == klt_request.BATCH and dispatch.get("shard_count"):
+            jobs = ", ".join(dispatch.get("job_ids") or []) or "(no job ids reported)"
+            execution = f"batch jobs {jobs} ({dispatch['shard_count']} shards)"
+        elif backend == klt_request.BATCH:
             execution = f"batch job {dispatch.get('job_id') or '(no job id reported)'}"
         elif backend == klt_request.LOCAL_PARALLEL:
             execution = "`klt sim --backend local-parallel`"

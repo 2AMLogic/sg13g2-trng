@@ -832,6 +832,7 @@ The exported waveforms themselves are not retained.
 python3 -m harness.sampler_aperture --mismatch               # recorded campaign, fleet
 python3 -m harness.sampler_aperture --mismatch --draws 200   # the draw count, stated before the run
 python3 -m harness.sampler_aperture --mismatch --tuples nominal --no-write
+python3 -m harness.sampler_aperture --mismatch --draws 200 --max-units-per-job 300 --max-concurrent-jobs 4
 ```
 
 The nominal bench measures one cell. The mismatch mode measures how the
@@ -840,9 +841,14 @@ local mismatch of the sampler's own devices moves its window:
 mismatch off (the plain corner; it must land on the windows of the record
 `bench.json`'s `mismatch.control_record` names, within the search step), a
 **negative control** (the first `control_draws` seeds again with `mm_ok = 0`
-on every device, which must show no spread between seeds) and `draws`
+on every device, which must show no spread between seeds), `draws`
 **seeded draws** under the corner's `mos_*_mismatch` section, seed =
-`base_seed` + k for k = 1 .. draws. Only the sampler draws: `mm_ok`, the
+`base_seed` + k for k = 1 .. draws, and a **recorded repeat**: the first
+`repeat_draws` seeds drawn a second time, each from a second reference deck
+of the same seed and section (its decks under the corner renamed `-r`, so
+no deck id collides), which must give its draw's window within the search
+step and the same draw-set digest -- the `mm_ok = 0` control cannot show a
+seed replaying, since nothing is drawn there. Only the sampler draws: `mm_ok`, the
 PDK's per-instance switch, is plumbed through both design netlists as a
 subcircuit parameter (default 1, the PDK's own) and the mismatch decks give
 the ring `mm_ok = 0`, so the spread the record reports is the sampler's
@@ -863,7 +869,9 @@ both are `search_step_s` wide. The per-draw nominal clock-to-Q is the
 fastest new-value capture of the coarse round that is verified at Q, and the
 limit is twice it. One round is one `klt sim` request for every stream, so
 the searches advance together and a campaign needs one submission for the
-references, one for the coarse grid and one per halving. A search that finds
+references, one for the coarse grid and one per halving (each split into
+fleet jobs by `--max-units-per-job` when a round would outlive one job; see
+"Sizing a campaign" below). A search that finds
 no clean capture or no clean hold in its grid, a non-monotone grid, a failed
 deck or the round cap ends with that reason: the draw is counted and listed
 under "Not bracketed", never dropped, and fails the `searches_resolved`
@@ -872,7 +880,8 @@ check.
 The record states the draw count and seeds, the section loaded per tuple,
 which devices carry mismatch, the search step and the clock-to-Q rule, the
 spread of each direction's window width and centre over the resolved draws
-with the widest draw, the worst draw's union window against the sizing law
+with the widest draw, each recorded repeat beside its draw, the worst draw's
+union window against the sizing law
 at that draw's own loaded period, and that it is characterization which does
 not replace the 1000-draw campaign the `CORNERS` row requires. The bundle
 keeps each reference deck with a trimmed log (the listing's per-instance
@@ -881,12 +890,25 @@ report, not the probe decks: every probe's measured values and digest are in
 `evidence/sampler-aperture-mismatch.json`, and each report names every probe
 deck's sha256.
 
-**Sizing a campaign.** Every round is one `klt sim` job, so no round may
-outlive the fleet's whole-job ceiling (`sim`: 3600 s) at the worker pool the
-job gets; the reference and coarse rounds grow with the draw count, the
-halving rounds shrink. `bench.json` states 200 draws per tuple as the first
-campaign's count; size what the fleet can finish with `--draws` and
-`--tuples`, which the record states either way.
+**Sizing a campaign.** Every round is one `klt sim` request, so the fleet's
+whole-job ceiling (`sim`: 3600 s) bounds the decks of one round's job at the
+worker pool the job gets; the reference and coarse rounds grow with the draw
+count, the halving rounds shrink. `bench.json` states 200 draws per tuple as
+the first campaign's count; size what the fleet can finish with `--draws` and
+`--tuples`, which the record states either way. To run a round too large for
+one job, cap the job (`--max-units-per-job N`, the request's
+`batch.max_units_per_job`): `klt sim` cuts each round's deck list into
+balanced batch jobs of at most `N` decks and merges their reports into one,
+in request order, so the campaign reads a split round exactly as a one-job
+round. `--max-concurrent-jobs K` (which needs the cap) keeps at most `K`
+shards in flight, each then waiting for fleet capacity on its own. The
+record names every shard's job and worker PDK and holds each to the pin; a
+round that fits `N` decks stays one job. A slice is admitted only when its
+serial bound, `N` decks x `--timeout-s` + 120 s, fits the ceiling, so a cap
+of `N` needs `--timeout-s` of at most (3600 - 120) / N; this bench's decks
+take under 15 s each on a fleet worker (record `20261220-011200-139b473`),
+so `--timeout-s 30 --max-units-per-job 100` is a 2.5 x margin on the
+slowest deck.
 
 ## Test entry points
 
