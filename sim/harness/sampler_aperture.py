@@ -1705,12 +1705,15 @@ def run_bench(
     supersedes="",
     mismatch=False,
     draws: int | None = None,
+    max_units_per_job: int | None = None,
+    max_concurrent_jobs: int | None = None,
 ) -> dict:
     """Run the three phases and return the bench report (see :func:`main`).
 
     ``mismatch`` runs the bench's mismatch mode instead (issue #68,
     :mod:`harness.sampler_mismatch`), with ``draws`` draws per tuple in
-    place of ``bench.json``'s ``mismatch.draws``."""
+    place of ``bench.json``'s ``mismatch.draws`` and its fleet rounds split
+    into jobs of at most ``max_units_per_job`` decks."""
     if mismatch:
         from . import sampler_mismatch
 
@@ -1731,6 +1734,8 @@ def run_bench(
             ngspice_version=ngspice_version,
             supersedes=supersedes,
             draws=draws,
+            max_units_per_job=max_units_per_job,
+            max_concurrent_jobs=max_concurrent_jobs,
         )
 
     def tune(bench):
@@ -1741,6 +1746,16 @@ def run_bench(
             or max_workers < 1
         ):
             raise BenchError("--max-workers requires --backend local-parallel and a positive integer")
+        for name, value in (
+            ("--max-units-per-job", max_units_per_job),
+            ("--max-concurrent-jobs", max_concurrent_jobs),
+        ):
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 1
+            ):
+                raise BenchError(f"{name} must be a positive integer")
+        if max_concurrent_jobs is not None and max_units_per_job is None:
+            raise BenchError("--max-concurrent-jobs needs --max-units-per-job")
         return bench
 
     run = BenchRun(
@@ -1752,6 +1767,8 @@ def run_bench(
         timeout_s=timeout_s,
         backend=backend,
         max_workers=max_workers,
+        max_units_per_job=max_units_per_job,
+        max_concurrent_jobs=max_concurrent_jobs,
         supersedes=supersedes,
         allow_toolchain_drift=allow_toolchain_drift,
         which=which,
@@ -2225,6 +2242,23 @@ def main(argv: list[str] | None = None) -> int:
                 dict(
                     type=int,
                     help="mismatch mode: draws per tuple instead of bench.json's mismatch.draws",
+                ),
+            ),
+            (
+                "--max-units-per-job",
+                dict(
+                    type=int,
+                    help="batch: split each phase's deck list into fleet jobs of at most "
+                    "this many decks, so no job outlives the fleet's whole-job ceiling "
+                    "(klt sim merges the shards into one report)",
+                ),
+            ),
+            (
+                "--max-concurrent-jobs",
+                dict(
+                    type=int,
+                    help="batch, with --max-units-per-job: shards in flight at once "
+                    "(each then waits for capacity on its own)",
                 ),
             ),
         ),

@@ -593,9 +593,14 @@ def run_campaign(
     ngspice_version=runner.ngspice_version,
     supersedes="",
     draws: int | None = None,
+    max_units_per_job: int | None = None,
+    max_concurrent_jobs: int | None = None,
 ) -> dict:
     """Run the mismatch campaign and return its report (see
-    :func:`format_campaign`)."""
+    :func:`format_campaign`).  ``max_units_per_job`` caps the decks of one
+    fleet job, so ``klt sim`` splits a round that would outlive the fleet's
+    whole-job ceiling into shards; ``max_concurrent_jobs`` bounds the shards
+    in flight at once."""
     requested = draws
 
     def tune(bench):
@@ -606,6 +611,16 @@ def run_campaign(
             or max_workers < 1
         ):
             raise BenchError("--max-workers requires --backend local-parallel and a positive integer")
+        for name, value in (
+            ("--max-units-per-job", max_units_per_job),
+            ("--max-concurrent-jobs", max_concurrent_jobs),
+        ):
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 1
+            ):
+                raise BenchError(f"{name} must be a positive integer")
+        if max_concurrent_jobs is not None and max_units_per_job is None:
+            raise BenchError("--max-concurrent-jobs needs --max-units-per-job")
         if bench.mismatch is None:
             raise BenchError(f"{bench.source}: the mismatch mode needs a 'mismatch' section")
         if requested is None:
@@ -627,6 +642,8 @@ def run_campaign(
         timeout_s=timeout_s,
         backend=backend,
         max_workers=max_workers,
+        max_units_per_job=max_units_per_job,
+        max_concurrent_jobs=max_concurrent_jobs,
         supersedes=supersedes,
         allow_toolchain_drift=allow_toolchain_drift,
         which=which,
@@ -664,6 +681,8 @@ def run_campaign(
         "coarse_step_s": cfg.coarse_step_s,
         "search_step_s": cfg.search_step_s,
         "control_record": cfg.control_record,
+        "max_units_per_job": max_units_per_job,
+        "max_concurrent_jobs": max_concurrent_jobs,
     }
 
     try:
@@ -1063,6 +1082,24 @@ def _ps(value, digits: int = 1) -> str:
     return "n/a" if value is None else f"{value * 1e12:.{digits}f} ps"
 
 
+def _jobs_text(campaign: dict) -> str:
+    """How the rounds were sized to the fleet's whole-job ceiling."""
+    cap = campaign.get("max_units_per_job")
+    if not cap:
+        return (
+            "no job cap: each round is one `klt sim` job, so no round may outlive "
+            "the fleet's whole-job ceiling"
+        )
+    text = (
+        f"each round's deck list is split by `klt sim` into balanced batch jobs of "
+        f"at most {cap} decks (a round that fits is one job), so no job needs to "
+        "outlive the fleet's whole-job ceiling"
+    )
+    if campaign.get("max_concurrent_jobs"):
+        text += f"; at most {campaign['max_concurrent_jobs']} shards in flight at once"
+    return text
+
+
 def _stats(s: dict, key: str, digits: int = 2) -> str:
     return f"{s[key] * 1e12:.{digits}f} ps" if s.get("n") else "n/a"
 
@@ -1127,6 +1164,7 @@ def render_campaign(
         "- **Retention**: " + retention_note(evidence_prefix),
         "- **Where each round ran**: " + phase_lines(dispatches),
         f"- **Probe decks**: {campaign['probe_decks']}",
+        "- **Fleet jobs**: " + _jobs_text(campaign),
         f"- **Noise**: {bench_mod.NOISE_NOTE}",
         f"- **Scope**: {SUBSET_REASON}.",
         "",

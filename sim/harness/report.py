@@ -794,6 +794,33 @@ def _coverage_line(record: dict) -> str:
             f"{cov['expected']} combinations absent (e.g. {shown}).")
 
 
+def _job_text(backend: dict) -> str:
+    """The fleet job(s) a batch backend block names: one job, or every
+    shard's of a run ``klt sim`` split."""
+    if backend.get("shard_count"):
+        ids = ", ".join(backend.get("job_ids") or []) or "(no job ids reported)"
+        return f"klt sim jobs {ids} ({backend['shard_count']} shards)"
+    return f"klt sim job {backend.get('job_id') or '(no job id reported)'}"
+
+
+def _worker_pdk_lines(backend: dict) -> list[str]:
+    """One ``Fleet worker PDK`` line per worker a batch backend block
+    reports: the one job's, or each shard's own for a split run."""
+    pdks = backend.get("worker_pdks")
+    if not (isinstance(pdks, list) and pdks):
+        pdks = [backend.get("worker_pdk")]
+    lines = []
+    for index, pdk in enumerate(pdks, 1):
+        pdk = pdk if isinstance(pdk, dict) else {}
+        shard = f" (shard {index})" if len(pdks) > 1 else ""
+        lines.append(
+            f"- Fleet worker PDK{shard}: {pdk.get('variant') or 'not reported'} "
+            f"(release {klt_request.worker_pdk_release({'worker_pdk': pdk})}; "
+            f"stamp {pdk.get('stamp_text') or 'not reported'})"
+        )
+    return lines
+
+
 def render_markdown(record: dict) -> str:
     """Render a built record as a Markdown evidence record.
 
@@ -966,7 +993,7 @@ def render_markdown(record: dict) -> str:
     ]
     line = f"- Backend: {resolved}"
     if resolved == "batch":
-        details = [f"klt sim job {backend.get('job_id') or '(no job id reported)'}"]
+        details = [_job_text(backend)]
         if backend.get("capacity_wait_s") is not None:
             details.append(f"capacity wait {backend['capacity_wait_s']:g} s")
         if backend.get("klt_version"):
@@ -979,13 +1006,7 @@ def render_markdown(record: dict) -> str:
     lines.append(line)
     toolchain = env.get("toolchain") or {}
     if resolved == "batch":
-        worker_pdk = backend.get("worker_pdk") or {}
-        release = klt_request.worker_pdk_release(backend)
-        stamp = worker_pdk.get("stamp_text") or "not reported"
-        lines.append(
-            f"- Fleet worker PDK: {worker_pdk.get('variant') or 'not reported'} "
-            f"(release {release}; stamp {stamp})"
-        )
+        lines.extend(_worker_pdk_lines(backend))
     if toolchain.get("pinned"):
         state = "satisfied" if toolchain.get("conforms") else "DRIFTED"
         worker = toolchain.get("worker")

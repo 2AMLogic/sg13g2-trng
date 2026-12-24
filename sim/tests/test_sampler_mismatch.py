@@ -272,6 +272,59 @@ class SeededFleet(base.FakeFleet):
         return report
 
 
+class SplitFleet(SeededFleet):
+    """Answers like ``klt sim`` for a deck list capped by
+    ``batch.max_units_per_job``: the decks are cut into balanced slices and
+    the report is the merged one, with every shard's job and worker under
+    ``environment.remote.shards``.  ``shard_pdks`` gives each shard its own
+    worker PDK (default: the pinned release)."""
+
+    def __init__(self, shard_pdks=None):
+        super().__init__()
+        self.shard_pdks = shard_pdks or {}
+
+    def __call__(self, request_path, *, backend, outdir, capacity_wait_s, pdk_root=None):
+        report = super().__call__(
+            request_path, backend=backend, outdir=outdir, capacity_wait_s=capacity_wait_s
+        )
+        request = json.loads(Path(request_path).read_text())
+        cap = request["batch"].get("max_units_per_job")
+        ids = [d["id"] for d in request["decks"]]
+        if cap is None or len(ids) <= cap:
+            return report
+        count = -(-len(ids) // cap)
+        shards = []
+        for index in range(count):
+            chunk = ids[index * len(ids) // count : (index + 1) * len(ids) // count]
+            pdk = self.shard_pdks.get(
+                index, {"variant": "ihp-sg13g2", "install": {"version": "0.3.0"}}
+            )
+            job = f"job-mm-{index}"
+            shards.append(
+                {
+                    "index": index,
+                    "job_id": job,
+                    "state": "collected",
+                    "unit_ids": chunk,
+                    "worker_pdk": pdk,
+                    "capacity_wait": {"requested_s": capacity_wait_s, "source": "flag"},
+                    "remote": {
+                        "job_id": job,
+                        "instance_type": "m6i.4xlarge",
+                        "worker_environment": {"pdk": pdk},
+                    },
+                }
+            )
+        report["environment"]["remote"] = {
+            "provider": "aws-batch-fleet",
+            "split": True,
+            "shard_count": count,
+            "shards": shards,
+        }
+        (Path(outdir) / klt_request.REPORT_FILENAME).write_text(json.dumps(report))
+        return report
+
+
 def make_sim(root: Path, *, draws=3, control_draws=2) -> Path:
     """A temporary copy of the experiment configured for the synthetic
     sampler's control windows."""
@@ -667,6 +720,9 @@ class CampaignTests(unittest.TestCase):
             "design/sampler/sampler.sp",
             "design/starved-ring/sro_ring.sp",
             "tt_mismatch (statistical)",
+            "Fleet jobs**: no job cap: each round is one `klt sim` job, so no round may "
+            "outlive the fleet's whole-job ceiling",
+            "reference: local `ngspice -b` on the submitting host; search1: local",
         ):
             self.assertIn(needle, text)
         for seed in self.seeds:
@@ -873,6 +929,113 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         self.assertTrue(all("_seed6800" in i for i in ids if "mismatch-s" in i and "-mm0-" not in i))
 
+    def test_a_job_cap_splits_each_fleet_round_and_the_record_names_every_shard(self):
+        fleet = SplitFleet()
+        report = self._run(
+            backend=None,
+            tuples="nominal",
+            run_point=mock.Mock(side_effect=AssertionError("fleet")),
+            submitter=fleet,
+            max_units_per_job=4,
+            max_concurrent_jobs=3,
+        )
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        units = self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"] / "units"
+        requests = {p.name: json.loads(p.read_text()) for p in units.glob("*-klt-request.json")}
+        self.assertTrue(
+            all(
+                r["batch"] == {"capacity_wait_s": 600, "max_units_per_job": 4, "max_concurrent_jobs": 3}
+                for r in requests.values()
+            )
+        )
+        # every round is split (the reference round's 6 decks into 2 shards,
+        # the coarse round's 138 into 35) and no single job is claimed
+        dispatches = {d["phase"]: d for d in report["_dispatches"]}
+        self.assertEqual(dispatches["reference"]["shard_count"], 2)
+        self.assertEqual(dispatches["reference"]["job_ids"], ["job-mm-0", "job-mm-1"])
+        self.assertIsNone(dispatches["reference"]["job_id"])
+        self.assertEqual(
+            len(requests["search1-klt-request.json"]["decks"]),
+            6 * (12 + 11),
+        )
+        self.assertEqual(dispatches["search1"]["shard_count"], 35)
+        self.assertEqual(report["campaign"]["max_units_per_job"], 4)
+        self.assertEqual(report["campaign"]["max_concurrent_jobs"], 3)
+        text = self._text(report)
+        self.assertIn(
+            "each round's deck list is split by `klt sim` into balanced batch jobs of at "
+            "most 4 decks (a round that fits is one job), so no job needs to outlive the "
+            "fleet's whole-job ceiling; at most 3 shards in flight at once",
+            text,
+        )
+        self.assertIn(
+            "reference: batch jobs job-mm-0, job-mm-1 (2 shards); search1: batch jobs "
+            "job-mm-0, job-mm-1, job-mm-2, job-mm-3, job-mm-4, job-mm-5, job-mm-6, "
+            "job-mm-7, job-mm-8, job-mm-9, job-mm-10, job-mm-11, job-mm-12, job-mm-13, "
+            "job-mm-14, job-mm-15, job-mm-16, job-mm-17, job-mm-18, job-mm-19, job-mm-20, "
+            "job-mm-21, job-mm-22, job-mm-23, job-mm-24, job-mm-25, job-mm-26, job-mm-27, "
+            "job-mm-28, job-mm-29, job-mm-30, job-mm-31, job-mm-32, job-mm-33, job-mm-34 "
+            "(35 shards)",
+            text,
+        )
+        # the header's environment names every shard's job and worker, and
+        # every shard's PDK is held to the pin
+        self.assertIn("Backend: batch (klt sim jobs job-mm-0, job-mm-1 (2 shards)", text)
+        self.assertIn("- Fleet worker PDK (shard 1): ihp-sg13g2 (release 0.3.0; stamp not reported)", text)
+        self.assertIn("- Fleet worker PDK (shard 2): ihp-sg13g2 (release 0.3.0; stamp not reported)", text)
+        self.assertNotIn("- Fleet worker PDK: ", text)
+        self.assertIn("Toolchain pins on submitting host: **satisfied**", text)
+        self.assertNotIn("**FAIL**", text)
+
+    def test_a_shard_on_another_pdk_is_a_drift_of_its_phase(self):
+        fleet = SplitFleet(shard_pdks={1: {"variant": "ihp-sg13g2", "install": {"version": "0.2.0"}}})
+        common = dict(
+            backend=None,
+            tuples="nominal",
+            run_point=mock.Mock(side_effect=AssertionError("fleet")),
+            submitter=fleet,
+            max_units_per_job=4,
+        )
+        report = self._run(**common)
+        self.assertEqual(report["exit"], bench_mod.EXIT_DRIFT, report.get("reason"))
+        self.assertIn(
+            "fleet worker toolchain drift: reference: pdk: different PDK revision",
+            report["reason"],
+        )
+        self.assertIn("(pinned 0.3.0, found 0.2.0)", report["reason"])
+        bundle = self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"]
+        self.assertIn(report["reason"], (bundle / "INCOMPLETE").read_text())
+        self.assertFalse((self.sim / bench_mod.EXPERIMENT / "records").exists())
+        allowed = self._run(allow_toolchain_drift=True, **common)
+        self.assertEqual(allowed["status"], "characterized", allowed.get("reason"))
+        text = self._text(allowed)
+        self.assertIn("**DRIFTED** (submitting host and fleet worker)", text)
+        # every split phase names the drifted shard's PDK once; the round
+        # small enough to stay one job, the pinned shard and the engine are
+        # not reported as drifts
+        split = [d["phase"] for d in allowed["_dispatches"] if d.get("shard_count")]
+        self.assertTrue(split)
+        for phase in split:
+            self.assertIn(f"Fleet worker ({phase}) pdk: pinned 0.3.0, found 0.2.0", text)
+        self.assertEqual(text.count("Fleet worker ("), len(split))
+        self.assertNotIn("ngspice: pinned", text.split("## Environment")[1])
+
+    def test_a_concurrency_cap_needs_a_job_cap_and_both_must_be_positive(self):
+        report = self._run(no_write=True, tuples="nominal", max_concurrent_jobs=2)
+        self.assertEqual(report["exit"], bench_mod.EXIT_USAGE)
+        self.assertIn("--max-concurrent-jobs needs --max-units-per-job", report["reason"])
+        for name, key in (
+            ("max-units-per-job", "max_units_per_job"),
+            ("max-concurrent-jobs", "max_concurrent_jobs"),
+        ):
+            for bad in (0, -1, True, 2.5):
+                with self.subTest(key=key, bad=bad):
+                    kwargs = {"max_units_per_job": 4, key: bad}
+                    report = self._run(no_write=True, tuples="nominal", **kwargs)
+                    self.assertEqual(report["exit"], bench_mod.EXIT_USAGE)
+                    self.assertIn(f"--{name} must be a positive integer", report["reason"])
+        self.assertFalse((self.sim / bench_mod.EXPERIMENT / "corners").exists())
+
 
 class CliTests(unittest.TestCase):
     def test_mismatch_arguments_reach_the_bench(self):
@@ -883,6 +1046,23 @@ class CliTests(unittest.TestCase):
             self.assertEqual(bench_mod.main(["--mismatch", "--draws", "4", "--json"]), 0)
         self.assertTrue(run.call_args.kwargs["mismatch"])
         self.assertEqual(run.call_args.kwargs["draws"], 4)
+        self.assertIsNone(run.call_args.kwargs["max_units_per_job"])
+        self.assertIsNone(run.call_args.kwargs["max_concurrent_jobs"])
+
+    def test_the_job_caps_reach_the_bench(self):
+        with (
+            mock.patch.object(bench_mod, "run_bench", return_value={"exit": 0}) as run,
+            mock.patch("builtins.print"),
+        ):
+            code = bench_mod.main(
+                [
+                    "--mismatch", "--draws", "20", "--backend", "batch",
+                    "--max-units-per-job", "300", "--max-concurrent-jobs", "4", "--json",
+                ]
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(run.call_args.kwargs["max_units_per_job"], 300)
+        self.assertEqual(run.call_args.kwargs["max_concurrent_jobs"], 4)
 
     def test_the_mismatch_report_is_formatted_for_the_mode(self):
         report = {"experiment": "sampler-aperture", "mode": "mismatch", "status": "pass", "exit": 0,
