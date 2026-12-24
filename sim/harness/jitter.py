@@ -277,7 +277,8 @@ def planning_window(a: float, e_cycle_j: float, temp_k: float, ring_power_w: flo
     that power and this ``E_cycle``, ``rings_needed`` how many rings at the
     ring's own measured power the floor needs, and ``f_s_max_ring`` the
     ceiling one such ring supports.  ``floor_inside`` says plainly whether the
-    8.0 MHz floor is inside the measured window at the planning power.
+    8.0 MHz floor is inside the measured window at the planning power, and
+    ``power_at_count_w`` the ring power of ``rings_needed`` such rings.
     """
     if not all(math.isfinite(v) for v in (a, e_cycle_j, temp_k, ring_power_w)):
         raise ValueError("planning_window arguments must be finite")
@@ -286,10 +287,12 @@ def planning_window(a: float, e_cycle_j: float, temp_k: float, ring_power_w: flo
     need = MARGIN * Q_H0 * e_cycle_j * e_cycle_j
     thermal = K_B * temp_k
     f_max_planning = a * thermal * PLANNING_POWER_W / need
+    rings_needed = math.ceil(RAW_RATE_FLOOR_HZ * need / (a * thermal * ring_power_w))
     return {
         "f_s_max_planning_hz": f_max_planning,
         "a_needed": RAW_RATE_FLOOR_HZ * need / (thermal * PLANNING_POWER_W),
-        "rings_needed": math.ceil(RAW_RATE_FLOOR_HZ * need / (a * thermal * ring_power_w)),
+        "rings_needed": rings_needed,
+        "power_at_count_w": rings_needed * ring_power_w,
         "f_s_max_ring_hz": a * thermal * ring_power_w / need,
         "floor_inside": f_max_planning >= RAW_RATE_FLOOR_HZ,
     }

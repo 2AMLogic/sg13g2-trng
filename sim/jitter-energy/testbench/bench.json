@@ -15,6 +15,14 @@
     "                   in place of design_netlist and names it in the record; nodes",
     "                   is its ring's stage count, one noise source per node. The",
     "                   first row is the committed cell, the sweep's control.",
+    "  control           (in one candidate only) the first record's account,",
+    "                   stated before the sweep runs: what the control measured",
+    "                   at each tuple (a, its 95 % interval, E_cycle, period and",
+    "                   noise-off sigma_1); the tolerance the control must",
+    "                   reproduce E_cycle and the period within (0.5 %: trnoise",
+    "                   is unseeded, so a is not held to it and must fall in the",
+    "                   recorded interval); and how many times the first record's",
+    "                   noise-off level any candidate's noise-off run may show.",
     "  tuples           the three fixed tuples of spec/target-spec.md (Mismatch corner",
     "                   selection); corner is a harness corner name. tstop_s is the",
     "                   trial transient's fallback length: the bench runs startup_s",
@@ -63,7 +71,38 @@
       "name": "committed",
       "design_netlist": "../../design/starved-ring/sro_ring.sp",
       "nodes": 5,
-      "note": "the control: the cell on main before this sweep, five stages with W/L 0.15/0.50 starves"
+      "note": "the control: the cell on main before this sweep, five stages with W/L 0.15/0.50 starves",
+      "control": {
+        "record": "20261219-023203-028e888",
+        "reproduction_tolerance": 0.005,
+        "noise_off_max_multiple": 10,
+        "tuples": [
+          {
+            "name": "nominal",
+            "a": 11.11,
+            "a_interval": [9.43, 12.78],
+            "e_cycle_j": 11.301e-15,
+            "period_s": 1011.006e-12,
+            "noise_off_sigma_1_s": 1.215e-16
+          },
+          {
+            "name": "slow_hot_low",
+            "a": 11.53,
+            "a_interval": [9.39, 13.66],
+            "e_cycle_j": 8.822e-15,
+            "period_s": 1789.716e-12,
+            "noise_off_sigma_1_s": 6.767e-17
+          },
+          {
+            "name": "fast_cold_high",
+            "a": 11.23,
+            "a_interval": [9.49, 12.97],
+            "e_cycle_j": 14.597e-15,
+            "period_s": 643.975e-12,
+            "noise_off_sigma_1_s": 1.781e-16
+          }
+        ]
+      }
     },
     {
       "name": "l035-5s",

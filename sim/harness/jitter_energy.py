@@ -220,6 +220,9 @@ class Candidate:
     design: Path
     nodes: int
     note: str
+    #: the control candidate's account of the first record (:func:`_control`);
+    #: ``None`` for every other candidate
+    control: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -281,11 +284,12 @@ def _object(value, where: str, source: Path) -> dict:
     return value
 
 
-def _exact(value, keys: tuple[str, ...], where: str, source: Path) -> dict:
+def _exact(value, keys: tuple[str, ...], where: str, source: Path, optional=()) -> dict:
     # A `_`-prefixed key is commentary and is never a setting.
     settings = {
         k: v for k, v in _object(value, where, source).items() if not k.startswith("_")
     }
+    keys = (*keys, *(k for k in optional if k in settings))
     unknown = sorted(set(settings) - set(keys))
     missing = sorted(set(keys) - set(settings))
     if unknown or missing:
@@ -340,29 +344,21 @@ def load_bench(path: Path) -> Bench:
     if not isinstance(candidates_raw, list) or not candidates_raw:
         raise BenchError(f"{path}: 'candidates' must be a non-empty array")
     candidate_names: set[str] = set()
-    candidates = []
+    pending = []
     for i, c in enumerate(candidates_raw):
-        c = _exact(c, ("name", "design_netlist", "nodes", "note"), f"candidates[{i}]", path)
+        where = f"candidates[{i}]"
+        c = _exact(c, ("name", "design_netlist", "nodes", "note"), where, path, ("control",))
         if not isinstance(c["name"], str) or not c["name"].strip() or c["name"] in candidate_names:
-            raise BenchError(
-                f"{path}: candidates[{i}].name must be a unique non-blank string"
-            )
+            raise BenchError(f"{path}: {where}.name must be a unique non-blank string")
         candidate_names.add(c["name"])
         if not isinstance(c["note"], str) or not c["note"].strip():
-            raise BenchError(f"{path}: candidates[{i}].note must be a non-blank string")
+            raise BenchError(f"{path}: {where}.note must be a non-blank string")
         if not isinstance(c["design_netlist"], str) or not c["design_netlist"].strip():
-            raise BenchError(f"{path}: candidates[{i}].design_netlist must be a non-blank string")
+            raise BenchError(f"{path}: {where}.design_netlist must be a non-blank string")
         c_design = (base / c["design_netlist"]).resolve()
         if not c_design.is_file():
             raise BenchError(f"{path}: {c_design} is not a file")
-        candidates.append(
-            Candidate(
-                name=c["name"],
-                design=c_design,
-                nodes=_int(c["nodes"], f"candidates[{i}].nodes", path, 1),
-                note=c["note"],
-            )
-        )
+        pending.append((where, c, c_design))
     tuples_raw = raw["tuples"]
     if not isinstance(tuples_raw, list) or not tuples_raw:
         raise BenchError(f"{path}: 'tuples' must be a non-empty array")
@@ -384,6 +380,25 @@ def load_bench(path: Path) -> Bench:
                 tstop_s=_number(t["tstop_s"], f"tuples[{i}].tstop_s", path),
             )
         )
+    # The control's account names the bench's tuples, so it is read once
+    # they are known; at most one candidate carries it.
+    controls = [c.get("control") for _, c, _ in pending]
+    if sum(control is not None for control in controls) > 1:
+        raise BenchError(f"{path}: at most one candidate may carry a 'control'")
+    candidates = [
+        Candidate(
+            name=c["name"],
+            design=c_design,
+            nodes=_int(c["nodes"], f"{where}.nodes", path, 1),
+            note=c["note"],
+            control=(
+                _control(c["control"], f"{where}.control", path, names)
+                if c.get("control") is not None
+                else None
+            ),
+        )
+        for where, c, c_design in pending
+    ]
     noise = _exact(
         raw["noise"],
         ("nt_s", "states", "f1_hz", "f2_hz", "sweep_f1_hz", "points_per_decade"),
@@ -464,6 +479,67 @@ def load_bench(path: Path) -> Bench:
         options=tuple(options),
         source=path,
     )
+
+
+def _control(raw, where: str, source: Path, tuples: set[str]) -> dict:
+    """The control candidate's account of the first record: what it measured
+    at the bench's tuples, the tolerance the control must reproduce
+    `E_cycle` and the period within, and how far above the first record's
+    noise-off level a noise-off run may lie."""
+    c = _exact(
+        raw,
+        ("record", "reproduction_tolerance", "noise_off_max_multiple", "tuples"),
+        where,
+        source,
+    )
+    if not isinstance(c["record"], str) or not c["record"].strip():
+        raise BenchError(f"{source}: {where}.record must be a non-blank string")
+    tolerance = _number(c["reproduction_tolerance"], f"{where}.reproduction_tolerance", source)
+    if tolerance >= 1.0:
+        raise BenchError(f"{source}: {where}.reproduction_tolerance must lie in (0, 1)")
+    multiple = _number(c["noise_off_max_multiple"], f"{where}.noise_off_max_multiple", source)
+    if multiple <= 1.0:
+        raise BenchError(f"{source}: {where}.noise_off_max_multiple must exceed 1")
+    rows = c["tuples"]
+    if not isinstance(rows, list) or not rows:
+        raise BenchError(f"{source}: {where}.tuples must be a non-empty array")
+    measured: dict[str, dict] = {}
+    keys = ("name", "a", "a_interval", "e_cycle_j", "period_s", "noise_off_sigma_1_s")
+    for j, row in enumerate(rows):
+        at = f"{where}.tuples[{j}]"
+        row = _exact(row, keys, at, source)
+        name = row["name"]
+        if not isinstance(name, str) or name not in tuples:
+            raise BenchError(f"{source}: {at}.name must name a tuple of the bench")
+        if name in measured:
+            raise BenchError(f"{source}: {at}.name names {name!r} twice")
+        interval = row["a_interval"]
+        if not isinstance(interval, list) or len(interval) != 2:
+            raise BenchError(f"{source}: {at}.a_interval must be [lo, hi]")
+        lo, hi = (_number(v, f"{at}.a_interval", source, positive=_ANY) for v in interval)
+        if lo > hi:
+            raise BenchError(f"{source}: {at}.a_interval must be ordered [lo, hi]")
+        measured[name] = {
+            "a": _number(row["a"], f"{at}.a", source, positive=_ANY),
+            "a_interval": [lo, hi],
+            "e_cycle_j": _number(row["e_cycle_j"], f"{at}.e_cycle_j", source),
+            "period_s": _number(row["period_s"], f"{at}.period_s", source),
+            "noise_off_sigma_1_s": _number(
+                row["noise_off_sigma_1_s"], f"{at}.noise_off_sigma_1_s", source, positive=False
+            ),
+        }
+    return {
+        "record": c["record"],
+        "reproduction_tolerance": tolerance,
+        "noise_off_max_multiple": multiple,
+        "tuples": measured,
+    }
+
+
+def first_record(bench: Bench) -> dict | None:
+    """The first record's account, as the control candidate carries it, or
+    ``None`` when no candidate does."""
+    return next((c.control for c in bench.candidates if c.control is not None), None)
 
 
 def select_candidate(bench: Bench, name: str) -> Bench:
@@ -1252,6 +1328,42 @@ def analyse_tuple(
         )
     if startup is not None:
         checks.append(startup_check(startup))
+    first = first_record(bench)
+    ref = first["tuples"].get(tup.name) if first else None
+    if ref is not None:
+        limit = first["noise_off_max_multiple"] * ref["noise_off_sigma_1_s"]
+        checks.append(
+            {
+                "name": "noise_off_at_first_record_level",
+                "pass": c_stats["sigma_1_s"] <= limit,
+                "detail": f"noise-off sigma_1 {_sci(c_stats['sigma_1_s'], 3)} s <= {_sci(limit, 3)} s "
+                f"({first['noise_off_max_multiple']:g} x the first record's "
+                f"{_sci(ref['noise_off_sigma_1_s'], 3)} s at this tuple, {first['record']})",
+            }
+        )
+        if bench.candidate is not None and bench.candidate.control is not None:
+            tolerance = first["reproduction_tolerance"]
+            e_deviation = energy / ref["e_cycle_j"] - 1.0
+            t_deviation = period / ref["period_s"] - 1.0
+            checks.append(
+                {
+                    "name": "control_reproduces_first_record",
+                    "pass": max(abs(e_deviation), abs(t_deviation)) <= tolerance,
+                    "detail": f"`E_cycle` {_fj(energy)} against the recorded "
+                    f"{_fj(ref['e_cycle_j'])} ({e_deviation:+.3%}), period {_ps(period)} against "
+                    f"the recorded {_ps(ref['period_s'])} ({t_deviation:+.3%}); both within "
+                    f"{tolerance:.1%} of {first['record']}",
+                }
+            )
+            lo, hi = ref["a_interval"]
+            checks.append(
+                {
+                    "name": "control_a_within_recorded_interval",
+                    "pass": lo <= a_interval["mean"] <= hi,
+                    "detail": f"`a` {a_interval['mean']:.2f} against the recorded 95 % interval "
+                    f"[{lo:.2f}, {hi:.2f}] of {first['record']}",
+                }
+            )
     return {
         "tuple": tup.name,
         "corner": tup.corner,
@@ -1281,6 +1393,7 @@ def analyse_tuple(
             "kappa2_s": jitter.random_walk_rate(math.sqrt(pooled_sigma1_sq), period),
         },
         "planning": jitter.planning_window(a_interval["mean"], energy, tup.temp_c + 273.15, power),
+        "first_record": {"record": first["record"], **ref} if (first and ref) else None,
         "checks": checks,
     }
 
@@ -1994,8 +2107,8 @@ def render_evidence(record_id: str, design: dict, results, nt_s: float, dispatch
         "`sigma_1` | `kappa^2` (s) | trials | calibration (worst) | control `sigma_1` (s) | "
         "unforced start, noise / noise-free | "
         "8.0 MHz floor vs planning window | `f_s,max` at 0.5 mW | `a` needed for 8.0 Mbit/s | "
-        "rings needed at measured power |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "rings needed at measured power | ring power at that count |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         p, a, pl = r["pooled"], r["a"], r["planning"]
@@ -2009,7 +2122,7 @@ def render_evidence(record_id: str, design: dict, results, nt_s: float, dispatch
             f"{_start_cell(r.get('startup'))} | "
             f"{inside} (`f_s,max` {pl['f_s_max_planning_hz'] / 1e6:.2f} MHz vs 8.0) | "
             f"{pl['f_s_max_planning_hz'] / 1e6:.2f} MHz | {pl['a_needed']:.2f} | "
-            f"{pl['rings_needed']} |"
+            f"{pl['rings_needed']} | {_uw(pl['power_at_count_w'])} |"
         )
     lines += [
         "",
@@ -2062,6 +2175,26 @@ def _startup_lines(r: dict) -> list[str]:
     )
     out.append("")
     return out
+
+
+def _first_record_line(r: dict) -> str:
+    """How this tuple stands against the first record: every cell's noise-off
+    level, and for the control its `E_cycle`, period and `a`."""
+    p, a, ref = r["pooled"], r["a"], r["first_record"]
+    out = (
+        f"- **Against the first record `{ref['record']}`**: noise-off `sigma_1` "
+        f"{_sci(r['control']['stats']['sigma_1_s'], 3)} s beside the recorded "
+        f"{_sci(ref['noise_off_sigma_1_s'], 3)} s"
+    )
+    if not any(c["name"] == "control_reproduces_first_record" for c in r["checks"]):
+        return out + "; not the control, so no reproduction is asked of this cell"
+    lo, hi = ref["a_interval"]
+    return (
+        out
+        + f"; control `E_cycle` {_fj(p['e_cycle_j'])} beside the recorded {_fj(ref['e_cycle_j'])}, "
+        f"period {_ps(p['period_s'])} beside the recorded {_ps(ref['period_s'])}, `a` "
+        f"{a['mean']:.2f} within the recorded 95 % interval [{lo:.2f}, {hi:.2f}]"
+    )
 
 
 def phase_lines(dispatches) -> str:
@@ -2121,7 +2254,8 @@ def _tuple_lines(r: dict) -> list[str]:
         f"`a` needed {pl['a_needed']:.2f} at the measured `E_cycle` and 0.5 mW; `f_s,max` "
         f"{pl['f_s_max_planning_hz'] / 1e6:.2f} MHz at 0.5 mW, "
         f"{pl['f_s_max_ring_hz'] / 1e6:.2f} MHz for one ring at its measured power "
-        f"({pl['rings_needed']} rings for the floor). The 8.0 MHz floor is "
+        f"({pl['rings_needed']} rings for the floor, {_uw(pl['power_at_count_w'])} together). "
+        "The 8.0 MHz floor is "
         + (
             "**inside** the window at this tuple."
             if pl["floor_inside"]
@@ -2135,6 +2269,8 @@ def _tuple_lines(r: dict) -> list[str]:
         f"periods, swing high {c['high_fraction']:.3f} / low {c['low_fraction']:.3f} of VDD, "
         f"deck sha256 `{r['control']['deck_sha256']}`"
     )
+    if r.get("first_record"):
+        out.append(_first_record_line(r))
     if r.get("startup"):
         out += _startup_lines(r)
     out += [

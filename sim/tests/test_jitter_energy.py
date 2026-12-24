@@ -14,6 +14,7 @@ import hashlib
 import json
 import math
 import random
+import re
 import shutil
 import sys
 import tempfile
@@ -688,6 +689,9 @@ class ConfigTests(unittest.TestCase):
                     (candidate.design, candidate.nodes, candidate),
                 )
                 self.assertIs(chosen.candidates, bench.candidates)
+        # The first record's account is the control's alone.
+        self.assertIs(bench_mod.first_record(bench), committed.control)
+        self.assertTrue(all(c.control is None for c in rest))
         self.assertIsNone(bench.candidate)
         with self.assertRaises(bench_mod.BenchError) as refused:
             bench_mod.select_candidate(bench, "nope")
@@ -733,12 +737,69 @@ class ConfigTests(unittest.TestCase):
             ),
             "unknown candidate field": lambda r: r["candidates"][1].update(stages=5),
             "zero-stage candidate": lambda r: r["candidates"][1].update(nodes=0),
+            "two controls": lambda r: r["candidates"][1].update(
+                control=dict(r["candidates"][0]["control"])
+            ),
+            "control without a record": lambda r: r["candidates"][0]["control"].pop("record"),
+            "control tolerance of 1": lambda r: r["candidates"][0]["control"].update(
+                reproduction_tolerance=1.0
+            ),
+            "control multiple of 1": lambda r: r["candidates"][0]["control"].update(
+                noise_off_max_multiple=1.0
+            ),
+            "control naming an unknown tuple": lambda r: r["candidates"][0]["control"]["tuples"][
+                0
+            ].update(name="slow_cold_low"),
+            "control naming a tuple twice": lambda r: r["candidates"][0]["control"][
+                "tuples"
+            ].append(dict(r["candidates"][0]["control"]["tuples"][0])),
+            "control interval unordered": lambda r: r["candidates"][0]["control"]["tuples"][
+                0
+            ].update(a_interval=[12.78, 9.43]),
+            "control interval of one bound": lambda r: r["candidates"][0]["control"]["tuples"][
+                0
+            ].update(a_interval=[9.43]),
+            "control without E_cycle": lambda r: r["candidates"][0]["control"]["tuples"][0].pop(
+                "e_cycle_j"
+            ),
+            "control tuples not a list": lambda r: r["candidates"][0]["control"].update(
+                tuples={}
+            ),
             "missing start-up ramp": lambda r: r["transient"].pop("startup_ramp_s"),
         }
         for label, mutate in cases.items():
             with self.subTest(label):
                 with self.assertRaises(bench_mod.BenchError):
                     bench_mod.load_bench(self._copy(mutate))
+
+    def test_the_control_account_is_the_first_record(self):
+        bench = bench_mod.load_bench(BENCH_PATH)
+        first = bench_mod.first_record(bench)
+        record = (
+            SIM_DIR / bench_mod.EXPERIMENT / "records" / f"{first['record']}.md"
+        ).read_text()
+        self.assertEqual(first["reproduction_tolerance"], 0.005)
+        self.assertGreater(first["noise_off_max_multiple"], 1.0)
+        corners = {t.name: t.corner for t in bench.tuples}
+        rows = {
+            m.group(1): [c.strip() for c in m.group(2).split("|")]
+            for m in re.finditer(r"^\| `(\w+)` / [^|]+\|(.*)\|\s*$", record, re.M)
+        }
+        levels = [
+            float(x)
+            for x in re.findall(r"\*\*Noise-off control\*\*: `sigma_1` ([0-9.e+-]+) s", record)
+        ]
+        self.assertEqual(list(first["tuples"]), [t.name for t in bench.tuples])
+        for level, (name, ref) in zip(levels, first["tuples"].items()):
+            with self.subTest(tuple=name):
+                cells = rows[corners[name]]
+                self.assertEqual(ref["noise_off_sigma_1_s"], level)
+                self.assertAlmostEqual(ref["a"], float(cells[0]), places=2)
+                self.assertEqual(ref["a_interval"], [float(x) for x in cells[1].strip("[]").split(", ")])
+                self.assertAlmostEqual(ref["e_cycle_j"], float(cells[2].split()[0]) * 1e-15, delta=5e-20)
+                self.assertAlmostEqual(ref["period_s"], float(cells[4].split()[0]) * 1e-12, delta=5e-16)
+                self.assertLessEqual(ref["a_interval"][0], ref["a"])
+                self.assertGreaterEqual(ref["a_interval"][1], ref["a"])
 
     def test_duplicate_key_is_refused(self):
         for label, old, new in (
@@ -1198,6 +1259,123 @@ class AnalysisTests(unittest.TestCase):
         self.assertLess(abs(s["period_s"] / 1.01e-9 - 1), 1e-3)
         self.assertEqual(s["deck_sha256"], bench_mod._deck_sha(outcome))
 
+    def _with_control(self, **changes):
+        """The bench measuring its control, the first record's nominal row
+        changed by ``changes``."""
+        committed, *rest = self.bench.candidates
+        rows = {
+            name: dict(row, **changes.get(name, {}))
+            for name, row in committed.control["tuples"].items()
+        }
+        control = {
+            **committed.control,
+            "tuples": rows,
+            **{k: v for k, v in changes.items() if k in committed.control},
+        }
+        return bench_mod.select_candidate(
+            dataclasses.replace(
+                self.bench, candidates=(dataclasses.replace(committed, control=control), *rest)
+            ),
+            "committed",
+        )
+
+    def test_the_first_record_grades_every_noise_off_run_and_the_control(self):
+        def failing(result):
+            return {c["name"] for c in result["checks"] if not c["pass"]}
+
+        quiet = next(o for o in self.outcomes if o.job.kind == "control")
+        trials = [o for o in self.outcomes if o.job.kind == "trial"]
+
+        def as_control(bench):
+            return bench_mod.analyse_tuple(
+                bench, self.tup, self.calibration, self.after, quiet, trials, self.after
+            )
+
+        # Not the control: its noise-off level is graded, nothing is reproduced.
+        result = self._analyse()
+        self.assertNotIn("noise_off_at_first_record_level", failing(result))
+        self.assertNotIn(
+            "control_reproduces_first_record", [c["name"] for c in result["checks"]]
+        )
+        lines = "\n".join(bench_mod._tuple_lines(result))
+        self.assertIn(
+            "Against the first record `20261219-023203-028e888`**: noise-off `sigma_1` "
+            f"{bench_mod._sci(0.0, 3)} s beside the recorded 1.215e-16 s; not the control, so no "
+            "reproduction is asked of this cell",
+            lines,
+        )
+        check = next(c for c in result["checks"] if c["name"] == "noise_off_at_first_record_level")
+        self.assertTrue(check["pass"])
+        self.assertIn(
+            "noise-off sigma_1 0 s <= 1.215e-15 s (10 x the first record's 1.215e-16 s at this "
+            "tuple, 20261219-023203-028e888)",
+            check["detail"],
+        )
+        # A noise-off run above the first record's level is graded against it.
+        trial = next(o for o in self.outcomes if o.job.kind == "trial")
+        self.assertIn("noise_off_at_first_record_level", failing(self._analyse(control=trial)))
+
+        # The control with the first record's own rows: the synthetic ring sits
+        # within 0.26 % of the recorded values, but a tolerance tighter than that
+        # is not met. `a` is asked of the control alone.
+        control = self._with_control(reproduction_tolerance=1e-3)
+        result = as_control(control)
+        self.assertEqual(
+            failing(result), {"trial_count", "control_reproduces_first_record"}
+        )
+        self.assertEqual(result["first_record"]["record"], "20261219-023203-028e888")
+        detail = next(
+            c["detail"] for c in result["checks"] if c["name"] == "control_reproduces_first_record"
+        )
+        self.assertIn(f"`E_cycle` {bench_mod._fj(result['pooled']['e_cycle_j'])} against the recorded 11.301 fJ (-", detail)
+        self.assertIn("period 1010.002 ps against the recorded 1011.006 ps (-0.099%); both within 0.1% of 20261219-023203-028e888", detail)
+
+        # The synthetic ring's own account, at a 1 % tolerance: every check passes.
+        p, a = result["pooled"], result["a"]
+        control = self._with_control(
+            reproduction_tolerance=0.01,
+            noise_off_max_multiple=1.5,
+            nominal={
+                "a": a["mean"],
+                "a_interval": [a["mean"] - 1.0, a["mean"] + 1.0],
+                "e_cycle_j": p["e_cycle_j"],
+                "period_s": p["period_s"],
+                "noise_off_sigma_1_s": 0.0,
+            },
+        )
+        result = as_control(control)
+        self.assertEqual(failing(result), {"trial_count"})
+        lines = "\n".join(bench_mod._tuple_lines(result))
+        self.assertIn(
+            f"control `E_cycle` {bench_mod._fj(p['e_cycle_j'])} beside the recorded "
+            f"{bench_mod._fj(p['e_cycle_j'])}, period {bench_mod._ps(p['period_s'])} beside "
+            f"the recorded {bench_mod._ps(p['period_s'])}, `a` {a['mean']:.2f} within the "
+            "recorded 95 % interval [",
+            lines,
+        )
+        self.assertIn("PASS `control_reproduces_first_record`", "\n".join(
+            bench_mod.render_evidence("x", {"path": "d", "sha256": "s", "name": "n", "note": "n",
+                                            "stages": 5},
+                                      [{**result, "startup": {**STARTUP, "ramp_s": 5e-9,
+                                                              "window_s": 6e-8, "startup_skip_s": 2e-8,
+                                                              "periods_target": 250,
+                                                              "tuple_tstop_s": self.tup.tstop_s}}],
+                                      self.bench.nt_s, [])))
+
+        # `a` outside the recorded interval fails its own check.
+        control = self._with_control(
+            reproduction_tolerance=0.01,
+            nominal={
+                "a": a["mean"],
+                "a_interval": [a["mean"] + 5.0, a["mean"] + 6.0],
+                "e_cycle_j": p["e_cycle_j"],
+                "period_s": p["period_s"],
+                "noise_off_sigma_1_s": 0.0,
+            },
+        )
+        result = as_control(control)
+        self.assertEqual(failing(result), {"trial_count", "control_a_within_recorded_interval"})
+
     def test_measured_a_matches_the_synthetic_ring(self):
         result = self._analyse()
         sigma1, period, power = 2e-12, 1.01e-9, VDD * 9.3e-6
@@ -1219,6 +1397,7 @@ class AnalysisTests(unittest.TestCase):
             {
                 "oscillates_rail_to_rail",
                 "noise_off_no_accumulated_jitter",
+                "noise_off_at_first_record_level",
                 "trials_distinct",
                 "white_jitter_accumulation",
                 "calibration_reproduces_noise_band",
