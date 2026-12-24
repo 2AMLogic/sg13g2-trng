@@ -833,6 +833,8 @@ python3 -m harness.sampler_aperture --mismatch               # recorded campaign
 python3 -m harness.sampler_aperture --mismatch --draws 200   # the draw count, stated before the run
 python3 -m harness.sampler_aperture --mismatch --tuples nominal --no-write
 python3 -m harness.sampler_aperture --mismatch --draws 200 --max-units-per-job 300 --max-concurrent-jobs 4
+python3 -m harness.sampler_aperture --mismatch --draws 200 --timeout-s 30 --max-units-per-job 100 \
+    --max-concurrent-jobs 6 --resume sim/sampler-aperture/_build/bench-<id>   # finish a refused campaign
 ```
 
 The nominal bench measures one cell. The mismatch mode measures how the
@@ -910,6 +912,27 @@ take under 15 s each on a fleet worker (record `20261220-011200-139b473`),
 so `--timeout-s 30 --max-units-per-job 100` is a 2.5 x margin on the
 slowest deck.
 
+**Resuming an earlier run.** Every round is one submission, and a
+refusal (`batch_no_capacity` after the 600 s wait) ends the run without a
+record. `--resume WORKSPACE` finishes such a campaign -- or re-reads a
+finished one after a reader fix -- from the scratch
+workspace its report named (`scratch workspace:` in the harness output,
+`sim/sampler-aperture/_build/bench-<id>/` by default). The resumed run
+reuses that workspace, and each phase that left a complete `klt` report
+there -- one with an entry for every deck of the phase -- is replayed from
+it instead of submitted again, graded exactly as a fresh report is (each
+deck's sha256 held to the report's, each worker's PDK held to the pin). The
+decks are staged and the request composed again, and the retained request
+must equal it byte for byte, so another campaign's rounds are never mixed
+in: a resumed run repeats the first run's `--draws`, `--tuples`,
+`--timeout-s`, job caps and design netlists, and anything else is a usage
+error. A phase without a complete report (the refused one, or one whose
+report lacks a deck) runs again on what the fleet has then, from a cleared
+output directory. The record states the workspace and the phases it
+replayed, and a replayed round's dispatch line names the first run's job.
+The first run's bundle stays incomplete (diagnostics only) and is not
+committed.
+
 ## Test entry points
 
 All commands from the repository root unless stated. Nothing here needs a
@@ -918,7 +941,7 @@ PDK except the analog smoke's SPICE stage.
 
 | Command | Needs | What it covers |
 |---|---|---|
-| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms, the seeding path (deck lines, acknowledgement, draw-set capture, the `run` seed guard and record) against a stand-in simulator, and the `klt sim` batch dispatch — routing, request composition, the portable deck, the submit command line, the fleet report read back, the record's backend block and the CLI's refusal paths — with the one subprocess call patched and an injected submitter (`test_klt_request.py`). The jitter-energy estimators and bench are covered the same way (`test_jitter_energy.py`): densities, the `a` interval, the noise-off control and the DR-0001 planning window against closed-form answers; deck composition, calibration, routing and the record on synthetic data with an injected simulator, fleet and fake PDK; worker drift in any phase, refused or recorded against that phase; and every retained deck's stimulus resolving inside the bundle. The sampler-aperture bench is too (`test_sampler_aperture.py`): a synthetic sampler with a known window, recovered at the sweep grid's resolution and refused when the sweep does not bracket it; the waveform readers against closed-form answers; deck composition, the two-pass sweep, routing and the record on synthetic waveforms with an injected simulator, fleet and fake PDK. Its mismatch mode is covered the same way (`test_sampler_mismatch.py`): the bracketing search against a monotone truth and the grids it refuses, the draw-set digests, the configuration, and the campaign with a window that moves with the seed -- an injected simulator and fleet that answer seeded decks with the acknowledgement and an expanded listing -- including the controls, a draw that leaves the grid, a probe with another draw set and the record's statements. Tool-gated tests run the real deck against a fake level-1 PDK under the installed ngspice -- among them the same-seed replay of the mismatch point -- and skip, with a reason, without it. |
+| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms, the seeding path (deck lines, acknowledgement, draw-set capture, the `run` seed guard and record) against a stand-in simulator, and the `klt sim` batch dispatch — routing, request composition, the portable deck, the submit command line, the fleet report read back, the record's backend block and the CLI's refusal paths — with the one subprocess call patched and an injected submitter (`test_klt_request.py`). The jitter-energy estimators and bench are covered the same way (`test_jitter_energy.py`): densities, the `a` interval, the noise-off control and the DR-0001 planning window against closed-form answers; deck composition, calibration, routing and the record on synthetic data with an injected simulator, fleet and fake PDK; worker drift in any phase, refused or recorded against that phase; and every retained deck's stimulus resolving inside the bundle. The sampler-aperture bench is too (`test_sampler_aperture.py`): a synthetic sampler with a known window, recovered at the sweep grid's resolution and refused when the sweep does not bracket it; the waveform readers against closed-form answers; deck composition, the two-pass sweep, routing and the record on synthetic waveforms with an injected simulator, fleet and fake PDK. Its mismatch mode is covered the same way (`test_sampler_mismatch.py`): the bracketing search against a monotone truth and the grids it refuses, the draw-set digests, the configuration, and the campaign with a window that moves with the seed -- an injected simulator and fleet that answer seeded decks with the acknowledgement and an expanded listing -- including the controls, a draw that leaves the grid, a probe with another draw set and the record's statements, and a round the fleet refuses resumed from the finished rounds' retained reports (only the refused round and the ones after it submitted again; another campaign's workspace refused; a report that lacks a deck not replayed). Tool-gated tests run the real deck against a fake level-1 PDK under the installed ngspice -- among them the same-seed replay of the mismatch point -- and skip, with a reason, without it. |
 | `python3 -m unittest discover -s verification/tests -t verification/tests` | Python only | Reference RCT / APT models, cutoff formulas, fixture streams, RTL default parameters, digital smoke's verdict paths. One tool-gated test runs the real cocotb + Icarus bench and skips, with a reason, without them. |
 | `python3 -m pytest sim/tests verification/tests` | pytest | The same tests. `verification/conftest.py` keeps pytest out of the cocotb bench directory, which only runs inside a simulator. |
 | `cd sim && python3 -m harness.smoke --backend local` | pinned PDK + OSDI-capable ngspice; no `klt` | Analog smoke: estimator self-check, then `ro-smoke` at `tt`, `ss` and `tt_mismatch`, one local `ngspice -b` per point (`--backend local` is the smoke's only backend and the default). `--require-pdk` fails a skip; `--allow-toolchain-drift` runs despite a pin drift; `--json` prints the full report. |
