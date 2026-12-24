@@ -13,6 +13,8 @@ Vvdd vdd 0 dc {vdd_val}
 Vvq qvdd 0 dc {vdd_val}
 Vclk clk 0 dc 0
 Vd d 0 pwl(0 0 {t_a} 0 {t_a+t_rise} {vdd_val} {t_b} {vdd_val} {t_b+t_fall} 0 {t_a+t_per} 0 {t_a+t_per+t_rise} {vdd_val} {t_b+t_per} {vdd_val} {t_b+t_per+t_fall} 0 {t_stop} 0)
-Xs d clk q qvdd sampler
+Xs d clk q qvdd sampler mm_ok={s_mm}
 Cq q 0 50f
 .ic v(xs.sa)=0 v(xs.sb)={vdd_val} v(xs.sc)=0
+*
+* ring_mm / s_mm: the cell's mm_ok, 1 (the PDK's default) unless a bench says otherwise.

@@ -95,7 +95,7 @@ def data_edge(direction: str) -> float:
     return E0 + (T_LOADED / 2 if direction == "down" else 0.0) + (EDGE_INDEX - 1) * T_LOADED
 
 
-def synthetic(kind, params, tran, vdd, direction="", t_data_s=None):
+def synthetic(kind, params, tran, vdd, direction="", t_data_s=None, bounds=None):
     """The synthetic cell's waveforms and measurements for one deck.
 
     ``kind`` is bare | ref | static | load | sweep.  A sweep deck answers
@@ -104,6 +104,8 @@ def synthetic(kind, params, tran, vdd, direction="", t_data_s=None):
     bound it holds the old value (the node is disturbed for 20 ps past the
     bound and recovers), and inside the window a capture is slow, a hold is
     disturbed for long, or the node never resolves (exactly at the centre).
+    ``bounds`` replaces the direction's true ``(setup bound, hold bound)``
+    (the mismatch tests move the window per seed).
     """
     t = grid(tran)
     old = 1 - bench_mod.NEW_BIT[direction] if direction else 0
@@ -141,7 +143,9 @@ def synthetic(kind, params, tran, vdd, direction="", t_data_s=None):
         put("v(xs.sa)", [0.0] * len(t))
     else:
         half, high, tc = params["t_half"], params["t_high"], params["t_clk"]
-        b_su, b_ho = (B_UP, H_UP) if direction == "up" else (B_DOWN, H_DOWN)
+        b_su, b_ho = bounds or (
+            (B_UP, H_UP) if direction == "up" else (B_DOWN, H_DOWN)
+        )
         offset = t_data_s - tc
         mid = 0.5 * (b_su + b_ho)
         ramp_s = 90 * PS
@@ -1020,7 +1024,14 @@ class DeckTests(unittest.TestCase):
     def test_load_job_geometry(self):
         job = bench_mod.load_job(self.bench, self.tup, RISE, FALL)
         g = bench_mod.load_geometry(RISE, FALL, 1.0e-9, 4e-12)
-        self.assertEqual(job.tb.params, g["params"])
+        # The cell's mm_ok rides along at the PDK's default.
+        self.assertEqual(
+            {k: v for k, v in job.tb.params.items() if k not in bench_mod.NOMINAL_MM},
+            g["params"],
+        )
+        self.assertEqual(
+            {k: job.tb.params[k] for k in bench_mod.NOMINAL_MM}, bench_mod.NOMINAL_MM
+        )
         self.assertIn(f"tran 2e-12 {g['params']['t_stop']:g} 0 2e-12", job.tb.analyses[0])
         self.assertEqual(job.tb.netlist.name, "load.sp")
         self.assertEqual([w[2] for w in g["windows"]], ["up", "down", "up", "down"])

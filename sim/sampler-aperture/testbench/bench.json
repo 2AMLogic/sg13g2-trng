@@ -43,36 +43,113 @@
     "static": "testbench/static.sp"
   },
   "tuples": [
-    {"name": "nominal", "corner": "tt", "temp_c": 25, "vdd": 1.2, "ring_tstop_s": 1.2e-8},
-    {"name": "slow_hot_low", "corner": "ss", "temp_c": 125, "vdd": 1.08, "ring_tstop_s": 1.6e-8},
-    {"name": "fast_cold_high", "corner": "ff", "temp_c": -40, "vdd": 1.32, "ring_tstop_s": 9.0e-9}
+    {
+      "name": "nominal",
+      "corner": "tt",
+      "temp_c": 25,
+      "vdd": 1.2,
+      "ring_tstop_s": 1.2e-08
+    },
+    {
+      "name": "slow_hot_low",
+      "corner": "ss",
+      "temp_c": 125,
+      "vdd": 1.08,
+      "ring_tstop_s": 1.6e-08
+    },
+    {
+      "name": "fast_cold_high",
+      "corner": "ff",
+      "temp_c": -40,
+      "vdd": 1.32,
+      "ring_tstop_s": 9e-09
+    }
   ],
   "clock": {
-    "slew_10_90_s": 1.0e-9,
-    "high_s": 2.0e-10,
-    "lead_s": 7.0e-10,
-    "observe_s": 3.0e-9
+    "slew_10_90_s": 1e-09,
+    "high_s": 2e-10,
+    "lead_s": 7e-10,
+    "observe_s": 3e-09
   },
   "sweep": {
-    "lo_s": -2.0e-10,
-    "hi_s": 2.0e-10,
-    "coarse_step_s": 1.0e-11,
-    "fine_step_s": 1.0e-12,
+    "lo_s": -2e-10,
+    "hi_s": 2e-10,
+    "coarse_step_s": 1e-11,
+    "fine_step_s": 1e-12,
     "edge_index": 5,
     "periods": 6
   },
   "transient": {
-    "tstep_s": 2.0e-12,
-    "tmax_s": 2.0e-12,
-    "static_tstop_s": 5.0e-9,
-    "load_settle_s": 1.0e-9
+    "tstep_s": 2e-12,
+    "tmax_s": 2e-12,
+    "static_tstop_s": 5e-09,
+    "load_settle_s": 1e-09
   },
   "checks": {
     "min_ring_amplitude": 0.9,
     "max_period_spread": 0.005,
-    "max_plateau_spread": 0.10,
-    "max_edge_shift_s": 5.0e-12,
-    "max_hold_disturbance": 0.10
+    "max_plateau_spread": 0.1,
+    "max_edge_shift_s": 5e-12,
+    "max_hold_disturbance": 0.1
   },
-  "options": ["reltol=1e-5", "abstol=1e-14", "vntol=1e-9", "interp"]
+  "options": [
+    "reltol=1e-5",
+    "abstol=1e-14",
+    "vntol=1e-9",
+    "interp"
+  ],
+  "mismatch": {
+    "_comment": [
+      "The bench's mismatch mode (issue #68; harness/sampler_mismatch.py; `--mismatch`).",
+      "  control_record    the nominal record whose windows the mode's mismatch-off control",
+      "                     search must reproduce within search_step_s.",
+      "  control_windows_s per tuple and data direction, that record's window as measured:",
+      "                     [last clean capture, first clean hold] in t_data - t_clk.",
+      "  draws             seeded mismatch draws per tuple; seed k = base_seed + k, k = 1..draws.",
+      "  control_draws     the first of those seeds re-run with mm_ok = 0 on every device as",
+      "                     the negative control (must show no spread).",
+      "  prior_s           how far the coarse grid reaches beyond each control boundary.",
+      "  coarse_step_s     the first round's grid; each later round halves each edge's bracket.",
+      "  search_step_s     the grid every probe lies on and the width a bracket must reach."
+    ],
+    "control_record": "20261220-030837-0cbe769",
+    "control_windows_s": {
+      "nominal": {
+        "up": [
+          2.4035385484199135e-11,
+          2.503972031591614e-11
+        ],
+        "down": [
+          3.49947316462113e-11,
+          3.599446106596368e-11
+        ]
+      },
+      "slow_hot_low": {
+        "up": [
+          3.025444766657327e-12,
+          5.026176679097599e-12
+        ],
+        "down": [
+          4.5991902410427413e-11,
+          4.799166911668955e-11
+        ]
+      },
+      "fast_cold_high": {
+        "up": [
+          9.03001091679215e-12,
+          1.0023052580130261e-11
+        ],
+        "down": [
+          7.998832556326754e-12,
+          8.999700183463053e-12
+        ]
+      }
+    },
+    "draws": 200,
+    "control_draws": 8,
+    "base_seed": 68000,
+    "prior_s": 4e-11,
+    "coarse_step_s": 1e-11,
+    "search_step_s": 1e-12
+  }
 }
