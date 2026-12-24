@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-23T19:04:25Z (snapshot; compare against live labels)_
+_Generated: 2026-12-24T15:02:23Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -18,19 +18,20 @@ _None._
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-_None._
+- **#67**: Re-size the starved ring cell so the entropy floor needs six rings or fewer
 
 ## Important
 
 `loom:important`; taken before unlabelled work.
 
-_None._
+- **#68**: Measure how local mismatch moves the sampler's resolution window at the three fixed tuples
 
 ## Ready
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#67**: Re-size the starved ring cell so the entropy floor needs six rings or fewer
+- **#68**: Measure how local mismatch moves the sampler's resolution window at the three fixed tuples
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -61,10 +62,12 @@ _None._
 Issues carrying `loom:curated`.
 
 - **#15**: CI never runs the digital smoke bench: cocotb/Icarus results are local-only evidence *(curated)* *(held)*
+- **#67**: Re-size the starved ring cell so the entropy floor needs six rings or fewer *(curated)*
+- **#68**: Measure how local mismatch moves the sampler's resolution window at the three fixed tuples *(curated)*
 
 ## Proposed (Architect / Hermit)
 
-_None._
+- **#72**: Remove unused bitstream helpers from the analog harness (grade_bits, synthetic stuck_bits and periodic_bits) *(hermit)* *(held)*
 
 ## Epics
 
@@ -75,14 +78,14 @@ _None._
 | Bucket | Count |
 |------|-------|
 | Operator merge-risk holds | 0 |
-| Very important | 0 |
-| Important | 0 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| Very important | 1 |
+| Important | 1 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 2 |
 | In Progress (`loom:building`) | 0 |
 | Held, no other bucket | 2 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 1 |
-| Architect / Hermit proposals | 0 |
+| Curated | 3 |
+| Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
