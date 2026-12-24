@@ -614,6 +614,7 @@ python3 -m harness.jitter_energy --no-write          # nothing recorded
 python3 -m harness.jitter_energy --backend local     # every deck on this host
 python3 -m harness.jitter_energy --tuples nominal --trials 1 --no-write
 python3 -m harness.jitter_energy --candidate l050-3s --max-workers 10
+python3 -m harness.jitter_energy --candidate l050-3s --max-workers 10 --capacity-wait-s 2700
 ```
 
 Per tuple it runs three phases, each a `klt sim` deck-list request on the
@@ -657,6 +658,12 @@ starved-ring re-sizing sweep, issue #67) in place of the committed cell, at
 its own stage count, and the record names it. `--max-workers N` stages a
 worker limit on every fleet request: without one the fleet chooses the pool
 width, and the first record's ten-deck trial phases ran two-wide.
+`--capacity-wait-s N` states how long each fleet launch waits out a capacity
+refusal (default 600 s, `klt_request.DEFAULT_CAPACITY_WAIT_S`); the request,
+the `--wait-for-capacity` flag and the record's backend line all carry it. A
+refusal that outlasts the wait ends the run, and a re-run starts from the
+first phase, so under a contended fleet a longer wait keeps a run's earlier
+phases from being run again.
 
 The `committed` candidate carries `control`, the first record's account,
 stated before the sweep runs: `a` with its 95 % interval, `E_cycle`, the

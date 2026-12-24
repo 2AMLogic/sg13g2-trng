@@ -837,11 +837,29 @@ def run_local(
     return out
 
 
-def run_klt(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None, max_workers=None):
+def run_klt(
+    jobs,
+    pdk,
+    workdir,
+    *,
+    hook,
+    timeout_s,
+    routing,
+    submitter=None,
+    max_workers=None,
+    capacity_wait_s=None,
+):
     """Every deck as one ``klt sim`` deck-list request; each unit is graded
     from the captured streams and its declared outputs are read where
-    ``klt`` collected them, not copied."""
+    ``klt`` collected them, not copied.  ``capacity_wait_s`` is how long a
+    batch launch waits out a capacity refusal (``klt_request``'s default
+    when ``None``)."""
     workdir = Path(workdir)
+    wait = (
+        klt_request.DEFAULT_CAPACITY_WAIT_S
+        if capacity_wait_s is None or routing.backend != klt_request.BATCH
+        else capacity_wait_s
+    )
     staged = [
         runner.stage_point(
             job.tb, pdk, job.point, workdir, portable=True, extra_subckts=hook,
@@ -853,7 +871,7 @@ def run_klt(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None, max
         klt_request.DeckUnit(job.point.corner_id, Path(deck.deck_path.name), job.outputs)
         for job, deck in zip(jobs, staged)
     ]
-    request = klt_request.build_request(units, pdk=pdk, timeout_s=timeout_s)
+    request = klt_request.build_request(units, pdk=pdk, timeout_s=timeout_s, capacity_wait_s=wait)
     request["backend"] = routing.backend
     if max_workers is not None:
         request["options"]["max_workers"] = max_workers
@@ -868,12 +886,10 @@ def run_klt(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None, max
         request_path,
         backend=routing.backend,
         outdir=outdir,
-        capacity_wait_s=klt_request.DEFAULT_CAPACITY_WAIT_S,
+        capacity_wait_s=wait,
         **local_pdk,
     )
-    dispatch = klt_request.dispatch_record(
-        routing, report, capacity_wait_s=klt_request.DEFAULT_CAPACITY_WAIT_S
-    )
+    dispatch = klt_request.dispatch_record(routing, report, capacity_wait_s=wait)
     out = []
     for job, deck, unit in zip(jobs, staged, units):
         outcome = klt_request.read_unit(report, outdir, unit.id)
@@ -929,6 +945,7 @@ def run_decks(
     which=shutil.which,
     freeze_fragment=False,
     max_workers=None,
+    capacity_wait_s=None,
 ):
     """Route and run one phase: a single deck stays on this host, two or more
     go to the fleet as one request unless ``backend`` says otherwise."""
@@ -951,6 +968,7 @@ def run_decks(
             routing=routing,
             submitter=submitter,
             max_workers=max_workers,
+            capacity_wait_s=capacity_wait_s,
         )
     return (
         run_local(
@@ -1493,6 +1511,7 @@ class BenchRun:
     timeout_s: int
     backend: str | None = None
     max_workers: int | None = None
+    capacity_wait_s: float | None = None
     supersedes: str = ""
     allow_toolchain_drift: bool = False
     which: Callable = shutil.which
@@ -1620,6 +1639,7 @@ class BenchRun:
             which=self.which,
             freeze_fragment=True,
             max_workers=self.max_workers,
+            capacity_wait_s=self.capacity_wait_s,
         )
         self.dispatches.append({"phase": name, **dispatch})
         if self.bundle is not None:
@@ -1850,6 +1870,7 @@ def run_bench(
     tuples=None,
     candidate=None,
     max_workers=None,
+    capacity_wait_s=None,
     no_write=False,
     allow_toolchain_drift=False,
     timeout_s=DEFAULT_TIMEOUT_S,
@@ -1864,7 +1885,8 @@ def run_bench(
     """Run the three phases and return the bench report (see :func:`main`).
     ``candidate`` names a cell of ``bench.json``'s ``candidates``;
     ``max_workers`` is the worker limit staged on every fleet request, so a
-    ten-deck phase need not run two-wide."""
+    ten-deck phase need not run two-wide; ``capacity_wait_s`` is how long
+    each fleet launch waits out a capacity refusal before the run fails."""
     if trials is not None and (
         isinstance(trials, bool) or not isinstance(trials, int) or trials < 1
     ):
@@ -1873,6 +1895,15 @@ def run_bench(
         isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1
     ):
         raise BenchError(f"max_workers must be a positive integer, got {max_workers!r}")
+    if capacity_wait_s is not None and (
+        isinstance(capacity_wait_s, bool)
+        or not isinstance(capacity_wait_s, (int, float))
+        or not math.isfinite(capacity_wait_s)
+        or capacity_wait_s < 0
+    ):
+        raise BenchError(
+            f"capacity_wait_s must be a non-negative number of seconds, got {capacity_wait_s!r}"
+        )
 
     def tune(bench: Bench):
         if candidate is not None:
@@ -1888,6 +1919,7 @@ def run_bench(
         timeout_s=timeout_s,
         backend=backend,
         max_workers=max_workers,
+        capacity_wait_s=capacity_wait_s,
         supersedes=supersedes,
         allow_toolchain_drift=allow_toolchain_drift,
         which=which,
@@ -2353,6 +2385,15 @@ def main(argv: list[str] | None = None) -> int:
             (
                 "--max-workers",
                 dict(type=int, default=None, help="worker limit staged on every fleet request"),
+            ),
+            (
+                "--capacity-wait-s",
+                dict(
+                    type=float,
+                    default=None,
+                    help="seconds each fleet launch waits out a capacity refusal "
+                    "(default 600)",
+                ),
             ),
         ),
     )

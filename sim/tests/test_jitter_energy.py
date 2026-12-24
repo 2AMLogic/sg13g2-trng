@@ -958,6 +958,25 @@ class DeckTests(unittest.TestCase):
         self.assertEqual(dispatch["resolved"], "batch")
         self.assertTrue(all(o.result.status == "ok" for o in outcomes))
 
+    def test_a_stated_capacity_wait_reaches_the_request_and_the_record(self):
+        fleet = FakeFleet()
+        jobs = bench_mod.startup_jobs(self.bench, self.tup, 4e-7)
+        for stated, expected in ((None, klt_request.DEFAULT_CAPACITY_WAIT_S), (2700, 2700.0)):
+            with self.subTest(stated=stated):
+                outcomes, dispatch = bench_mod.run_decks(
+                    jobs,
+                    self.pdk,
+                    self.root / f"wait-{stated}",
+                    hook=self.hook,
+                    timeout_s=7,
+                    submitter=fleet,
+                    which=lambda n: "/bin/klt",
+                    capacity_wait_s=stated,
+                )
+                self.assertEqual(fleet.calls[-1]["batch"], {"capacity_wait_s": expected})
+                self.assertEqual(dispatch["capacity_wait_s"], expected)
+                self.assertTrue(all(o.result.status == "ok" for o in outcomes))
+
     def test_local_phase_runs_each_deck_in_its_own_directory(self):
         jobs = bench_mod.calibration_jobs(self.bench, self.tup)
         run_point = _fake_run_point(2e-12)
@@ -1776,6 +1795,15 @@ class EndToEndTests(unittest.TestCase):
                 )
                 self.assertEqual(code, bench_mod.EXIT_USAGE)
                 self.assertIn("max_workers must be a positive integer", errors.getvalue())
+                errors.seek(0)
+                errors.truncate()
+                code = bench_mod.main(
+                    ["--sim-dir", str(self.sim), "--capacity-wait-s", "-1", "--no-write"]
+                )
+                self.assertEqual(code, bench_mod.EXIT_USAGE)
+                self.assertIn(
+                    "capacity_wait_s must be a non-negative number of seconds", errors.getvalue()
+                )
 
 
 if __name__ == "__main__":
