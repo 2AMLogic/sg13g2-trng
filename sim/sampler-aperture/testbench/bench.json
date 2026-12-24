@@ -108,6 +108,9 @@
       "  draws             seeded mismatch draws per tuple; seed k = base_seed + k, k = 1..draws.",
       "  control_draws     the first of those seeds re-run with mm_ok = 0 on every device as",
       "                     the negative control (must show no spread).",
+      "  repeat_draws      the first of those seeds drawn a second time as a recorded repeat",
+      "                     (a second reference deck and search of the same seed, which must",
+      "                     give the same window and draw set).",
       "  prior_s           how far the coarse grid reaches beyond each control boundary.",
       "  coarse_step_s     the first round's grid; each later round halves each edge's bracket.",
       "  search_step_s     the grid every probe lies on and the width a bracket must reach."
@@ -147,6 +150,7 @@
     },
     "draws": 200,
     "control_draws": 8,
+    "repeat_draws": 2,
     "base_seed": 68000,
     "prior_s": 4e-11,
     "coarse_step_s": 1e-11,

@@ -545,6 +545,8 @@ class ConfigTests(unittest.TestCase):
         self.assertIsNotNone(cfg)
         self.assertEqual(cfg.control_record, "20261220-030837-0cbe769")
         self.assertEqual(cfg.draws, 200)
+        self.assertEqual(cfg.control_draws, 8)
+        self.assertEqual(cfg.repeat_draws, 2)
         self.assertEqual(cfg.base_seed, 68000)
         self.assertEqual(cfg.search_step_s, 1 * PS)
         self.assertEqual(cfg.coarse_step_s, 10 * PS)
@@ -573,6 +575,8 @@ class ConfigTests(unittest.TestCase):
             "unknown key": lambda r: m(r).update(extra=1),
             "missing key": lambda r: m(r).pop("prior_s"),
             "more control draws than draws": lambda r: m(r).update(control_draws=300),
+            "more repeats than draws": lambda r: m(r).update(repeat_draws=300),
+            "negative repeats": lambda r: m(r).update(repeat_draws=-1),
             "no draws": lambda r: m(r).update(draws=0),
             "blank record": lambda r: m(r).update(control_record=" "),
             "window missing": lambda r: m(r)["control_windows_s"].pop("nominal"),
@@ -671,13 +675,35 @@ class CampaignTests(unittest.TestCase):
                 for w in neg["windows"]:
                     self.assertAlmostEqual(w["last_clean_capture_nominal_s"], true_window(w["seed"], 0, w["direction"])[0])
                     self.assertAlmostEqual(w["first_clean_hold_nominal_s"], true_window(w["seed"], 0, w["direction"])[1])
+                # the recorded repeat: the first two seeds drawn twice give the
+                # same draw set and the same windows as their draws
+                reps = r["repeats"]
+                self.assertEqual([x["seed"] for x in reps], self.seeds[:2])
+                for x in reps:
+                    self.assertTrue(x["reproduced"], x)
+                    self.assertTrue(x["same_digest"])
+                    draw = next(d for d in r["draws"] if d["seed"] == x["seed"])
+                    self.assertEqual(x["digest"], draw["digest"])
+                    self.assertEqual(x["t_data_s"]["repeat"], x["t_data_s"]["draw"])
+                    for d in ("up", "down"):
+                        self.assertTrue(x["directions"][d]["same_window"], (x["seed"], d))
+                        self.assertEqual(x["directions"][d]["draw"], draw[d])
+                        self.assertAlmostEqual(
+                            x["directions"][d]["repeat"]["last_clean_capture_nominal_s"],
+                            true_window(x["seed"], 1, d)[0],
+                        )
+                        self.assertAlmostEqual(
+                            x["directions"][d]["repeat"]["first_clean_hold_nominal_s"],
+                            true_window(x["seed"], 1, d)[1],
+                        )
         per_tuple = [
             "references_ok", "draw_set_consistent", "ring_without_mismatch",
-            "control_matches_record", "negative_control_no_spread", "searches_resolved",
-            "worst_window_within_sizing_law",
+            "control_matches_record", "negative_control_no_spread", "repeat_reproduces_window",
+            "searches_resolved", "worst_window_within_sizing_law",
         ]
         self.assertEqual([c["name"] for c in report["checks"]], [f"{n}_nominal" for n in per_tuple])
         self.assertEqual(report["campaign"]["draws_per_tuple"], 3)
+        self.assertEqual(report["campaign"]["repeat_seeds"], self.seeds[:2])
 
     def test_check_names_are_per_tuple(self):
         report = self._run(no_write=True, tuples="nominal")
@@ -687,6 +713,7 @@ class CampaignTests(unittest.TestCase):
             "ring_without_mismatch_nominal",
             "control_matches_record_nominal",
             "negative_control_no_spread_nominal",
+            "repeat_reproduces_window_nominal",
             "searches_resolved_nominal",
             "worst_window_within_sizing_law_nominal",
         ])
@@ -713,6 +740,17 @@ class CampaignTests(unittest.TestCase):
             "Retention",
             "Not bracketed** (counted, not dropped): none",
             "Negative control** (`mm_ok = 0`, seeds 68001, 68002): 1 draw-set digest",
+            "Recorded repeat**: the first 2 seeds are drawn a second time, each from a second "
+            "reference deck of the same seed and section",
+            "Recorded repeat** (the same seed drawn twice): seed 68001 `"
+            + mm.draw_digest(mm_run_set(68001, 1, 0))[:16]
+            + "`: up [",
+            "then [",
+            "; seed 68002 `" + mm.draw_digest(mm_run_set(68002, 1, 0))[:16] + "`: up [",
+            "`references_ok_nominal`: 8 reference decks read (one control, one per negative-control "
+            "seed, one per draw, one per repeat of the first 2 seeds)",
+            "PASS `repeat_reproduces_window_nominal`: 2 seed(s) drawn twice give the same window "
+            "within 1.0 ps and one draw-set digest",
             "Spread `up`** over 3 resolved draws",
             "the widest union window of the campaign is seed",
             "at that draw's own loaded `T_0`",
@@ -733,13 +771,25 @@ class CampaignTests(unittest.TestCase):
         self.assertFalse((bundle / "INCOMPLETE").exists())
         units = bundle / "units"
         decks = sorted(p.name for p in units.glob("*.spice"))
-        # one control, two negative-control and three draw references; no probe deck
-        self.assertEqual(len(decks), 6)
+        # one control, two negative-control, three draw and two repeat
+        # references; no probe deck
+        self.assertEqual(len(decks), 8)
         self.assertIn("tt-ctl_25c_1.20v.spice", decks)
         self.assertIn("tt_mismatch-d003_25c_1.20v_seed68003.spice", decks)
         self.assertNotIn("tt_mismatch-d004_25c_1.20v_seed68004.spice", decks)
         self.assertIn("tt_mismatch-mm0-n002_25c_1.20v_seed68002.spice", decks)
+        self.assertIn("tt_mismatch-r-d001_25c_1.20v_seed68001.spice", decks)
+        self.assertNotIn("tt_mismatch-r-d003_25c_1.20v_seed68003.spice", decks)
         self.assertFalse(any("-s" in d and "-s1-" in d for d in decks))
+        repeat_deck = (units / "tt_mismatch-r-d001_25c_1.20v_seed68001.spice").read_text()
+        draw_deck = (units / "tt_mismatch-d001_25c_1.20v_seed68001.spice").read_text()
+        # the repeat runs the draw's deck: same section, same seed; only the two
+        # header lines (which carry the deck and corner ids) differ
+        self.assertIn(".options seed=68001 seedinfo", repeat_deck)
+        self.assertIn("mos_tt_mismatch", repeat_deck)
+        self.assertEqual(repeat_deck.splitlines()[2:], draw_deck.splitlines()[2:])
+        rp, dp = repeat_deck.splitlines()[:2], draw_deck.splitlines()[:2]
+        self.assertEqual([line.replace("mismatch-r-", "mismatch-") for line in rp], dp)
         log = (units / "tt_mismatch-d001_25c_1.20v_seed68001.log").read_text()
         self.assertIn("Seed value for random number generator is set to 68001", log)
         self.assertNotIn(" : .model ", log)
@@ -777,11 +827,16 @@ class CampaignTests(unittest.TestCase):
         )
         self.assertEqual(report["status"], "fail")
         failed = [c["name"] for c in report["checks"] if not c["pass"]]
-        self.assertEqual(failed, ["searches_resolved_nominal"])
+        # the lost seed is a repeated one: its repeat leaves the grid with it
+        self.assertEqual(failed, ["repeat_reproduces_window_nominal", "searches_resolved_nominal"])
         r = report["tuples"][0]
         self.assertEqual(r["summary"]["per_direction"]["up"]["n_unresolved"], 1)
         self.assertEqual(r["summary"]["per_direction"]["up"]["n_resolved"], 2)
         self.assertEqual(len(r["draws"]), 3)
+        repeat = next(c for c in r["checks"] if c["name"] == "repeat_reproduces_window_nominal")
+        self.assertIn("a repeat differs from its draw", repeat["detail"])
+        self.assertIn(f"seed {far}", repeat["detail"])
+        self.assertNotIn(f"seed {self.seeds[0]}", repeat["detail"])
         gone = next(d for d in r["draws"] if d["seed"] == far)
         for d in ("up", "down"):
             self.assertFalse(gone[d]["resolved"])
@@ -866,6 +921,32 @@ class CampaignTests(unittest.TestCase):
         report = self._run(tuples="nominal", run_point=bad_control_probe)
         self._assert_control_lost(report, "injected timeout")
 
+    def test_a_repeat_that_does_not_reproduce_its_draw_fails_its_check(self):
+        real = fake_run_point()
+
+        def bad_repeat_probe(tb, pdk, point, workdir, **kwargs):
+            result = real(tb, pdk, point, workdir, **kwargs)
+            if base.kind_of(tb) == "sweep" and "mismatch-r-s" in point.corner_id and "seed68002" in point.corner_id:
+                result.status = "failed"
+                result.message = "injected timeout"
+            return result
+
+        report = self._run(tuples="nominal", run_point=bad_repeat_probe)
+        self.assertEqual(report["status"], "fail", report.get("reason"))
+        checks = {c["name"]: c for c in report["checks"]}
+        self.assertFalse(checks["repeat_reproduces_window_nominal"]["pass"])
+        self.assertIn("a repeat differs from its draw", checks["repeat_reproduces_window_nominal"]["detail"])
+        self.assertIn("seed 68002", checks["repeat_reproduces_window_nominal"]["detail"])
+        self.assertNotIn("seed 68001", checks["repeat_reproduces_window_nominal"]["detail"])
+        # the draw itself is untouched, the draw-set check still holds, and the
+        # failed repeat probe is listed, not dropped
+        self.assertTrue(checks["searches_resolved_nominal"]["pass"])
+        self.assertTrue(checks["draw_set_consistent_nominal"]["pass"])
+        text = self._text(report)
+        self.assertIn("**FAIL** `repeat_reproduces_window_nominal`", text)
+        self.assertIn("then not resolved: a probe deck failed", text)
+        self.assertIn("(differs)", text)
+
     def test_decks_carry_the_seed_the_section_and_the_mm_switches(self):
         report = self._run(no_write=True, tuples="nominal")
         self.assertEqual(report["status"], "pass", report.get("reason"))
@@ -916,12 +997,12 @@ class CampaignTests(unittest.TestCase):
             (self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"] / "units").glob("*-klt-request.json")
         )
         counts = {p.name: len(json.loads(p.read_text())["decks"]) for p in requests}
-        self.assertEqual(counts["reference-klt-request.json"], 6)
-        # every stream (2 control, 4 negative-control, 6 draw) probes its whole
-        # coarse grid in round 1 (12 offsets for `up`, 11 for `down`), then at
-        # most two midpoints per stream per halving round.
-        self.assertEqual(counts["search1-klt-request.json"], 6 * (12 + 11))
-        streams = 12
+        self.assertEqual(counts["reference-klt-request.json"], 8)
+        # every stream (2 control, 4 negative-control, 6 draw, 4 repeat) probes
+        # its whole coarse grid in round 1 (12 offsets for `up`, 11 for `down`),
+        # then at most two midpoints per stream per halving round.
+        self.assertEqual(counts["search1-klt-request.json"], 8 * (12 + 11))
+        streams = 16
         self.assertTrue(all(0 < counts[f"search{k}-klt-request.json"] <= 2 * streams
                             for k in range(2, len(counts))))
         self.assertLessEqual(len(counts), 1 + mm.search_round_cap(10 * PS, 1 * PS))
@@ -948,17 +1029,17 @@ class CampaignTests(unittest.TestCase):
                 for r in requests.values()
             )
         )
-        # every round is split (the reference round's 6 decks into 2 shards,
-        # the coarse round's 138 into 35) and no single job is claimed
+        # every round is split (the reference round's 8 decks into 2 shards,
+        # the coarse round's 184 into 46) and no single job is claimed
         dispatches = {d["phase"]: d for d in report["_dispatches"]}
         self.assertEqual(dispatches["reference"]["shard_count"], 2)
         self.assertEqual(dispatches["reference"]["job_ids"], ["job-mm-0", "job-mm-1"])
         self.assertIsNone(dispatches["reference"]["job_id"])
         self.assertEqual(
             len(requests["search1-klt-request.json"]["decks"]),
-            6 * (12 + 11),
+            8 * (12 + 11),
         )
-        self.assertEqual(dispatches["search1"]["shard_count"], 35)
+        self.assertEqual(dispatches["search1"]["shard_count"], 46)
         self.assertEqual(report["campaign"]["max_units_per_job"], 4)
         self.assertEqual(report["campaign"]["max_concurrent_jobs"], 3)
         text = self._text(report)
@@ -970,12 +1051,8 @@ class CampaignTests(unittest.TestCase):
         )
         self.assertIn(
             "reference: batch jobs job-mm-0, job-mm-1 (2 shards); search1: batch jobs "
-            "job-mm-0, job-mm-1, job-mm-2, job-mm-3, job-mm-4, job-mm-5, job-mm-6, "
-            "job-mm-7, job-mm-8, job-mm-9, job-mm-10, job-mm-11, job-mm-12, job-mm-13, "
-            "job-mm-14, job-mm-15, job-mm-16, job-mm-17, job-mm-18, job-mm-19, job-mm-20, "
-            "job-mm-21, job-mm-22, job-mm-23, job-mm-24, job-mm-25, job-mm-26, job-mm-27, "
-            "job-mm-28, job-mm-29, job-mm-30, job-mm-31, job-mm-32, job-mm-33, job-mm-34 "
-            "(35 shards)",
+            + ", ".join(f"job-mm-{i}" for i in range(46))
+            + " (46 shards)",
             text,
         )
         # the header's environment names every shard's job and worker, and

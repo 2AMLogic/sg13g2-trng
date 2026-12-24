@@ -841,9 +841,14 @@ local mismatch of the sampler's own devices moves its window:
 mismatch off (the plain corner; it must land on the windows of the record
 `bench.json`'s `mismatch.control_record` names, within the search step), a
 **negative control** (the first `control_draws` seeds again with `mm_ok = 0`
-on every device, which must show no spread between seeds) and `draws`
+on every device, which must show no spread between seeds), `draws`
 **seeded draws** under the corner's `mos_*_mismatch` section, seed =
-`base_seed` + k for k = 1 .. draws. Only the sampler draws: `mm_ok`, the
+`base_seed` + k for k = 1 .. draws, and a **recorded repeat**: the first
+`repeat_draws` seeds drawn a second time, each from a second reference deck
+of the same seed and section (its decks under the corner renamed `-r`, so
+no deck id collides), which must give its draw's window within the search
+step and the same draw-set digest -- the `mm_ok = 0` control cannot show a
+seed replaying, since nothing is drawn there. Only the sampler draws: `mm_ok`, the
 PDK's per-instance switch, is plumbed through both design netlists as a
 subcircuit parameter (default 1, the PDK's own) and the mismatch decks give
 the ring `mm_ok = 0`, so the spread the record reports is the sampler's
@@ -875,7 +880,8 @@ check.
 The record states the draw count and seeds, the section loaded per tuple,
 which devices carry mismatch, the search step and the clock-to-Q rule, the
 spread of each direction's window width and centre over the resolved draws
-with the widest draw, the worst draw's union window against the sizing law
+with the widest draw, each recorded repeat beside its draw, the worst draw's
+union window against the sizing law
 at that draw's own loaded period, and that it is characterization which does
 not replace the 1000-draw campaign the `CORNERS` row requires. The bundle
 keeps each reference deck with a trimmed log (the listing's per-instance

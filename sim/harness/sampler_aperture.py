@@ -688,7 +688,10 @@ class MismatchConfig:
     clean hold)`` as that record measured them, in ``t_data - t_clk``.
     ``draws`` seeded draws per tuple come from ``base_seed + k`` for
     ``k = 1 .. draws``; the first ``control_draws`` of them run again with
-    ``mm_ok = 0`` on every device as the negative control.  Each window
+    ``mm_ok = 0`` on every device as the negative control, and the first
+    ``repeat_draws`` are drawn a second time as a recorded repeat (a second
+    reference deck and search of the same seed, which must give the same
+    window and draw set).  Each window
     edge is searched on the ``search_step_s`` grid inside the coarse
     bracket of ``coarse_step_s`` whose grid reaches ``prior_s`` beyond
     each control boundary.
@@ -698,6 +701,7 @@ class MismatchConfig:
     control_windows_s: dict[tuple[str, str], tuple[float, float]]
     draws: int
     control_draws: int
+    repeat_draws: int
     base_seed: int
     prior_s: float
     coarse_step_s: float
@@ -881,6 +885,7 @@ def load_mismatch(raw, tuples: list[Tuple], path: Path) -> MismatchConfig:
             "control_windows_s",
             "draws",
             "control_draws",
+            "repeat_draws",
             "base_seed",
             "prior_s",
             "coarse_step_s",
@@ -918,6 +923,7 @@ def load_mismatch(raw, tuples: list[Tuple], path: Path) -> MismatchConfig:
         control_windows_s=windows,
         draws=_int(raw["draws"], "mismatch.draws", path, 1),
         control_draws=_int(raw["control_draws"], "mismatch.control_draws", path, 1),
+        repeat_draws=_int(raw["repeat_draws"], "mismatch.repeat_draws", path, 0),
         base_seed=_int(raw["base_seed"], "mismatch.base_seed", path, runner.SEED_MIN),
         prior_s=_number(raw["prior_s"], "mismatch.prior_s", path),
         coarse_step_s=_number(raw["coarse_step_s"], "mismatch.coarse_step_s", path),
@@ -925,6 +931,8 @@ def load_mismatch(raw, tuples: list[Tuple], path: Path) -> MismatchConfig:
     )
     if cfg.control_draws > cfg.draws:
         raise BenchError(f"{path}: mismatch.control_draws must not exceed mismatch.draws")
+    if cfg.repeat_draws > cfg.draws:
+        raise BenchError(f"{path}: mismatch.repeat_draws must not exceed mismatch.draws")
     if cfg.base_seed + cfg.draws > runner.SEED_MAX:
         raise BenchError(f"{path}: mismatch.base_seed + draws leaves the range ngspice accepts")
     _whole_multiple(cfg.search_step_s, 1e-12, "mismatch.search_step_s (deck ID precision)", path)
