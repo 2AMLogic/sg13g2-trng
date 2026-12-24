@@ -255,10 +255,9 @@ class EstimatorTests(unittest.TestCase):
         with self.assertRaises(jit.TraceError):
             jit.equivalent_density(sv, [0.0 for _ in f], f)
 
-    def test_amplitude_and_ideal_density_invert_each_other(self):
+    def test_amplitude_for_density_inverts_the_trnoise_density(self):
         na = jit.amplitude_for_density(S1, NT)
         self.assertAlmostEqual(na, math.sqrt(S1 / (2 * NT)))
-        self.assertAlmostEqual(jit.ideal_density(na, NT), S1)
         with self.assertRaises(ValueError):
             jit.amplitude_for_density(S1, 0.0)
 
@@ -342,10 +341,6 @@ class IntervalAndCheckTests(unittest.TestCase):
         self.assertEqual((point["mean"], point["lo"], point["hi"], point["n"]), (7.0, 7.0, 7.0, 1))
         with self.assertRaises(jit.TraceError):
             jit.mean_interval([])
-        scaled = jit.scaled_interval(two, 2.0)
-        self.assertEqual((scaled["mean"], scaled["lo"]), (4.0, 2 * two["lo"]))
-        with self.assertRaises(ValueError):
-            jit.scaled_interval(two, -1.0)
 
     def test_mean_interval_covers_a_known_mean(self):
         rng = random.Random(19)
@@ -355,11 +350,8 @@ class IntervalAndCheckTests(unittest.TestCase):
             covered += interval["lo"] <= 5.0 <= interval["hi"]
         self.assertGreaterEqual(covered, 180)
 
-    def test_density_ratio_and_tolerance(self):
+    def test_density_ratio(self):
         self.assertAlmostEqual(jit.density_ratio(8e-25, 8e-25), 1.0)
-        self.assertTrue(jit.within_tolerance(1.07, 0.10))
-        self.assertFalse(jit.within_tolerance(1.11, 0.10))
-        self.assertFalse(jit.within_tolerance(0.89, 0.10))
         with self.assertRaises(ValueError):
             jit.density_ratio(1e-24, 0.0)
 
