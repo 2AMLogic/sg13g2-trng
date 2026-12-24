@@ -1161,9 +1161,11 @@ class ResumeTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def _fleet_run(self, fleet, **kwargs):
+        # the fake toolchain: the submitting host needs no ngspice (CI has none)
         return bench_mod.run_bench(
             self.sim, self.root / "scratch", backend=None, mismatch=True,
-            run_point=mock.Mock(side_effect=AssertionError("fleet")), submitter=fleet, **kwargs,
+            **dict(INJECTIONS, run_point=mock.Mock(side_effect=AssertionError("fleet")),
+                   submitter=fleet, **kwargs),
         )
 
     @staticmethod
