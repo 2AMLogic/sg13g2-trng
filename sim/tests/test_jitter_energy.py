@@ -941,6 +941,22 @@ class DeckTests(unittest.TestCase):
         (plain,) = [bench_mod.sense_job(self.bench, self.tup, 4e-7, "a")]
         self.assertEqual(plain.tb.claim, bench_mod.CLAIM)
 
+    def test_a_record_of_fewer_tuples_does_not_claim_three(self):
+        one = dataclasses.replace(self.bench, tuples=(self.tup,))
+        (job,) = [bench_mod.sense_job(one, self.tup, 4e-7, "a")]
+        self.assertEqual(
+            job.tb.claim,
+            "CHARACTERIZATION: jitter-energy constant a and per-cycle energy E_cycle of the "
+            f"candidate starved ring at one fixed tuple ({self.tup.name}); no spec row is "
+            "accepted or claimed",
+        )
+        two = dataclasses.replace(self.bench, tuples=tuple(self.bench.tuples[:2]))
+        (job,) = [bench_mod.sense_job(two, self.tup, 4e-7, "a")]
+        self.assertIn(
+            f"at two fixed tuples ({two.tuples[0].name}, {two.tuples[1].name});",
+            job.tb.claim,
+        )
+
     def test_a_worker_limit_is_staged_on_the_fleet_request(self):
         fleet = FakeFleet()
         jobs = bench_mod.startup_jobs(self.bench, self.tup, 4e-7)
@@ -1655,7 +1671,7 @@ class EndToEndTests(unittest.TestCase):
         experiment = self.sim / bench_mod.EXPERIMENT
         text = (experiment / "records" / f"{report['record_id']}.md").read_text()
         self.assertIn("- **Candidate**: `l050-3s` -- three stages", text)
-        self.assertIn("candidate cell l050-3s at three fixed tuples", text)
+        self.assertIn("candidate cell l050-3s at one fixed tuple (nominal)", text)
         self.assertIn("-- 3 series-starved `sg13_lv` inverters in the ring", text)
         bundle = experiment / "corners" / report["record_id"]
         evidence = json.loads((bundle / "evidence" / "jitter-energy.json").read_text())

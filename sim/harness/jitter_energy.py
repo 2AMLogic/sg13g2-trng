@@ -116,14 +116,26 @@ SUBSET_REASON = (
     "the scope of issue #24's first slice; the full 45-point grid, mismatch Monte "
     "Carlo and the sampler aperture are out of scope"
 )
+_COUNTS = ("no", "one", "two", "three")
+_ALL_TUPLES = "three fixed tuples"
 CLAIM = (
     "CHARACTERIZATION: jitter-energy constant a and per-cycle energy E_cycle of the "
-    "candidate starved ring at three fixed tuples; no spec row is accepted or claimed"
+    f"candidate starved ring at {_ALL_TUPLES}; no spec row is accepted or claimed"
 )
 CANDIDATE_CLAIM = (
     "CHARACTERIZATION: jitter-energy constant a and per-cycle energy E_cycle of "
-    "candidate cell {name} at three fixed tuples; no spec row is accepted or claimed"
+    "candidate cell {name} at {tuples}; no spec row is accepted or claimed"
 )
+
+
+def tuples_phrase(bench: Bench) -> str:
+    """How much of the spec's fixed-tuple set this bench runs, for its claim:
+    the usual phrase when it is all three, and otherwise the count with the
+    names, so a record of one tuple does not claim three."""
+    names = [t.name for t in bench.tuples]
+    if len(names) == 3:
+        return _ALL_TUPLES
+    return f"{_COUNTS[len(names)]} fixed tuple{'' if len(names) == 1 else 's'} ({', '.join(names)})"
 DEFAULT_CANDIDATE_NOTE = (
     "the design netlist bench.json names when no --candidate is given"
 )
@@ -603,9 +615,9 @@ def _testbench(bench: Bench, netlist: Path, name: str, analyses, measure, params
         description="jitter-energy characterization deck (issue #24): a measured value "
         "with provenance, not a spec check",
         claim=(
-            CLAIM
+            CLAIM.replace(_ALL_TUPLES, tuples_phrase(bench))
             if bench.candidate is None
-            else CANDIDATE_CLAIM.format(name=bench.candidate.name)
+            else CANDIDATE_CLAIM.format(name=bench.candidate.name, tuples=tuples_phrase(bench))
         ),
         netlist_provenance="schematic",
         analyses=tuple(analyses),

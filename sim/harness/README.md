@@ -679,6 +679,12 @@ own table back against the account, so the two cannot drift apart. The
 record's planning line gives the ring power of the rings the 8.0 MHz floor
 needs at the measured power of one.
 
+The records of the issue #67 sweep each cover one tuple (`--tuples
+<name>`), so a cell's three chains ran side by side, three fleet launches
+each, instead of one nine-launch run behind a contended fleet. The claim of
+such a record names the tuples it ran; its matrix lines state the other
+tuples as absent, as for any subset.
+
 The record (`sim/jitter-energy/records/<id>.md`) is written by the core's
 `build_record` / `write_record` over the trial grid, so it is append-only
 and carries the environment (ngspice build, PDK release, fleet job, git
@@ -756,6 +762,14 @@ python3 -m harness.sampler_aperture --ring ../design/starved-ring/candidates/l05
 `--ring` names a starved-ring netlist to drive the sampler in place of the
 one `bench.json` lists first (issue #67: a re-sizing candidate); the record
 names it.
+
+A ring that cannot drive the sampler is recorded, not searched: when the
+loaded ring's output does not reach both rails on every edge (the bench's
+`min_ring_amplitude`), there is no data edge to sweep a clock against, so
+the tuple runs no offset sweep and the record states the loaded period and
+swing, a failed `ring_reaches_both_rails`, and `A_s` as not measured. The
+ring decks are then the record's grid. A bare ring that does not oscillate
+still ends the run without a record.
 
 From `sim/`, use the following command with IHP-Open-PDK 0.3.0, OSDI-capable
 ngspice 47 and klt `0.9.2.dev111+g978f7464fae1` to reproduce the procedure
