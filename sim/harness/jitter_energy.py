@@ -732,6 +732,12 @@ def _delivered(outcome: klt_request.UnitOutcome | None, names) -> dict[str, Path
     }
 
 
+def job_seed(job) -> int | None:
+    """The seed a deck job carries: ``job.seed`` where the bench's job
+    defines one (the sampler-aperture bench's mismatch mode), else ``None``."""
+    return getattr(job, "seed", None)
+
+
 def run_local(
     jobs, pdk, workdir, *, hook, timeout_s, run_point=runner.run_point, freeze_fragment=False
 ):
@@ -748,6 +754,7 @@ def run_local(
             timeout_s=timeout_s,
             num_threads=1,
             extra_subckts=hook,
+            seed=job_seed(job),
             **staging,
         )
         out.append(_collect(job, result, {name: directory / name for name in job.outputs}))
@@ -760,7 +767,10 @@ def run_klt(jobs, pdk, workdir, *, hook, timeout_s, routing, submitter=None, max
     ``klt`` collected them, not copied."""
     workdir = Path(workdir)
     staged = [
-        runner.stage_point(job.tb, pdk, job.point, workdir, portable=True, extra_subckts=hook)
+        runner.stage_point(
+            job.tb, pdk, job.point, workdir, portable=True, extra_subckts=hook,
+            seed=job_seed(job),
+        )
         for job in jobs
     ]
     units = [
@@ -1509,6 +1519,11 @@ class BenchRun:
         frozen.mkdir(parents=True, exist_ok=True)
         for o in outcomes:
             job = o.job
+            # A bench job may decline retention (``retain = False``): the
+            # sampler-aperture mismatch mode keeps its reference decks and
+            # not every probe of its searches.
+            if not getattr(job, "retain", True):
+                continue
             if o.result.deck_path and Path(o.result.deck_path).is_file():
                 deck_path = Path(o.result.deck_path)
                 fragment = deck_path.parent / frozen.name / job.tb.netlist.name

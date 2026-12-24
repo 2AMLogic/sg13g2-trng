@@ -40,6 +40,12 @@ The record is append-only under
 The run itself, from the resolved toolchain to the written record, is
 ``jitter_energy.BenchRun``, which the jitter-energy bench runs on too.
 
+``--mismatch`` (issue #68) is the bench's second mode: seeded local-mismatch
+draws of the sampler's devices, each searched for its window by bracketing
+(:mod:`harness.sampler_mismatch`).  It shares this module's decks, waveform
+readers and resolution criterion; ``MismatchConfig`` (``bench.json``'s
+``mismatch`` section) is its configuration.
+
 Noise-free transient SPICE has no thermal noise to widen a metastable
 window: the window measured here is the cell's geometric one (the data
 path's delay difference between a rising and a falling data edge, and the
@@ -60,6 +66,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 import shutil
 import statistics
 import sys
@@ -671,6 +678,33 @@ class Tuple:
 
 
 @dataclass(frozen=True)
+class MismatchConfig:
+    """``bench.json``'s ``mismatch`` section: the mismatch mode's campaign
+    (issue #68; :mod:`harness.sampler_mismatch`).
+
+    ``control_record`` is the nominal record whose windows the mode's
+    mismatch-off control must reproduce, and ``control_windows_s`` those
+    windows per tuple and data direction: ``(last clean capture, first
+    clean hold)`` as that record measured them, in ``t_data - t_clk``.
+    ``draws`` seeded draws per tuple come from ``base_seed + k`` for
+    ``k = 1 .. draws``; the first ``control_draws`` of them run again with
+    ``mm_ok = 0`` on every device as the negative control.  Each window
+    edge is searched on the ``search_step_s`` grid inside the coarse
+    bracket of ``coarse_step_s`` whose grid reaches ``prior_s`` beyond
+    each control boundary.
+    """
+
+    control_record: str
+    control_windows_s: dict[tuple[str, str], tuple[float, float]]
+    draws: int
+    control_draws: int
+    base_seed: int
+    prior_s: float
+    coarse_step_s: float
+    search_step_s: float
+
+
+@dataclass(frozen=True)
 class Bench:
     design_netlists: tuple[Path, ...]
     fragments: dict[str, Path]
@@ -681,6 +715,7 @@ class Bench:
     checks: dict[str, float]
     options: tuple[str, ...]
     source: Path
+    mismatch: MismatchConfig | None = None
 
     @property
     def half_swing_s(self) -> float:
@@ -701,6 +736,7 @@ def load_bench(path: Path) -> Bench:
         raw = json.loads(path.read_text(), object_pairs_hook=no_duplicate_keys)
     except (OSError, ValueError) as exc:
         raise BenchError(f"{path}: {exc}") from exc
+    has_mismatch = isinstance(raw, dict) and "mismatch" in raw
     raw = _exact(
         raw,
         (
@@ -712,7 +748,8 @@ def load_bench(path: Path) -> Bench:
             "transient",
             "checks",
             "options",
-        ),
+        )
+        + (("mismatch",) if has_mismatch else ()),
         "top level",
         path,
     )
@@ -830,7 +867,91 @@ def load_bench(path: Path) -> Bench:
         checks=checks,
         options=tuple(options),
         source=path,
+        mismatch=load_mismatch(raw["mismatch"], tuples, path) if has_mismatch else None,
     )
+
+
+def load_mismatch(raw, tuples: list[Tuple], path: Path) -> MismatchConfig:
+    """Load and validate ``bench.json``'s ``mismatch`` section: a window per
+    tuple and direction, and a search grid the coarse step fits on."""
+    raw = _exact(
+        raw,
+        (
+            "control_record",
+            "control_windows_s",
+            "draws",
+            "control_draws",
+            "base_seed",
+            "prior_s",
+            "coarse_step_s",
+            "search_step_s",
+        ),
+        "'mismatch'",
+        path,
+    )
+    if not isinstance(raw["control_record"], str) or not raw["control_record"].strip():
+        raise BenchError(f"{path}: mismatch.control_record must be a non-blank string")
+    windows_raw = raw["control_windows_s"]
+    if not isinstance(windows_raw, dict):
+        raise BenchError(f"{path}: 'mismatch.control_windows_s' must be an object")
+    windows: dict[tuple[str, str], tuple[float, float]] = {}
+    for tup in tuples:
+        per_tuple = windows_raw.get(tup.name)
+        if not isinstance(per_tuple, dict):
+            raise BenchError(f"{path}: mismatch.control_windows_s.{tup.name} is missing")
+        for direction in DIRECTIONS:
+            pair = per_tuple.get(direction)
+            if not isinstance(pair, list) or len(pair) != 2:
+                raise BenchError(
+                    f"{path}: mismatch.control_windows_s.{tup.name}.{direction} must be "
+                    "[last clean capture, first clean hold] in seconds"
+                )
+            lo = _number(pair[0], f"mismatch.control_windows_s.{tup.name}.{direction}[0]", path, positive=_ANY)
+            hi = _number(pair[1], f"mismatch.control_windows_s.{tup.name}.{direction}[1]", path, positive=_ANY)
+            if not lo < hi:
+                raise BenchError(
+                    f"{path}: mismatch.control_windows_s.{tup.name}.{direction} must increase"
+                )
+            windows[(tup.name, direction)] = (lo, hi)
+    cfg = MismatchConfig(
+        control_record=raw["control_record"],
+        control_windows_s=windows,
+        draws=_int(raw["draws"], "mismatch.draws", path, 1),
+        control_draws=_int(raw["control_draws"], "mismatch.control_draws", path, 1),
+        base_seed=_int(raw["base_seed"], "mismatch.base_seed", path, runner.SEED_MIN),
+        prior_s=_number(raw["prior_s"], "mismatch.prior_s", path),
+        coarse_step_s=_number(raw["coarse_step_s"], "mismatch.coarse_step_s", path),
+        search_step_s=_number(raw["search_step_s"], "mismatch.search_step_s", path),
+    )
+    if cfg.control_draws > cfg.draws:
+        raise BenchError(f"{path}: mismatch.control_draws must not exceed mismatch.draws")
+    if cfg.base_seed + cfg.draws > runner.SEED_MAX:
+        raise BenchError(f"{path}: mismatch.base_seed + draws leaves the range ngspice accepts")
+    _whole_multiple(cfg.search_step_s, 1e-12, "mismatch.search_step_s (deck ID precision)", path)
+    if cfg.search_step_s < 1e-12:
+        raise BenchError(f"{path}: mismatch.search_step_s must be at least 1 ps for unique deck IDs")
+    _whole_multiple(cfg.coarse_step_s, cfg.search_step_s, "mismatch.coarse_step_s", path)
+    if cfg.coarse_step_s < 2 * cfg.search_step_s:
+        raise BenchError(f"{path}: mismatch.coarse_step_s must be at least two search steps")
+    _whole_multiple(cfg.prior_s, cfg.coarse_step_s, "mismatch.prior_s", path)
+    if cfg.prior_s < cfg.coarse_step_s:
+        raise BenchError(f"{path}: mismatch.prior_s must reach at least one coarse step")
+    return cfg
+
+
+def coarse_search_offsets(
+    lo_s: float, hi_s: float, prior_s: float, step_s: float, grid_s: float
+) -> list[float]:
+    """The mismatch search's coarse grid for one window whose control
+    boundaries are ``lo_s`` (last clean capture) and ``hi_s`` (first clean
+    hold), as that record measured them: the boundaries snapped to the
+    ``grid_s`` grid, then ``step_s`` apart from ``prior_s`` below the capture
+    to at least ``prior_s`` above the hold, so both edges get a bracket."""
+    lo = round(lo_s / grid_s)
+    hi = round(hi_s / grid_s)
+    first = lo - round(prior_s / grid_s)
+    k = math.ceil((hi + round(prior_s / grid_s) - first) / (step_s / grid_s) - 1e-9)
+    return [(first + i * round(step_s / grid_s)) * grid_s for i in range(k + 1)]
 
 
 # --------------------------------------------------------------------------
@@ -850,6 +971,15 @@ class DeckJob:
     direction: str = ""
     offset_s: float | None = None
     t_data_s: float | None = None
+    #: ``.options seed=`` of a mismatch draw (``None``: unseeded); the deck
+    #: then also carries ``listing e`` (``runner.compose_deck``).
+    seed: int | None = None
+    #: Whether the run's bundle keeps this deck and its log.  A search
+    #: retains its reference decks (the seed acknowledgement and the draw
+    #: set) and not every probe.
+    retain: bool = True
+    #: The mismatch mode's name for the deck's draw (``sampler_mismatch``).
+    group: str = ""
 
     @property
     def tag(self) -> str:
@@ -858,12 +988,38 @@ class DeckJob:
         return tag
 
 
+#: A ``{...}`` expression of a fragment, and a parameter name inside one (not
+#: a function call, nor the suffix of a number).
+_EXPRESSION_RE = re.compile(r"\{([^{}]*)\}")
+_PARAM_NAME_RE = re.compile(r"(?<![\w.])[A-Za-z_]\w*(?![\w(]|\s*\()")
+
+
+def fragment_parameters(text: str) -> set[str]:
+    """The parameter names a fragment's ``{...}`` expressions read, comments
+    apart, in lower case (ngspice does not distinguish case)."""
+    names: set[str] = set()
+    for line in text.splitlines():
+        if line.lstrip().startswith("*"):
+            continue
+        for expression in _EXPRESSION_RE.findall(line.split(";")[0]):
+            names.update(n.lower() for n in _PARAM_NAME_RE.findall(expression))
+    return names
+
+
 def _testbench(bench: Bench, fragment: str, analyses, measure, params) -> testbench_mod.Testbench:
+    """The testbench of one deck.  Every parameter the fragment reads must
+    come from ``params`` or be one the harness defines per PVT point: only
+    ngspice would otherwise notice, and the hermetic tests do not run it."""
+    netlist = bench.fragments[fragment]
+    supplied = {*testbench_mod.RESERVED_PVT_PARAMS, *(str(k).lower() for k in params)}
+    missing = fragment_parameters(netlist.read_text()) - supplied
+    if missing:
+        raise BenchError(f"{netlist.name}: no value for parameter(s) {', '.join(sorted(missing))}")
     return testbench_mod.Testbench(
         directory=bench.source.parent,
         name=f"{EXPERIMENT}-{fragment}",
         manifest_bytes=bench.source.read_bytes(),
-        netlist=bench.fragments[fragment],
+        netlist=netlist,
         description=DESCRIPTION,
         claim=CLAIM,
         netlist_provenance="schematic",
@@ -878,15 +1034,70 @@ def _testbench(bench: Bench, fragment: str, analyses, measure, params) -> testbe
     )
 
 
-def _point(tup: Tuple, tag: str) -> corners.PvtPoint:
-    corner = _corner(tup.corner)
+#: ``mm_ok`` of the two cells: both 1, the PDK's own default, so every
+#: nominal deck simulates the circuit it always did.
+NOMINAL_MM = {"ring_mm": 1, "s_mm": 1}
+
+
+def _point(tup: Tuple, tag: str, corner: corners.Corner | None = None) -> corners.PvtPoint:
+    base = _corner(tup.corner) if corner is None else corner
     return corners.PvtPoint(
-        corner=replace(corner, name=f"{corner.name}-{tag}"), temp_c=tup.temp_c, vdd=tup.vdd
+        corner=replace(base, name=f"{base.name}-{tag}"), temp_c=tup.temp_c, vdd=tup.vdd
     )
 
 
-def _ring_params(bench: Bench, t_clk_s: float, old: int, t_stop_s: float) -> dict:
+def reference_job(
+    bench: Bench,
+    tup: Tuple,
+    *,
+    corner: corners.Corner | None = None,
+    seed: int | None = None,
+    mm: dict = NOMINAL_MM,
+    tag: str = "",
+    retain: bool = True,
+) -> DeckJob:
+    """The loaded ring without a sampling edge (the ``ring_jobs`` reference
+    deck for a rising data edge, the slave holding 0), under ``corner``,
+    seeded with ``seed`` and with the two cells' ``mm_ok`` from ``mm``: the
+    mismatch mode's per-draw reference, which gives the draw its own data
+    edges and loaded period and carries the seed acknowledgement and the
+    complete draw set in its log."""
+    tr = bench.transient
+    tran = f"tran {tr['tstep_s']:g} {tup.ring_tstop_s:g} 0 {tr['tmax_s']:g}"
+    parked = tup.ring_tstop_s + 10 * bench.half_swing_s
+    base = _corner(tup.corner) if corner is None else corner
+    return DeckJob(
+        "ref",
+        _testbench(
+            bench,
+            "ring",
+            [tran, f"wrdata {WAVE_FILE} " + " ".join(RING_VECTORS)],
+            {
+                "i_tracking_a": "-mean(i(vvq))",
+                "sa_final_v": "v(xs.sa)[length(v(xs.sa))-1]",
+                "t_end_s": "time[length(time)-1]",
+            },
+            _ring_params(bench, parked, 1 - NEW_BIT["up"], parked + 10 * bench.half_swing_s, mm),
+        ),
+        corners.PvtPoint(
+            corner=replace(base, name=f"{base.name}-{tag or 'ref'}"),
+            temp_c=tup.temp_c,
+            vdd=tup.vdd,
+            sample_seed=seed,
+        ),
+        (WAVE_FILE,),
+        tup,
+        direction="up",
+        seed=seed,
+        retain=retain,
+    )
+
+
+def _ring_params(
+    bench: Bench, t_clk_s: float, old: int, t_stop_s: float, mm: dict = NOMINAL_MM
+) -> dict:
     return {
+        **mm,
         "t_clk": t_clk_s,
         "t_half": bench.half_swing_s,
         "t_high": bench.clock["high_s"],
@@ -914,7 +1125,7 @@ def ring_jobs(bench: Bench, tup: Tuple) -> list[DeckJob]:
                 "bare",
                 [tran, f"wrdata {WAVE_FILE} " + " ".join(BARE_VECTORS)],
                 {"t_end_s": "time[length(time)-1]"},
-                {},
+                {"ring_mm": NOMINAL_MM["ring_mm"]},
             ),
             _point(tup, "bare"),
             (WAVE_FILE,),
@@ -959,7 +1170,7 @@ def ring_jobs(bench: Bench, tup: Tuple) -> list[DeckJob]:
                         "i_static_a": "i(vvq)[length(i(vvq))-1]",
                         "q_final_v": "v(q)[length(v(q))-1]",
                     },
-                    {"d_lev": bit * tup.vdd},
+                    {"d_lev": bit * tup.vdd, **NOMINAL_MM},
                 ),
                 _point(tup, f"static{bit}"),
                 (WAVE_FILE,),
@@ -983,7 +1194,7 @@ def load_job(bench: Bench, tup: Tuple, rise_slew_s: float, fall_slew_s: float) -
                 f"wrdata {WAVE_FILE} " + " ".join(LOAD_VECTORS),
             ],
             {"t_end_s": "time[length(time)-1]"},
-            geometry["params"],
+            {**geometry["params"], **NOMINAL_MM},
         ),
         _point(tup, "load"),
         (WAVE_FILE,),
@@ -992,14 +1203,28 @@ def load_job(bench: Bench, tup: Tuple, rise_slew_s: float, fall_slew_s: float) -
 
 
 def sweep_jobs(
-    bench: Bench, tup: Tuple, direction: str, t_data_s: float, offsets, pass_name: str
+    bench: Bench,
+    tup: Tuple,
+    direction: str,
+    t_data_s: float,
+    offsets,
+    pass_name: str,
+    *,
+    corner: corners.Corner | None = None,
+    seed: int | None = None,
+    mm: dict = NOMINAL_MM,
+    retain: bool = True,
 ) -> list[DeckJob]:
     """One deck per nominal offset: the ring, the cell and one sampling pulse.
 
     The offset is ``t_data - t_clk``, so a positive one puts the clock pin's
-    crossing before the data edge and a negative one after it."""
+    crossing before the data edge and a negative one after it.  ``corner``
+    replaces the tuple's process corner (the mismatch mode loads its
+    ``*_mismatch`` twin); ``seed`` seeds the deck's draws; ``mm`` sets the
+    two cells' ``mm_ok``; ``retain`` says whether the bundle keeps the deck."""
     tr, clk = bench.transient, bench.clock
     old = 1 - NEW_BIT[direction]
+    base = _corner(tup.corner) if corner is None else corner
     jobs = []
     for off in offsets:
         t_clk = t_data_s - off
@@ -1020,14 +1245,21 @@ def sweep_jobs(
                         "q_final_v": "v(q)[length(v(q))-1]",
                         "t_end_s": "time[length(time)-1]",
                     },
-                    _ring_params(bench, t_clk, old, t_stop + 10 * bench.half_swing_s),
+                    _ring_params(bench, t_clk, old, t_stop + 10 * bench.half_swing_s, mm),
                 ),
-                _point(tup, _offset_tag(direction, off, pass_name)),
+                corners.PvtPoint(
+                    corner=replace(base, name=f"{base.name}-{_offset_tag(direction, off, pass_name)}"),
+                    temp_c=tup.temp_c,
+                    vdd=tup.vdd,
+                    sample_seed=seed,
+                ),
                 (WAVE_FILE,),
                 tup,
                 direction=direction,
                 offset_s=off,
                 t_data_s=t_data_s,
+                seed=seed,
+                retain=retain,
             )
         )
     return jobs
@@ -1140,7 +1372,8 @@ def read_sweep(
 
     The energy is the cell's supply charge over the export window less the
     same interval of the reference deck (the same ring and cell, no pulse):
-    what the sampling edge alone cost.
+    what the sampling edge alone cost.  ``reference`` may be ``None``: the
+    mismatch mode's searches read no energy.
     """
     t, v = _wave(outcome, SWEEP_VECTORS)
     res = sample_point(
@@ -1162,8 +1395,10 @@ def read_sweep(
             f"not cover [{tc - lead_s:g}, {tc + observe_s:g}] s"
         )
     e_window = -tup.vdd * window_integral(t, v["i(vvq)"], t[0], t[-1])
-    e_reference = -tup.vdd * window_integral(
-        reference["time_s"], reference["i_supply_a"], t[0], t[-1]
+    e_reference = (
+        -tup.vdd * window_integral(reference["time_s"], reference["i_supply_a"], t[0], t[-1])
+        if reference is not None
+        else None
     )
     return Point(
         offset_s=res["offset_s"],
@@ -1175,7 +1410,9 @@ def read_sweep(
         q_valid=res["q_valid"],
         q_final_v=res["q_final_v"],
         q_disturbance_v=res["q_disturbance_v"],
-        energy_sample_j=e_window - e_reference,
+        energy_sample_j=(
+            e_window - e_reference if e_reference is not None else None
+        ),
         t_data_s=res["t_data_s"],
         corner_id=outcome.job.point.corner_id,
     ), {"e_window_j": e_window, "e_reference_j": e_reference, "t_clk_s": tc}
@@ -1467,10 +1704,38 @@ def run_bench(
     submitter=None,
     ngspice_version=runner.ngspice_version,
     supersedes="",
+    mismatch=False,
+    draws: int | None = None,
 ) -> dict:
     """Run the three phases and return the bench report (see :func:`main`).
+
     ``ring`` is a starved-ring netlist to drive the sampler in place of the
-    one ``bench.json`` names (issue #67: a re-sizing candidate)."""
+    one ``bench.json`` names (issue #67: a re-sizing candidate).
+
+    ``mismatch`` runs the bench's mismatch mode instead (issue #68,
+    :mod:`harness.sampler_mismatch`), with ``draws`` draws per tuple in
+    place of ``bench.json``'s ``mismatch.draws``."""
+    if mismatch:
+        from . import sampler_mismatch
+
+        return sampler_mismatch.run_campaign(
+            sim_dir,
+            workdir,
+            backend=backend,
+            max_workers=max_workers,
+            tuples=tuples,
+            no_write=no_write,
+            allow_toolchain_drift=allow_toolchain_drift,
+            timeout_s=timeout_s,
+            which=which,
+            pdk_finder=pdk_finder,
+            osdi_support=osdi_support,
+            run_point=run_point,
+            submitter=submitter,
+            ngspice_version=ngspice_version,
+            supersedes=supersedes,
+            draws=draws,
+        )
 
     def tune(bench):
         if max_workers is not None and (
@@ -1910,6 +2175,10 @@ def _or_na(value, scale: float, digits: int) -> str:
 
 
 def format_report(report: dict) -> str:
+    if report.get("mode") == "mismatch":
+        from . import sampler_mismatch
+
+        return sampler_mismatch.format_campaign(report)
     lines = [f"== sg13g2-trng sampler-aperture bench ({report['experiment']}) =="]
     if "reason" in report:
         lines.append(f"ERROR: {report['reason']}")
@@ -1957,7 +2226,22 @@ def main(argv: list[str] | None = None) -> int:
             (
                 "--ring",
                 dict(default=None, help="a starved-ring netlist to drive the sampler in place "
-                "of the one bench.json names"),
+                "of the one bench.json names (issue #67: a re-sizing candidate)"),
+            ),
+            (
+                "--mismatch",
+                dict(
+                    action="store_true",
+                    help="run the mismatch mode (issue #68): seeded local-mismatch draws of "
+                    "the sampler's devices, each window found by a bracketing search",
+                ),
+            ),
+            (
+                "--draws",
+                dict(
+                    type=int,
+                    help="mismatch mode: draws per tuple instead of bench.json's mismatch.draws",
+                ),
             ),
         ),
     )

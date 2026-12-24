@@ -652,11 +652,18 @@ class ConfigTests(unittest.TestCase):
         for candidate in bench.candidates:
             with self.subTest(candidate=candidate.name):
                 lines = candidate.design.read_text().splitlines()
-                self.assertIn(".subckt sro_cell in out vdd", lines)
-                self.assertIn(".subckt sro_ring out vdd PARAMS: na=0 nt=2p", lines)
+                self.assertIn(".subckt sro_cell in out vdd PARAMS: mm_ok=1", lines)
+                self.assertIn(".subckt sro_ring out vdd PARAMS: na=0 nt=2p mm_ok=1", lines)
                 self.assertEqual(
-                    sum(line.startswith("X") and line.endswith(" sro_cell") for line in lines),
+                    sum(
+                        line.startswith("X") and line.endswith(" sro_cell mm_ok={mm_ok}")
+                        for line in lines
+                    ),
                     candidate.nodes,
+                )
+                # The committed cell's mm_ok reaches every device.
+                self.assertEqual(
+                    sum(line.endswith(" mm_ok={mm_ok}") for line in lines), 4 + candidate.nodes
                 )
                 self.assertEqual(
                     sum("trnoise {na} {nt}" in line for line in lines), candidate.nodes
