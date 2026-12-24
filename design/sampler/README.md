@@ -100,9 +100,26 @@ control. Its records sit beside the nominal ones under
 
 ## Not decided here
 
-The final sizing against local mismatch: the mismatch mode is a first
-campaign of a few hundred draws at most and does not replace the 1000-draw
-Monte Carlo the `CORNERS` row requires. Also not decided: the layout, the
-comparison with the library flip-flop, the clock tree that fans `clk` out to
-N samplers, and `N` itself. The bench characterizes the cell; it accepts
-nothing.
+The final sizing against local mismatch. The mismatch mode's first
+campaign
+([record 20261224-195437-57690b9](../../sim/sampler-aperture/records/20261224-195437-57690b9.md),
+20 seeded draws per tuple, the ring held nominal) separates the two things
+it was built to measure. The window's **width barely moves**: every resolved
+search is 1 ps wide, 2 ps in a few, against 1 to 2 ps nominal. Its
+**position moves a lot**: between draws the centre of the window shifts by
+tens of picoseconds at every tuple (nominal: the `up` centre from -7 ps to
+61 ps around a nominal 24.5 ps, the `down` centre from -2 ps to 56 ps around
+35.5 ps; the slow hot tuple: the `up` centre from -35 ps to 38 ps around
+4 ps). That shift is an offset between samplers on one ring, not a wider
+aperture. The widest union window of one draw is 21 ps, 58 ps and 19 ps at
+the three tuples, and the sizing law holds at each: `T₀ / (2 · A_s)` is
+26.9, 17.2 and 19.1 against the margin 1.5. Nine of the 120 draw searches
+did not bracket: their windows moved beyond the 40 ps the search reaches
+past the nominal record's boundaries (seeds 68013 and 68015 at more than one
+tuple), so the record's status is `fail` on `searches_resolved` and the
+reach of the shift is known only up to that grid. A first campaign of 20
+draws does not replace the 1000-draw Monte Carlo the `CORNERS` row requires,
+and how the draws that leave the grid are followed is not decided here.
+Also not decided: the layout, the comparison with the library flip-flop, the
+clock tree that fans `clk` out to N samplers, and `N` itself. The bench
+characterizes the cell; it accepts nothing.
