@@ -31,6 +31,7 @@ import test_sampler_aperture as base  # noqa: E402
 
 import harness.runner as runner  # noqa: E402
 import harness.sampler_aperture as bench_mod  # noqa: E402
+from harness.jitter_energy import BenchError  # noqa: E402
 import harness.sampler_mismatch as mm  # noqa: E402
 from harness import klt_request, report as report_mod  # noqa: E402
 
@@ -321,6 +322,35 @@ class SplitFleet(SeededFleet):
             "shard_count": count,
             "shards": shards,
         }
+        (Path(outdir) / klt_request.REPORT_FILENAME).write_text(json.dumps(report))
+        return report
+
+
+class RefusingFleet(SeededFleet):
+    """Answers like ``klt sim`` on a fleet that refuses a launch: every
+    request before the ``refuse_at``-th (1-based) is answered, with its job
+    named ``job-old-<n>``; that one gets the exit-1 error envelope a full
+    fleet leaves after its capacity wait, and no report is written."""
+
+    def __init__(self, refuse_at: int):
+        super().__init__()
+        self.refuse_at = refuse_at
+
+    def __call__(self, request_path, *, backend, outdir, capacity_wait_s, pdk_root=None):
+        if len(self.calls) + 1 == self.refuse_at:
+            self.calls.append(json.loads(Path(request_path).read_text()))
+            raise klt_request.KltSimError(
+                "klt sim exited 1: batch_no_capacity: batch backend failed: shared vCPU "
+                "budget exceeded (capacity wait budget of 600s exhausted)",
+                code=1,
+                stderr='{"error": {"code": "batch_no_capacity"}}',
+                envelope={"code": "batch_no_capacity"},
+            )
+        report = super().__call__(
+            request_path, backend=backend, outdir=outdir, capacity_wait_s=capacity_wait_s,
+            pdk_root=pdk_root,
+        )
+        report["environment"]["remote"]["job_id"] = f"job-old-{len(self.calls) - 1}"
         (Path(outdir) / klt_request.REPORT_FILENAME).write_text(json.dumps(report))
         return report
 
@@ -1114,6 +1144,236 @@ class CampaignTests(unittest.TestCase):
         self.assertFalse((self.sim / bench_mod.EXPERIMENT / "corners").exists())
 
 
+class ResumeTests(unittest.TestCase):
+    """``--resume``: a campaign the fleet refused part-way is finished from
+    the reports its finished rounds left in the scratch workspace."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.sim = make_sim(self.root, draws=3, control_draws=2)
+        self.variant = _fake_pdk.write_fake_pdk(self.root)
+        self.env = _fake_pdk.env(self.variant)
+        self.env.__enter__()
+
+    def tearDown(self):
+        self.env.__exit__()
+        self.tmp.cleanup()
+
+    def _fleet_run(self, fleet, **kwargs):
+        # the fake toolchain: the submitting host needs no ngspice (CI has none)
+        return bench_mod.run_bench(
+            self.sim, self.root / "scratch", backend=None, mismatch=True,
+            **dict(INJECTIONS, run_point=mock.Mock(side_effect=AssertionError("fleet")),
+                   submitter=fleet, **kwargs),
+        )
+
+    @staticmethod
+    def _deck_counts(fleet):
+        return [len(c["decks"]) for c in fleet.calls]
+
+    def _text(self, report):
+        path = self.sim / bench_mod.EXPERIMENT / "records" / f"{report['record_id']}.md"
+        self.assertTrue(path.is_file())
+        return path.read_text()
+
+    def _refused(self, refuse_at=3):
+        first = self._fleet_run(RefusingFleet(refuse_at=refuse_at), tuples="nominal")
+        self.assertIn("batch_no_capacity", first["reason"])
+        return first
+
+    def test_a_refused_round_is_resumed_from_the_finished_rounds_reports(self):
+        refused = RefusingFleet(refuse_at=3)
+        first = self._fleet_run(refused, tuples="nominal")
+        self.assertIn("batch_no_capacity", first["reason"])
+        experiment = self.sim / bench_mod.EXPERIMENT
+        self.assertFalse((experiment / "records").exists())
+        marker = (experiment / "corners" / first["record_id"] / "INCOMPLETE").read_text()
+        self.assertIn("batch_no_capacity", marker)
+        workspace = Path(first["scratch_workspace"])
+        # the two finished rounds left their reports; the refused one, only
+        # the request that was submitted
+        self.assertEqual(
+            sorted(p.parent.parent.parent.name for p in workspace.glob("*/klt/klt/klt-report.json")),
+            ["reference", "search1"],
+        )
+        self.assertTrue((workspace / "search2" / "klt" / klt_request.REQUEST_FILENAME).is_file())
+        self.assertFalse((workspace / "search2" / "klt" / klt_request.ARTIFACTS_DIRNAME / klt_request.REPORT_FILENAME).exists())
+
+        plain = SeededFleet()
+        expected = self._fleet_run(plain, tuples="nominal")
+        self.assertEqual(expected["status"], "characterized", expected.get("reason"))
+        fleet = SeededFleet()
+        report = self._fleet_run(fleet, tuples="nominal", resume=workspace)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(report["scratch_workspace"], str(workspace))
+        self.assertEqual(report["resumed_from"], str(workspace))
+        self.assertEqual(report["campaign"]["resumed_from"], str(workspace))
+        self.assertEqual(report["campaign"]["replayed_phases"], ["reference", "search1"])
+        # the same campaign as an uninterrupted run, deck for deck
+        self.assertEqual(report["tuples"], expected["tuples"])
+        self.assertEqual(report["checks"], expected["checks"])
+        self.assertEqual(report["campaign"]["probe_decks"], expected["campaign"]["probe_decks"])
+        # only the refused round and the ones after it were submitted again
+        self.assertEqual(self._deck_counts(fleet), self._deck_counts(plain)[2:])
+        self.assertEqual(fleet.calls[0], refused.calls[2])
+        dispatches = {d["phase"]: d for d in report["_dispatches"]}
+        self.assertEqual([d["phase"] for d in report["_dispatches"]], [d["phase"] for d in expected["_dispatches"]])
+        self.assertTrue(dispatches["reference"]["replayed"])
+        self.assertEqual(dispatches["reference"]["job_id"], "job-old-0")
+        self.assertTrue(dispatches["search1"]["replayed"])
+        self.assertEqual(dispatches["search1"]["job_id"], "job-old-1")
+        self.assertNotIn("replayed", dispatches["search2"])
+        self.assertEqual(dispatches["search2"]["job_id"], "job-mm")
+        self.assertTrue(all("replayed" not in d for d in report["_dispatches"][2:]))
+
+        text = self._text(report)
+        self.assertIn(
+            f"Resumed from the scratch workspace `{workspace}` of an earlier run of this "
+            "campaign: its phases reference, search1 were replayed from the `klt` reports "
+            "they left there (each deck's sha256 checked against the report; no deck of "
+            "them ran again), and every later phase ran in this run.",
+            text,
+        )
+        self.assertIn(
+            "reference: batch job job-old-0 (replayed from the earlier run's report); "
+            "search1: batch job job-old-1 (replayed from the earlier run's report); "
+            "search2: batch job job-mm",
+            text,
+        )
+        self.assertNotIn("**FAIL**", text)
+        self.assertNotIn("Resumed", self._text(expected))
+        # the finished bundle holds every replayed round's request and report,
+        # and the reference decks with their trimmed seed logs
+        bundle = experiment / "corners" / report["record_id"]
+        self.assertFalse((bundle / "INCOMPLETE").exists())
+        self.assertEqual(
+            sorted(p.name for p in (bundle / "units").glob("*-klt-report.json")),
+            sorted(p.name for p in (experiment / "corners" / expected["record_id"] / "units").glob("*-klt-report.json")),
+        )
+        retained = json.loads((bundle / "units" / "reference-klt-report.json").read_text())
+        self.assertEqual(retained["environment"]["remote"]["job_id"], "job-old-0")
+        log = (bundle / "units" / "tt_mismatch-d001_25c_1.20v_seed68001.log").read_text()
+        self.assertIn("Seed value for random number generator is set to 68001", log)
+        self.assertNotIn(" : .model ", log)
+        self.assertEqual(len(runner.expanded_devices(log)), 48)
+        evidence = json.loads((bundle / "evidence" / mm.EVIDENCE_NAME).read_text())
+        self.assertEqual(evidence["campaign"]["replayed_phases"], ["reference", "search1"])
+        self.assertEqual(evidence["campaign"]["resumed_from"], str(workspace))
+        self.assertEqual(
+            [d["phase"] for d in evidence["dispatches"] if d.get("replayed")],
+            ["reference", "search1"],
+        )
+        self.assertIn(
+            f"resumed from: {workspace} (replayed: reference, search1)",
+            mm.format_campaign(report).splitlines(),
+        )
+        self.assertFalse(
+            any(line.startswith("resumed from:") for line in mm.format_campaign(expected).splitlines())
+        )
+
+    def test_a_refused_reference_round_leaves_nothing_to_replay(self):
+        first = self._refused(refuse_at=1)
+        workspace = Path(first["scratch_workspace"])
+        self.assertEqual(list(workspace.glob("*/klt/*/*report*")), [])
+        fleet = SeededFleet()
+        report = self._fleet_run(fleet, tuples="nominal", resume=workspace)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(report["campaign"]["replayed_phases"], [])
+        self.assertEqual([d["phase"] for d in report["_dispatches"]][0], "reference")
+        self.assertEqual(report["_dispatches"][0]["job_id"], "job-mm")
+        self.assertIn("no phase of it was replayed, so every phase ran in this run", self._text(report))
+
+    def test_a_report_that_lacks_a_deck_is_not_replayed(self):
+        first = self._refused(refuse_at=3)
+        workspace = Path(first["scratch_workspace"])
+        path = workspace / "search1" / "klt" / klt_request.ARTIFACTS_DIRNAME / klt_request.REPORT_FILENAME
+        report = json.loads(path.read_text())
+        report["units"] = report["units"][1:]
+        path.write_text(json.dumps(report))
+        stale = path.parent / "tt-s1-up-m0081_25c_1.20v" / "stdout.bin"
+        stale.parent.mkdir(exist_ok=True)
+        stale.write_text("stale")
+        fleet = SeededFleet()
+        resumed = self._fleet_run(fleet, tuples="nominal", resume=workspace)
+        self.assertEqual(resumed["status"], "characterized", resumed.get("reason"))
+        self.assertEqual(resumed["campaign"]["replayed_phases"], ["reference"])
+        # the refused submission's output tree is not read as this run's
+        self.assertNotEqual(stale.read_text(), "stale")
+        self.assertEqual(Path(fleet.outdirs[0]).parent.parent.name, "search1")
+        self.assertEqual(len(fleet.calls[0]["decks"]), 8 * (12 + 11))
+
+    def test_another_campaigns_workspace_is_refused_not_mixed_in(self):
+        first = self._refused()
+        fleet = SeededFleet()
+        report = self._fleet_run(
+            fleet, tuples="nominal", draws=2, resume=Path(first["scratch_workspace"])
+        )
+        self.assertEqual(fleet.calls, [])
+        self.assertIn("KltReplayError", report["reason"])
+        self.assertIn("the retained request is not this phase's", report["reason"])
+        self.assertIn("resuming would mix another campaign's round into this one", report["reason"])
+        self.assertFalse((self.sim / bench_mod.EXPERIMENT / "records").exists())
+
+    def test_a_workspace_of_an_empty_directory_runs_every_round(self):
+        empty = self.root / "empty-workspace"
+        empty.mkdir()
+        plain = SeededFleet()
+        self._fleet_run(plain, tuples="nominal")
+        fleet = SeededFleet()
+        report = self._fleet_run(fleet, tuples="nominal", resume=empty)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(report["campaign"]["replayed_phases"], [])
+        self.assertEqual(self._deck_counts(fleet), self._deck_counts(plain))
+        self.assertTrue(all(not d.get("replayed") for d in report["_dispatches"]))
+        self.assertIn("no phase of it was replayed", self._text(report))
+
+    def test_resume_needs_the_mismatch_mode_and_an_existing_workspace(self):
+        with self.assertRaises(BenchError) as raised:
+            bench_mod.run_bench(self.sim, self.root / "scratch", resume=self.root)
+        self.assertIn("--resume requires --mismatch", str(raised.exception))
+        # refused before a record id is reserved: no bundle is left behind
+        with self.assertRaises(BenchError) as raised:
+            self._fleet_run(SeededFleet(), tuples="nominal", resume=self.root / "nowhere")
+        self.assertIn("--resume:", str(raised.exception))
+        self.assertIn("is not a scratch workspace", str(raised.exception))
+        self.assertFalse((self.sim / bench_mod.EXPERIMENT / "corners").exists())
+
+
+class RetainedReportTests(unittest.TestCase):
+    """``klt_request.retained_report``: only a report with an entry for
+    every deck of the phase is replayed."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.request = self.root / "klt" / klt_request.REQUEST_FILENAME
+        self.request.parent.mkdir()
+        self.report = self.root / "klt" / klt_request.ARTIFACTS_DIRNAME / klt_request.REPORT_FILENAME
+        self.report.parent.mkdir()
+        self.request.write_text("{}")
+        self.report.write_text(json.dumps({"status": "pass", "units": [{"id": "a"}, {"id": "b"}]}))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_a_complete_report_is_returned(self):
+        self.assertEqual(klt_request.retained_report(self.request, ["b", "a"])["status"], "pass")
+
+    def test_a_report_lacking_a_deck_a_request_or_parse_is_none(self):
+        self.assertIsNone(klt_request.retained_report(self.request, ["a", "c"]))
+        self.report.write_text("{not json")
+        self.assertIsNone(klt_request.retained_report(self.request, ["a"]))
+        self.report.unlink()
+        self.assertIsNone(klt_request.retained_report(self.request, ["a"]))
+        self.request.unlink()
+        self.report.write_text(json.dumps({"units": [{"id": "a"}]}))
+        self.assertIsNone(klt_request.retained_report(self.request, ["a"]))
+        self.report.write_text(json.dumps({"status": "pass"}))
+        self.request.write_text("{}")
+        self.assertIsNone(klt_request.retained_report(self.request, ["a"]))
+
+
 class CliTests(unittest.TestCase):
     def test_mismatch_arguments_reach_the_bench(self):
         with (
@@ -1140,6 +1400,18 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(run.call_args.kwargs["max_units_per_job"], 300)
         self.assertEqual(run.call_args.kwargs["max_concurrent_jobs"], 4)
+        self.assertIsNone(run.call_args.kwargs["resume"])
+
+    def test_resume_reaches_the_bench_as_a_path(self):
+        with (
+            mock.patch.object(bench_mod, "run_bench", return_value={"exit": 0}) as run,
+            mock.patch("builtins.print"),
+        ):
+            code = bench_mod.main(
+                ["--mismatch", "--draws", "20", "--resume", "/scratch/bench-x", "--json"]
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(run.call_args.kwargs["resume"], Path("/scratch/bench-x"))
 
     def test_the_mismatch_report_is_formatted_for_the_mode(self):
         report = {"experiment": "sampler-aperture", "mode": "mismatch", "status": "pass", "exit": 0,

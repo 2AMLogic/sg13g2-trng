@@ -55,7 +55,7 @@ from pathlib import Path
 
 from . import corners, klt_request, runner, sg13g2
 from . import sampler_aperture as bench_mod
-from .jitter_energy import BenchRun, _corner, phase_lines
+from .jitter_energy import BenchRun, _corner, phase_lines, replayed_lines
 from .sampler_aperture import (
     CLK_TO_Q_DEGRADATION,
     DIRECTIONS,
@@ -626,12 +626,15 @@ def run_campaign(
     draws: int | None = None,
     max_units_per_job: int | None = None,
     max_concurrent_jobs: int | None = None,
+    resume: Path | None = None,
 ) -> dict:
     """Run the mismatch campaign and return its report (see
     :func:`format_campaign`).  ``max_units_per_job`` caps the decks of one
     fleet job, so ``klt sim`` splits a round that would outlive the fleet's
     whole-job ceiling into shards; ``max_concurrent_jobs`` bounds the shards
-    in flight at once."""
+    in flight at once.  ``resume`` is the scratch workspace of an earlier
+    run of this campaign: each round that left a complete report there is
+    replayed from it and only the rest run."""
     requested = draws
 
     def tune(bench):
@@ -685,6 +688,7 @@ def run_campaign(
         which=which,
         run_point=run_point,
         submitter=submitter,
+        resume=resume,
     )
     if not run.resolve(
         load=bench_mod.load_bench,
@@ -722,6 +726,8 @@ def run_campaign(
         "control_record": cfg.control_record,
         "max_units_per_job": max_units_per_job,
         "max_concurrent_jobs": max_concurrent_jobs,
+        "resumed_from": str(run.workspace) if resume is not None else None,
+        "replayed_phases": [],
     }
 
     try:
@@ -808,6 +814,7 @@ def run_campaign(
     if run.drift_refused():
         return run.report
     campaign["probe_decks"] = len(probe_decks)
+    campaign["replayed_phases"] = list(run.replayed)
     results = [
         tuple_result(bench, cfg, tup, [s for s in streams if s.tup == tup], refs[tup.name], ref_failures[tup.name], probe_decks, seeds)
         for tup in bench.tuples
@@ -1297,6 +1304,13 @@ def render_campaign(
         "- **Where each round ran**: " + phase_lines(dispatches),
         f"- **Probe decks**: {campaign['probe_decks']}",
         "- **Fleet jobs**: " + _jobs_text(campaign),
+    ]
+    if campaign.get("resumed_from"):
+        lines.append(
+            "- **Resumed**: "
+            + replayed_lines(campaign.get("replayed_phases"), campaign["resumed_from"])
+        )
+    lines += [
         f"- **Noise**: {bench_mod.NOISE_NOTE}",
         f"- **Scope**: {SUBSET_REASON}.",
         "",
@@ -1464,6 +1478,12 @@ def format_campaign(report: dict) -> str:
         lines.append(f"ngspice: {report['ngspice']}")
         if "scratch_workspace" in report:
             lines.append(f"scratch workspace: {report['scratch_workspace']}")
+        if report.get("resumed_from"):
+            lines.append(
+                f"resumed from: {report['resumed_from']} (replayed: "
+                + ", ".join(report.get("campaign", {}).get("replayed_phases") or ["none"])
+                + ")"
+            )
         c = report.get("campaign", {})
         lines.append(
             f"  draws per tuple {c.get('draws_per_tuple')}, base seed {c.get('base_seed')}, "

@@ -633,7 +633,7 @@ def run_local(
     return out
 
 
-def run_klt(
+def _stage_klt(
     jobs,
     pdk,
     workdir,
@@ -641,15 +641,13 @@ def run_klt(
     hook,
     timeout_s,
     routing,
-    submitter=None,
     max_workers=None,
     max_units_per_job=None,
     max_concurrent_jobs=None,
 ):
-    """Every deck as one ``klt sim`` deck-list request; each unit is graded
-    from the captured streams and its declared outputs are read where
-    ``klt`` collected them, not copied.  A job cap splits the list into
-    fleet jobs that ``klt sim`` merges back into the one report read here."""
+    """Stage every deck of one ``klt sim`` request and compose it: the same
+    decks in the same order for the same jobs, so a request composed again
+    for a resumed run is the one submitted before, byte for byte."""
     workdir = Path(workdir)
     staged = [
         runner.stage_point(
@@ -672,23 +670,12 @@ def run_klt(
     request["backend"] = routing.backend
     if max_workers is not None:
         request["options"]["max_workers"] = max_workers
-    request_path = workdir / klt_request.REQUEST_FILENAME
-    request_path.write_text(klt_request.request_text(request))
-    outdir = workdir / klt_request.ARTIFACTS_DIRNAME
-    submit = klt_request.submit if submitter is None else submitter
-    local_pdk = (
-        {"pdk_root": pdk.path.parent} if routing.backend == klt_request.LOCAL_PARALLEL else {}
-    )
-    report = submit(
-        request_path,
-        backend=routing.backend,
-        outdir=outdir,
-        capacity_wait_s=klt_request.DEFAULT_CAPACITY_WAIT_S,
-        **local_pdk,
-    )
-    dispatch = klt_request.dispatch_record(
-        routing, report, capacity_wait_s=klt_request.DEFAULT_CAPACITY_WAIT_S
-    )
+    return staged, units, request
+
+
+def _grade_klt(jobs, staged, units, report, outdir, dispatch, *, timeout_s):
+    """Every unit of one ``klt sim`` report graded from the collected
+    streams, the same whether the report was just submitted or read back."""
     out = []
     for job, deck, unit in zip(jobs, staged, units):
         outcome = klt_request.read_unit(report, outdir, unit.id)
@@ -728,7 +715,134 @@ def run_klt(
             )
         result.dispatch = dict(dispatch)
         out.append(_collect(job, result, _delivered(outcome, job.outputs)))
-    return out, dispatch
+    return out
+
+
+def run_klt(
+    jobs,
+    pdk,
+    workdir,
+    *,
+    hook,
+    timeout_s,
+    routing,
+    submitter=None,
+    max_workers=None,
+    max_units_per_job=None,
+    max_concurrent_jobs=None,
+):
+    """Every deck as one ``klt sim`` deck-list request; each unit is graded
+    from the captured streams and its declared outputs are read where
+    ``klt`` collected them, not copied.  A job cap splits the list into
+    fleet jobs that ``klt sim`` merges back into the one report read here."""
+    workdir = Path(workdir)
+    staged, units, request = _stage_klt(
+        jobs, pdk, workdir, hook=hook, timeout_s=timeout_s, routing=routing,
+        max_workers=max_workers, max_units_per_job=max_units_per_job,
+        max_concurrent_jobs=max_concurrent_jobs,
+    )
+    request_path = workdir / klt_request.REQUEST_FILENAME
+    request_path.write_text(klt_request.request_text(request))
+    outdir = workdir / klt_request.ARTIFACTS_DIRNAME
+    submit = klt_request.submit if submitter is None else submitter
+    local_pdk = (
+        {"pdk_root": pdk.path.parent} if routing.backend == klt_request.LOCAL_PARALLEL else {}
+    )
+    report = submit(
+        request_path,
+        backend=routing.backend,
+        outdir=outdir,
+        capacity_wait_s=klt_request.DEFAULT_CAPACITY_WAIT_S,
+        **local_pdk,
+    )
+    dispatch = klt_request.dispatch_record(
+        routing, report, capacity_wait_s=klt_request.DEFAULT_CAPACITY_WAIT_S
+    )
+    return (
+        _grade_klt(jobs, staged, units, report, outdir, dispatch, timeout_s=timeout_s),
+        dispatch,
+    )
+
+
+def replay_klt(
+    jobs,
+    pdk,
+    workdir,
+    *,
+    hook,
+    timeout_s,
+    routing,
+    max_workers=None,
+    max_units_per_job=None,
+    max_concurrent_jobs=None,
+):
+    """The report an earlier submission of this phase left in ``workdir``,
+    graded exactly as :func:`run_klt` grades a fresh one -- or ``None`` when
+    there is none to replay (then the phase is run).  The decks are staged
+    and the request composed again; it must equal the retained request
+    byte for byte (another campaign's phase is never mixed into this one),
+    and every unit's ``deck_sha256`` must equal its staged deck's, so a
+    changed design netlist or PDK is caught as if the worker had run it."""
+    workdir = Path(workdir)
+    staged, units, request = _stage_klt(
+        jobs, pdk, workdir, hook=hook, timeout_s=timeout_s, routing=routing,
+        max_workers=max_workers, max_units_per_job=max_units_per_job,
+        max_concurrent_jobs=max_concurrent_jobs,
+    )
+    request_path = workdir / klt_request.REQUEST_FILENAME
+    report = klt_request.retained_report(request_path, [unit.id for unit in units])
+    if report is None:
+        return None
+    if request_path.read_text() != klt_request.request_text(request):
+        raise klt_request.KltReplayError(
+            f"{request_path}: the retained request is not this phase's (the decks, "
+            "timeout or job caps differ); resuming would mix another campaign's "
+            "round into this one"
+        )
+    dispatch = klt_request.dispatch_record(
+        routing, report, capacity_wait_s=request["batch"]["capacity_wait_s"]
+    )
+    dispatch["replayed"] = True
+    outdir = workdir / klt_request.ARTIFACTS_DIRNAME
+    return (
+        _grade_klt(jobs, staged, units, report, outdir, dispatch, timeout_s=timeout_s),
+        dispatch,
+    )
+
+
+def replay_decks(
+    jobs,
+    pdk,
+    workdir,
+    *,
+    backend=None,
+    hook,
+    timeout_s,
+    max_workers=None,
+    max_units_per_job=None,
+    max_concurrent_jobs=None,
+):
+    """:func:`replay_klt` under the routing :func:`run_decks` would give the
+    same decks: ``None`` for a phase that would run locally or that left no
+    complete report."""
+    routing = klt_request.route(len(jobs), backend)
+    if routing.backend not in (klt_request.BATCH, klt_request.LOCAL_PARALLEL):
+        return None
+    return replay_klt(
+        jobs,
+        pdk,
+        Path(workdir) / "klt",
+        hook=hook,
+        timeout_s=timeout_s,
+        routing=routing,
+        max_workers=max_workers,
+        max_units_per_job=(
+            max_units_per_job if routing.backend == klt_request.BATCH else None
+        ),
+        max_concurrent_jobs=(
+            max_concurrent_jobs if routing.backend == klt_request.BATCH else None
+        ),
+    )
 
 
 def run_decks(
@@ -1167,6 +1281,11 @@ class BenchRun:
     which: Callable = shutil.which
     run_point: Callable = runner.run_point
     submitter: Callable | None = None
+    #: The scratch workspace of an earlier run of the same campaign (a
+    #: refused or interrupted one): reused instead of a fresh one, and a
+    #: phase that left a complete ``klt`` report there is replayed from it
+    #: rather than submitted again.
+    resume: Path | None = None
 
     ok: bool = field(init=False, default=False)
     report: dict = field(init=False)
@@ -1183,11 +1302,14 @@ class BenchRun:
     record_id: str | None = field(init=False)
     bundle: Path | None = field(init=False)
     dispatches: list[dict] = field(init=False)
+    #: The phases a resumed run replayed from the earlier workspace, in order.
+    replayed: list[str] = field(init=False)
 
     def __post_init__(self) -> None:
         self.sim_dir = Path(self.sim_dir or SIM_DIR)
         self.experiment_dir = self.sim_dir / self.experiment
         self.dispatches = []
+        self.replayed = []
         self.report = {"experiment": self.experiment, "status": "fail", "exit": EXIT_FAIL}
 
     def resolve(
@@ -1262,22 +1384,54 @@ class BenchRun:
         self.started = _dt.datetime.now(_dt.timezone.utc)
         self.git = report_mod.git_provenance(self.sim_dir.parent)
         parent = self.workdir or self.experiment_dir / "_build"
+        if self.resume is not None and not Path(self.resume).is_dir():
+            raise BenchError(f"--resume: {self.resume} is not a scratch workspace")
         self.record_id, self.bundle = None, None
         if not no_write:
             self.record_id, self.bundle = report_mod.reserve_record_id(
                 self.sim_dir.parent, self.experiment_dir, self.started, self.git
             )
             report["record_id"] = self.record_id
-        self.workspace = _allocate_workspace(parent)
+        self.workspace = (
+            Path(self.resume) if self.resume is not None else _allocate_workspace(parent)
+        )
         report["scratch_workspace"] = str(self.workspace)
+        if self.resume is not None:
+            report["resumed_from"] = str(self.workspace)
         report["started_utc"] = self.started.isoformat()
         return True
 
     def phase(self, name: str, jobs) -> list[DeckOutcome]:
         """Run one phase and retain what it executed in the bundle: each
         deck with the stimulus it included (``units/frozen/``), its log and
-        the ``klt`` request and report."""
-        outcomes, dispatch = self.run_decks(
+        the ``klt`` request and report.  A resumed run first replays the
+        phase from a complete report the earlier run left in the workspace;
+        only a phase without one is run."""
+        replayed = None
+        if self.resume is not None:
+            replayed = replay_decks(
+                jobs,
+                self.pdk,
+                self.workspace / name,
+                backend=self.backend,
+                hook=self.hook,
+                timeout_s=self.timeout_s,
+                max_workers=self.max_workers,
+                max_units_per_job=self.max_units_per_job,
+                max_concurrent_jobs=self.max_concurrent_jobs,
+            )
+            if replayed is not None:
+                self.replayed.append(name)
+            else:
+                # The phase runs again: what the refused submission left in
+                # its output directory (a partial report, unit trees of the
+                # shards that ran) is stale and must not be read as this
+                # run's.
+                shutil.rmtree(
+                    self.workspace / name / "klt" / klt_request.ARTIFACTS_DIRNAME,
+                    ignore_errors=True,
+                )
+        outcomes, dispatch = replayed or self.run_decks(
             jobs,
             self.pdk,
             self.workspace / name,
@@ -1772,8 +1926,30 @@ def phase_lines(dispatches) -> str:
             execution = "`klt sim --backend local-parallel`"
         else:
             execution = "local `ngspice -b` on the submitting host"
-        phases.append(f"{dispatch.get('phase', '?')}: {execution}")
+        phases.append(
+            f"{dispatch.get('phase', '?')}: {execution}"
+            + (" (replayed from the earlier run's report)" if dispatch.get("replayed") else "")
+        )
     return "; ".join(phases)
+
+
+def replayed_lines(replayed, workspace) -> str:
+    """How a resumed run states what it did not run again: the phases
+    replayed from the earlier workspace's reports, in order; empty for a
+    run that was not resumed."""
+    if workspace is None:
+        return ""
+    if not replayed:
+        return (
+            f"Resumed from the scratch workspace `{workspace}`; no phase of it was "
+            "replayed, so every phase ran in this run."
+        )
+    return (
+        f"Resumed from the scratch workspace `{workspace}` of an earlier run of this "
+        f"campaign: its phases {', '.join(replayed)} were replayed from the `klt` "
+        "reports they left there (each deck's sha256 checked against the report; no "
+        "deck of them ran again), and every later phase ran in this run."
+    )
 
 
 def _tuple_lines(r: dict) -> list[str]:

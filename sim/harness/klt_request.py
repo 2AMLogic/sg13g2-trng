@@ -92,6 +92,15 @@ class KltSimError(RuntimeError):
         self.envelope = envelope
 
 
+class KltReplayError(KltSimError):
+    """A retained request cannot be replayed as this phase's: it is another
+    request (another campaign, timeout or job cap) or its report is
+    unreadable.  Raised only by a resumed run; nothing was submitted."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, code=0)
+
+
 class KltMissing(KltSimError):
     """The ``klt sim`` entry point could not be started."""
 
@@ -510,3 +519,28 @@ def read_unit(report: dict, outdir, unit_id: str) -> UnitOutcome | None:
         outputs={name: unit_dir / name for name in entry.get("outputs") or []},
         missing_outputs=tuple(entry.get("missing_outputs") or []),
     )
+
+
+def retained_report(request_path, unit_ids) -> dict | None:
+    """The report ``klt sim`` left for an earlier submission of this phase,
+    read back for a resumed run -- or ``None`` when there is none worth
+    replaying: no request file, no report file, a report that does not
+    parse, or one that lacks any of ``unit_ids`` (a submission the fleet
+    refused part-way, or another request's report).  Only a report with an
+    entry for every deck of the phase is replayed; anything else is run."""
+    request_path = Path(request_path)
+    if not request_path.is_file():
+        return None
+    report_path = request_path.parent / ARTIFACTS_DIRNAME / REPORT_FILENAME
+    if not report_path.is_file():
+        return None
+    try:
+        report = json.loads(report_path.read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(report, dict) or not isinstance(report.get("units"), list):
+        return None
+    reported = {u.get("id") for u in report["units"] if isinstance(u, dict)}
+    if any(unit_id not in reported for unit_id in unit_ids):
+        return None
+    return report
