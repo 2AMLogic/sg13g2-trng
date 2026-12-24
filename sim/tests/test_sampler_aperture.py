@@ -1110,6 +1110,28 @@ class EndToEndTests(unittest.TestCase):
         self.assertTrue(path.is_file())
         return path.read_text()
 
+    def test_another_ring_drives_the_sampler_under_its_own_name(self):
+        candidate = self.root / "design" / "starved-ring" / "candidates" / "l050-3s.sp"
+        report = self._run(ring=str(candidate))
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        text = self._record_text(report)
+        self.assertIn("design/starved-ring/candidates/l050-3s.sp`, sha256 `", text)
+        self.assertNotIn("design/starved-ring/sro_ring.sp`", text)
+        self.assertIn("the series-starved ring whose output node drives it", text)
+        self.assertNotIn("five-stage", text)
+        snapshot = (
+            self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"] / "design-snapshot.sp"
+        ).read_text()
+        self.assertIn("X3 out  n2   vdd sro_cell", snapshot)
+        for bad, message in (
+            (self.root / "design" / "none.sp", "is not a file"),
+            (self.root / "design" / "sampler" / "sampler.sp", "does not define sro_ring"),
+        ):
+            with self.subTest(bad=bad.name):
+                report = self._run(no_write=True, ring=str(bad))
+            self.assertEqual(report["exit"], bench_mod.EXIT_USAGE)
+            self.assertIn(message, report["reason"])
+
     def test_no_write_run_passes_and_records_nothing(self):
         report = self._run(no_write=True)
         self.assertEqual(report["status"], "pass", report.get("reason"))
@@ -1563,6 +1585,17 @@ class CliTests(unittest.TestCase):
             )
         self.assertEqual(run.call_args.kwargs["backend"], klt_request.LOCAL_PARALLEL)
         self.assertEqual(run.call_args.kwargs["max_workers"], 6)
+
+    def test_the_ring_argument_reaches_the_bench(self):
+        with (
+            mock.patch.object(bench_mod, "run_bench", return_value={"exit": 0}) as run,
+            mock.patch("builtins.print"),
+        ):
+            code = bench_mod.main(["--ring", "../design/starved-ring/candidates/l050-3s.sp", "--json"])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            run.call_args.kwargs["ring"], "../design/starved-ring/candidates/l050-3s.sp"
+        )
 
     def test_usage_errors_and_json(self):
         import contextlib

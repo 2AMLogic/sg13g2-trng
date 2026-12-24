@@ -612,6 +612,7 @@ python3 -m harness.jitter_energy                     # recorded run, fleet
 python3 -m harness.jitter_energy --no-write          # nothing recorded
 python3 -m harness.jitter_energy --backend local     # every deck on this host
 python3 -m harness.jitter_energy --tuples nominal --trials 1 --no-write
+python3 -m harness.jitter_energy --candidate l050-3s --max-workers 10
 ```
 
 Per tuple it runs three phases, each a `klt sim` deck-list request on the
@@ -632,7 +633,16 @@ fleet (two or more decks) or one local `ngspice -b`:
    `jitter.delivered_density` turns the recorded current into a density.
    The amplitude is corrected once and checked again after the trials'
    phase: the injected equivalent must reproduce the `.noise` band
-   integral within `checks.calibration_tolerance`.
+   integral within `checks.calibration_tolerance`. The same phase runs the
+   ring's two unforced start-up decks (`testbench/ring_startup.sp`: no
+   `.ic`, a supply that ramps up from 0 V), noise-free and at the trial
+   amplitude. The record states whether the ring started and fails its
+   `starts_unforced_with_noise` check when it did not: such a ring needs a
+   forced initial condition. The trials keep the `.ic` every earlier record
+   used, and their transient runs `startup_s` plus `startup_periods` at the
+   unforced period, rounded up to 1 ns (the tuple's `tstop_s` when the
+   unforced ring gave none), so a slower or a three-stage cell holds as many
+   periods as the committed one.
 3. **Trials.** Eight fresh ngspice processes with the sources on and the
    same deck with them off (`na=0`). Each run exports `v(out)`; the rising
    edges at `VDD/2` give `sigma_1` (`entropy.jitter_variance`), the
@@ -640,6 +650,12 @@ fleet (two or more decks) or one local `ngspice -b`:
    the tuple gives `a` with a 95 % Student-t interval across its trials.
    The noise-off control must show no accumulated jitter (a stated fraction
    of the trials' median) or the bench fails.
+
+`--candidate NAME` measures one of the `candidates` in `bench.json` (the
+starved-ring re-sizing sweep, issue #67) in place of the committed cell, at
+its own stage count, and the record names it. `--max-workers N` stages a
+worker limit on every fleet request: without one the fleet chooses the pool
+width, and the first record's ten-deck trial phases ran two-wide.
 
 The record (`sim/jitter-energy/records/<id>.md`) is written by the core's
 `build_record` / `write_record` over the trial grid, so it is append-only
@@ -712,7 +728,12 @@ python3 -m harness.sampler_aperture --no-write          # nothing recorded
 python3 -m harness.sampler_aperture --backend local     # every deck on this host
 python3 -m harness.sampler_aperture --backend local-parallel  # klt on this host
 python3 -m harness.sampler_aperture --tuples nominal --no-write
+python3 -m harness.sampler_aperture --ring ../design/starved-ring/candidates/l050-3s.sp
 ```
+
+`--ring` names a starved-ring netlist to drive the sampler in place of the
+one `bench.json` lists first (issue #67: a re-sizing candidate); the record
+names it.
 
 From `sim/`, use the following command with IHP-Open-PDK 0.3.0, OSDI-capable
 ngspice 47 and klt `0.9.2.dev111+g978f7464fae1` to reproduce the procedure

@@ -1456,6 +1456,7 @@ def run_bench(
     backend=None,
     max_workers=None,
     tuples=None,
+    ring=None,
     no_write=False,
     allow_toolchain_drift=False,
     timeout_s=DEFAULT_TIMEOUT_S,
@@ -1467,7 +1468,9 @@ def run_bench(
     ngspice_version=runner.ngspice_version,
     supersedes="",
 ) -> dict:
-    """Run the three phases and return the bench report (see :func:`main`)."""
+    """Run the three phases and return the bench report (see :func:`main`).
+    ``ring`` is a starved-ring netlist to drive the sampler in place of the
+    one ``bench.json`` names (issue #67: a re-sizing candidate)."""
 
     def tune(bench):
         if max_workers is not None and (
@@ -1477,6 +1480,13 @@ def run_bench(
             or max_workers < 1
         ):
             raise BenchError("--max-workers requires --backend local-parallel and a positive integer")
+        if ring is not None:
+            netlist = Path(ring).resolve()
+            if not netlist.is_file():
+                raise BenchError(f"--ring: {netlist} is not a file")
+            if ".subckt sro_ring " not in netlist.read_text():
+                raise BenchError(f"--ring: {netlist} does not define sro_ring")
+            bench = replace(bench, design_netlists=(netlist, *bench.design_netlists[1:]))
         return bench
 
     run = BenchRun(
@@ -1677,8 +1687,8 @@ def render_evidence(
         + " and ".join(f"`{rel}`, sha256 `{sha}`" for rel, sha in design_sha.items())
         + " -- the candidate sampler cell (data input buffer, three-inverter clock buffer, "
         "two transmission-gate master-slave latches, output buffer; device sizes and reasons "
-        "in design/sampler/README.md) and the five-stage series-starved ring whose output "
-        "node drives it",
+        "in design/sampler/README.md) and the series-starved ring whose output "
+        "node drives it (the ring's netlist is the first design above)",
         f"- **Harness**: v{HARNESS_VERSION}; bench `sim/sampler-aperture/testbench/bench.json`",
         f"- **Stimulus**: the data pin is the loaded ring's own `out` node (the ring and the "
         "cell are in every deck); the clock pin is a rail-to-rail PWL with a 10-90 % slew of "
@@ -1942,7 +1952,14 @@ def main(argv: list[str] | None = None) -> int:
         "resolution window at the fixed tuples.",
         timeout_s=DEFAULT_TIMEOUT_S,
         backends=("auto", "local", klt_request.LOCAL_PARALLEL, "batch"),
-        options=(("--max-workers", dict(type=int, help="worker limit for local-parallel")),),
+        options=(
+            ("--max-workers", dict(type=int, help="worker limit for local-parallel")),
+            (
+                "--ring",
+                dict(default=None, help="a starved-ring netlist to drive the sampler in place "
+                "of the one bench.json names"),
+            ),
+        ),
     )
 
 

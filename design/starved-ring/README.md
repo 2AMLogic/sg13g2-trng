@@ -68,6 +68,30 @@ they must sit on the ring's own nodes; they are documented in
 `sim/harness/jitter_energy.py` and everything about them is recorded with
 each run.
 
+## Re-sizing candidates (issue #67)
+
+[`candidates/`](candidates/) holds five further cells with the same
+interface, each a design netlist the jitter-energy bench measures unchanged
+with `python3 -m harness.jitter_energy --candidate <name>` from `sim/`:
+
+| Candidate | Stages | Starves (W / L) | What it varies |
+|---|---|---|---|
+| `committed` | 5 | 0.15 / 0.50 µm | the cell above: the sweep's control |
+| `l035-5s` | 5 | 0.15 / 0.35 µm | a shorter starve: a faster ring |
+| `l070-5s` | 5 | 0.15 / 0.70 µm | a longer starve: a slower ring |
+| `l100w030-5s` | 5 | 0.30 / 1.00 µm | the 1.0 µm channel widened back to about the committed current |
+| `l050-3s` | 3 | 0.15 / 0.50 µm | the stage count alone |
+| `l035-3s` | 3 | 0.15 / 0.35 µm | the stage count and the shorter starve |
+
+**None of them is measured yet**: no jitter-energy record exists for a
+candidate, so none is proposed and the committed cell stands. In the sizing
+law's measured form the ring count goes as `E_cycle · T₀ / a`, and across the
+first record's three tuples `a` stayed near 11 while the period moved 2.8x,
+which is why the sweep varies the stage count and the starve length rather
+than the starve ratio alone. Whether a three-stage starved loop starts
+without a forced initial condition is one of the things the bench's unforced
+start-up decks are there to show.
+
 ## Not decided here
 
 `N`, the sampler cell, the final starve ratio (this is one candidate point
