@@ -10,6 +10,12 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-24
+
+- **PR #71**: feat(sim): add the sampler-aperture mismatch mode (issue #68)
+- **PR #70**: refactor: drop three test-only helpers from the jitter estimator
+- **Issue #69** (closed): Remove three test-only helpers from sim/harness/jitter.py
+
 ### 2026-12-23
 
 - **PR #65**: fix: have analog bench loaders use the settings they validate

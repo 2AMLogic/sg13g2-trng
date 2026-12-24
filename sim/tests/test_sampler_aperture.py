@@ -447,6 +447,51 @@ class WaveformTests(unittest.TestCase):
             with self.assertRaises(bench_mod.ApertureError):
                 bench_mod.window_integral(t, [0.0, 1.0, 2.0, 3.0], start, stop)
 
+    def test_an_export_window_a_few_femtoseconds_short_at_its_start_is_read(self):
+        # The tran card writes its start with six significant digits, so a
+        # window asked to start at t_clk - lead can begin a few femtoseconds
+        # early (as ngspice-47 wrote it in the mismatch campaign's decks,
+        # where 2 of 2438 probe decks began 0.8 fs and 4.8 fs before it);
+        # a window that starts a step late is the interpolated first sample.
+        lead, observe, step = 7e-10, 3e-9, 2e-12
+        t_data = data_edge("up")
+        t_clk = t_data + 60 * PS
+        tran = f"tran {step:g} {t_clk + observe:g} {t_clk - lead:g} {step:g}"
+        tup = bench_mod.Tuple("nominal", "tt", 25, 1.2, 0.0)
+
+        def read(shift):
+            n = int(round((observe + lead) / step))
+            samples = [t_clk - lead + shift + k * step for k in range(n + 1)]
+            with mock.patch.object(sys.modules[__name__], "grid", lambda _: samples):
+                t, vectors, _ = synthetic(
+                    "sweep", {"t_half": 0.5e-9, "t_high": 0.2e-9, "t_clk": t_clk},
+                    tran, 1.2, "up", t_data,
+                )
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / bench_mod.WAVE_FILE
+                path.write_text(wave_text(t, vectors))
+                outcome = mock.Mock(
+                    result=mock.Mock(status="ok"),
+                    files={bench_mod.WAVE_FILE: path},
+                    job=mock.Mock(
+                        t_data_s=t_data, offset_s=-60 * PS, point=mock.Mock(corner_id="tt-s1-up")
+                    ),
+                )
+                return bench_mod.read_sweep(outcome, tup, "up", None, lead, observe)[0]
+
+        for shift in (-5e-15, -0.8e-15, 0.0, step):
+            with self.subTest(shift=shift):
+                point = read(shift)
+                self.assertEqual(point.captured_bit, 1)
+                self.assertEqual(point.q_valid, True)
+                self.assertAlmostEqual(point.nominal_offset_s, -60 * PS)
+                self.assertLessEqual(abs(point.offset_s + 60 * PS), 1e-15)
+        for shift in (-20 * PS, 20 * PS):
+            with self.subTest(shift=shift), self.assertRaisesRegex(
+                bench_mod.ApertureError, "the export window .* does not cover"
+            ):
+                read(shift)
+
     def test_ring_summary_recovers_a_known_ring(self):
         vdd = 1.2
         t = [k * 2e-12 for k in range(0, 6001)]

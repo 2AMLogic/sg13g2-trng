@@ -1,0 +1,3004 @@
+{
+  "schema_version": 4,
+  "mode": "decks",
+  "backend": "batch",
+  "engine": "ngspice",
+  "status": "pass",
+  "unit_count": 93,
+  "passed": 93,
+  "errored": 0,
+  "timed_out": 0,
+  "units": [
+    {
+      "id": "tt-ctl_25c_1.20v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 9.854,
+      "engine_version": "47",
+      "deck": "tt-ctl_25c_1.20v.spice",
+      "deck_sha256": "15b4b1e72cdfd1c193393de0d0c816f3707fb2f1a542a9d2f703b1bb9aecffa2",
+      "stdout": "tt-ctl_25c_1.20v/stdout.bin",
+      "stderr": "tt-ctl_25c_1.20v/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-mm0-n001_25c_1.20v_seed68001",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 9.212,
+      "engine_version": "47",
+      "deck": "tt_mismatch-mm0-n001_25c_1.20v_seed68001.spice",
+      "deck_sha256": "f496ef5013d5b0281fdce18c055800e602b5ad2b1b4e8dd2c1cea3a71390b5fe",
+      "stdout": "tt_mismatch-mm0-n001_25c_1.20v_seed68001/stdout.bin",
+      "stderr": "tt_mismatch-mm0-n001_25c_1.20v_seed68001/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-mm0-n002_25c_1.20v_seed68002",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.733,
+      "engine_version": "47",
+      "deck": "tt_mismatch-mm0-n002_25c_1.20v_seed68002.spice",
+      "deck_sha256": "183e1e6c2eabb3e3d290dbd4b2a7e7a4807f957ffaf3b737c95aa6d7be683e7a",
+      "stdout": "tt_mismatch-mm0-n002_25c_1.20v_seed68002/stdout.bin",
+      "stderr": "tt_mismatch-mm0-n002_25c_1.20v_seed68002/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-mm0-n003_25c_1.20v_seed68003",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.905,
+      "engine_version": "47",
+      "deck": "tt_mismatch-mm0-n003_25c_1.20v_seed68003.spice",
+      "deck_sha256": "1b4bea04bbf60c3410cd49740aaf493adb0add0ed8eff0c3eec725657771dc03",
+      "stdout": "tt_mismatch-mm0-n003_25c_1.20v_seed68003/stdout.bin",
+      "stderr": "tt_mismatch-mm0-n003_25c_1.20v_seed68003/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-mm0-n004_25c_1.20v_seed68004",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 9.248,
+      "engine_version": "47",
+      "deck": "tt_mismatch-mm0-n004_25c_1.20v_seed68004.spice",
+      "deck_sha256": "4b244aedb539d04ea9431e98a84399d56fa45c441f70d3eb879241338be144ce",
+      "stdout": "tt_mismatch-mm0-n004_25c_1.20v_seed68004/stdout.bin",
+      "stderr": "tt_mismatch-mm0-n004_25c_1.20v_seed68004/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-mm0-n005_25c_1.20v_seed68005",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.261,
+      "engine_version": "47",
+      "deck": "tt_mismatch-mm0-n005_25c_1.20v_seed68005.spice",
+      "deck_sha256": "d2cf889ebf2424c9cdf29d9c69586f7435f61089c379894ee83d9af1911b575f",
+      "stdout": "tt_mismatch-mm0-n005_25c_1.20v_seed68005/stdout.bin",
+      "stderr": "tt_mismatch-mm0-n005_25c_1.20v_seed68005/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-mm0-n006_25c_1.20v_seed68006",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.183,
+      "engine_version": "47",
+      "deck": "tt_mismatch-mm0-n006_25c_1.20v_seed68006.spice",
+      "deck_sha256": "3115c85ad8f30f37cc8c6a14bd583348c5bc2dbe0db32cb7c216fb4835fe1b03",
+      "stdout": "tt_mismatch-mm0-n006_25c_1.20v_seed68006/stdout.bin",
+      "stderr": "tt_mismatch-mm0-n006_25c_1.20v_seed68006/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-mm0-n007_25c_1.20v_seed68007",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.468,
+      "engine_version": "47",
+      "deck": "tt_mismatch-mm0-n007_25c_1.20v_seed68007.spice",
+      "deck_sha256": "fa8d012403f7f44954795951d3d7b29371b327bdc6b9cd7f2d72b501198442ff",
+      "stdout": "tt_mismatch-mm0-n007_25c_1.20v_seed68007/stdout.bin",
+      "stderr": "tt_mismatch-mm0-n007_25c_1.20v_seed68007/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-mm0-n008_25c_1.20v_seed68008",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.866,
+      "engine_version": "47",
+      "deck": "tt_mismatch-mm0-n008_25c_1.20v_seed68008.spice",
+      "deck_sha256": "b33833d7b4fe80d26440a018ed9a5fe3de9cf67428a0c2ccc01cf6157eaa72e4",
+      "stdout": "tt_mismatch-mm0-n008_25c_1.20v_seed68008/stdout.bin",
+      "stderr": "tt_mismatch-mm0-n008_25c_1.20v_seed68008/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d001_25c_1.20v_seed68001",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.173,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d001_25c_1.20v_seed68001.spice",
+      "deck_sha256": "694e399b01cc78b43a7821fb37d52bb2bcf9135032cecefa1685606bcee5ad0d",
+      "stdout": "tt_mismatch-d001_25c_1.20v_seed68001/stdout.bin",
+      "stderr": "tt_mismatch-d001_25c_1.20v_seed68001/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d002_25c_1.20v_seed68002",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 9.449,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d002_25c_1.20v_seed68002.spice",
+      "deck_sha256": "d5e269936af000174a9bc329a387ee6853441578a1cb57e7602970a04fbbf175",
+      "stdout": "tt_mismatch-d002_25c_1.20v_seed68002/stdout.bin",
+      "stderr": "tt_mismatch-d002_25c_1.20v_seed68002/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d003_25c_1.20v_seed68003",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 9.375,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d003_25c_1.20v_seed68003.spice",
+      "deck_sha256": "33f28793b8f59906428bf6c04b1c8418b73f8b5ef3635c159dd83f2588288bbb",
+      "stdout": "tt_mismatch-d003_25c_1.20v_seed68003/stdout.bin",
+      "stderr": "tt_mismatch-d003_25c_1.20v_seed68003/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d004_25c_1.20v_seed68004",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.737,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d004_25c_1.20v_seed68004.spice",
+      "deck_sha256": "12c9e28ec6ffd4b9ac5d044393ba1fe7ddfb3aa42698306ff0a4e58decfbd3dd",
+      "stdout": "tt_mismatch-d004_25c_1.20v_seed68004/stdout.bin",
+      "stderr": "tt_mismatch-d004_25c_1.20v_seed68004/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d005_25c_1.20v_seed68005",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.959,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d005_25c_1.20v_seed68005.spice",
+      "deck_sha256": "d2c053e6233c9ee34ecce2dbc43cc166cdcf28504d766033ba984df83cd7677a",
+      "stdout": "tt_mismatch-d005_25c_1.20v_seed68005/stdout.bin",
+      "stderr": "tt_mismatch-d005_25c_1.20v_seed68005/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d006_25c_1.20v_seed68006",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.942,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d006_25c_1.20v_seed68006.spice",
+      "deck_sha256": "b79cca1249170c663a6024fea792b19e4a4c0d10d6e04ffbd7b4ba0bc65f3f87",
+      "stdout": "tt_mismatch-d006_25c_1.20v_seed68006/stdout.bin",
+      "stderr": "tt_mismatch-d006_25c_1.20v_seed68006/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d007_25c_1.20v_seed68007",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.691,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d007_25c_1.20v_seed68007.spice",
+      "deck_sha256": "5b31236e2a62adece63e97b547fcd54c0cdb635b94b465d57641cf50da37a9c2",
+      "stdout": "tt_mismatch-d007_25c_1.20v_seed68007/stdout.bin",
+      "stderr": "tt_mismatch-d007_25c_1.20v_seed68007/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d008_25c_1.20v_seed68008",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 9.219,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d008_25c_1.20v_seed68008.spice",
+      "deck_sha256": "663565deb437b6ab3df272a78e52d751887e0b56b11c4f9650b2408507126c7e",
+      "stdout": "tt_mismatch-d008_25c_1.20v_seed68008/stdout.bin",
+      "stderr": "tt_mismatch-d008_25c_1.20v_seed68008/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d009_25c_1.20v_seed68009",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 9.312,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d009_25c_1.20v_seed68009.spice",
+      "deck_sha256": "46c01302ff95cf40e891c8b555a18e3d3b2a377ad9564885057f500f10ff94e7",
+      "stdout": "tt_mismatch-d009_25c_1.20v_seed68009/stdout.bin",
+      "stderr": "tt_mismatch-d009_25c_1.20v_seed68009/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d010_25c_1.20v_seed68010",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.55,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d010_25c_1.20v_seed68010.spice",
+      "deck_sha256": "27574fa0d92d73075af45d1787825370e2e922e9b016cb95b84f5ae78fd02b30",
+      "stdout": "tt_mismatch-d010_25c_1.20v_seed68010/stdout.bin",
+      "stderr": "tt_mismatch-d010_25c_1.20v_seed68010/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d011_25c_1.20v_seed68011",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.389,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d011_25c_1.20v_seed68011.spice",
+      "deck_sha256": "6ec1d84489a287608040d57ff09c3b71196e587bc1e609172a8ba0b3c9bdf670",
+      "stdout": "tt_mismatch-d011_25c_1.20v_seed68011/stdout.bin",
+      "stderr": "tt_mismatch-d011_25c_1.20v_seed68011/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d012_25c_1.20v_seed68012",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.534,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d012_25c_1.20v_seed68012.spice",
+      "deck_sha256": "511ab89767d1eccf6767099735dec37a8433b99d5dd7b5ac14944f80114ac600",
+      "stdout": "tt_mismatch-d012_25c_1.20v_seed68012/stdout.bin",
+      "stderr": "tt_mismatch-d012_25c_1.20v_seed68012/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d013_25c_1.20v_seed68013",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.453,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d013_25c_1.20v_seed68013.spice",
+      "deck_sha256": "05d7e5bfbb9058fa4ad6ceb6ff9cfd14c98e02b388d3033dd7fca43d70ba5928",
+      "stdout": "tt_mismatch-d013_25c_1.20v_seed68013/stdout.bin",
+      "stderr": "tt_mismatch-d013_25c_1.20v_seed68013/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d014_25c_1.20v_seed68014",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.423,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d014_25c_1.20v_seed68014.spice",
+      "deck_sha256": "a14cf76f6f70ab7391712284fe898ec96584a537b3a2f984eb4239f2b8c37823",
+      "stdout": "tt_mismatch-d014_25c_1.20v_seed68014/stdout.bin",
+      "stderr": "tt_mismatch-d014_25c_1.20v_seed68014/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d015_25c_1.20v_seed68015",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.283,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d015_25c_1.20v_seed68015.spice",
+      "deck_sha256": "a74ba61594c3a367fac007554d85eb510783c0534c3c77846732415cf69ae9dd",
+      "stdout": "tt_mismatch-d015_25c_1.20v_seed68015/stdout.bin",
+      "stderr": "tt_mismatch-d015_25c_1.20v_seed68015/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d016_25c_1.20v_seed68016",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.544,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d016_25c_1.20v_seed68016.spice",
+      "deck_sha256": "443a59a584dadb0549f57e70d6a83b1e4622f21bab9b19ff1d5f03933f94b79b",
+      "stdout": "tt_mismatch-d016_25c_1.20v_seed68016/stdout.bin",
+      "stderr": "tt_mismatch-d016_25c_1.20v_seed68016/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d017_25c_1.20v_seed68017",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 9.249,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d017_25c_1.20v_seed68017.spice",
+      "deck_sha256": "d8b55856cdb416f6f5a5e1c859d84102593654049f755a57ef536e1a51d14059",
+      "stdout": "tt_mismatch-d017_25c_1.20v_seed68017/stdout.bin",
+      "stderr": "tt_mismatch-d017_25c_1.20v_seed68017/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d018_25c_1.20v_seed68018",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 9.088,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d018_25c_1.20v_seed68018.spice",
+      "deck_sha256": "fa56a6b8400a270557cee758891cb536ea57d89b0d98f21cb7bc7084810a0d1b",
+      "stdout": "tt_mismatch-d018_25c_1.20v_seed68018/stdout.bin",
+      "stderr": "tt_mismatch-d018_25c_1.20v_seed68018/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d019_25c_1.20v_seed68019",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.46,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d019_25c_1.20v_seed68019.spice",
+      "deck_sha256": "465b498be665502b564b69fffda1c43aa3754f7317bdaa4e39302652c8dcb9f3",
+      "stdout": "tt_mismatch-d019_25c_1.20v_seed68019/stdout.bin",
+      "stderr": "tt_mismatch-d019_25c_1.20v_seed68019/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-d020_25c_1.20v_seed68020",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 9.128,
+      "engine_version": "47",
+      "deck": "tt_mismatch-d020_25c_1.20v_seed68020.spice",
+      "deck_sha256": "1405ee3c74808abd75e0fc446da9a25f0bf8889315f2b1129059755bff7c81a1",
+      "stdout": "tt_mismatch-d020_25c_1.20v_seed68020/stdout.bin",
+      "stderr": "tt_mismatch-d020_25c_1.20v_seed68020/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-r-d001_25c_1.20v_seed68001",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 8.872,
+      "engine_version": "47",
+      "deck": "tt_mismatch-r-d001_25c_1.20v_seed68001.spice",
+      "deck_sha256": "83159fd930b348ba60f0edcbbe45790d413a6975c6efa2fb93696691a3726705",
+      "stdout": "tt_mismatch-r-d001_25c_1.20v_seed68001/stdout.bin",
+      "stderr": "tt_mismatch-r-d001_25c_1.20v_seed68001/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "tt_mismatch-r-d002_25c_1.20v_seed68002",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 9.665,
+      "engine_version": "47",
+      "deck": "tt_mismatch-r-d002_25c_1.20v_seed68002.spice",
+      "deck_sha256": "79b687fbf8d7a5ed32489e7e7c155a70ae14bdecdb66a46a617bc367f54b021b",
+      "stdout": "tt_mismatch-r-d002_25c_1.20v_seed68002/stdout.bin",
+      "stderr": "tt_mismatch-r-d002_25c_1.20v_seed68002/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss-ctl_125c_1.08v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.319,
+      "engine_version": "47",
+      "deck": "ss-ctl_125c_1.08v.spice",
+      "deck_sha256": "5656276368dc382f3c57cb825befa1651a674fab7a3b27d1d16782af797067f6",
+      "stdout": "ss-ctl_125c_1.08v/stdout.bin",
+      "stderr": "ss-ctl_125c_1.08v/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-mm0-n001_125c_1.08v_seed68001",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 12.238,
+      "engine_version": "47",
+      "deck": "ss_mismatch-mm0-n001_125c_1.08v_seed68001.spice",
+      "deck_sha256": "a823b05184cf3d96f44bc81b4393aa22eeb23967511a13b57de9201ed99957b4",
+      "stdout": "ss_mismatch-mm0-n001_125c_1.08v_seed68001/stdout.bin",
+      "stderr": "ss_mismatch-mm0-n001_125c_1.08v_seed68001/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-mm0-n002_125c_1.08v_seed68002",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 10.955,
+      "engine_version": "47",
+      "deck": "ss_mismatch-mm0-n002_125c_1.08v_seed68002.spice",
+      "deck_sha256": "7c9e836f1763a218692cd5a137788d0e4c0e12fb7d88a0ee8b8a727509f58557",
+      "stdout": "ss_mismatch-mm0-n002_125c_1.08v_seed68002/stdout.bin",
+      "stderr": "ss_mismatch-mm0-n002_125c_1.08v_seed68002/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-mm0-n003_125c_1.08v_seed68003",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.7,
+      "engine_version": "47",
+      "deck": "ss_mismatch-mm0-n003_125c_1.08v_seed68003.spice",
+      "deck_sha256": "9af83b4dd2018cae35373b7d25a8a23aa751835dd28b92da624b594e6695d29b",
+      "stdout": "ss_mismatch-mm0-n003_125c_1.08v_seed68003/stdout.bin",
+      "stderr": "ss_mismatch-mm0-n003_125c_1.08v_seed68003/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-mm0-n004_125c_1.08v_seed68004",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.569,
+      "engine_version": "47",
+      "deck": "ss_mismatch-mm0-n004_125c_1.08v_seed68004.spice",
+      "deck_sha256": "24f68edf422f2ede4e2ac1a46fb4ac637a5a864001aabca0735f0823bb923b72",
+      "stdout": "ss_mismatch-mm0-n004_125c_1.08v_seed68004/stdout.bin",
+      "stderr": "ss_mismatch-mm0-n004_125c_1.08v_seed68004/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-mm0-n005_125c_1.08v_seed68005",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.071,
+      "engine_version": "47",
+      "deck": "ss_mismatch-mm0-n005_125c_1.08v_seed68005.spice",
+      "deck_sha256": "e253679643e8402a9a2553a6aed7abe1e22eda19fde6ee11a5cda4adfca4d1fd",
+      "stdout": "ss_mismatch-mm0-n005_125c_1.08v_seed68005/stdout.bin",
+      "stderr": "ss_mismatch-mm0-n005_125c_1.08v_seed68005/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-mm0-n006_125c_1.08v_seed68006",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.09,
+      "engine_version": "47",
+      "deck": "ss_mismatch-mm0-n006_125c_1.08v_seed68006.spice",
+      "deck_sha256": "08f2bf9443bd2657bd95f9874d51d17603eaea610d3b99c1267780198acb24f8",
+      "stdout": "ss_mismatch-mm0-n006_125c_1.08v_seed68006/stdout.bin",
+      "stderr": "ss_mismatch-mm0-n006_125c_1.08v_seed68006/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-mm0-n007_125c_1.08v_seed68007",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.627,
+      "engine_version": "47",
+      "deck": "ss_mismatch-mm0-n007_125c_1.08v_seed68007.spice",
+      "deck_sha256": "41c6c8fc7e6662d62ee2634603ce07afc160e12aed5039e9303bbe85a88b78ec",
+      "stdout": "ss_mismatch-mm0-n007_125c_1.08v_seed68007/stdout.bin",
+      "stderr": "ss_mismatch-mm0-n007_125c_1.08v_seed68007/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-mm0-n008_125c_1.08v_seed68008",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.007,
+      "engine_version": "47",
+      "deck": "ss_mismatch-mm0-n008_125c_1.08v_seed68008.spice",
+      "deck_sha256": "c4d524ba0abed3d43bc45d79ba0b8994963857ac4fcb3b378067f5517dadf6c0",
+      "stdout": "ss_mismatch-mm0-n008_125c_1.08v_seed68008/stdout.bin",
+      "stderr": "ss_mismatch-mm0-n008_125c_1.08v_seed68008/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d001_125c_1.08v_seed68001",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.447,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d001_125c_1.08v_seed68001.spice",
+      "deck_sha256": "c3764d28aacc45050567cef6d13517067923349192fceef220ba9beaf146c25d",
+      "stdout": "ss_mismatch-d001_125c_1.08v_seed68001/stdout.bin",
+      "stderr": "ss_mismatch-d001_125c_1.08v_seed68001/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d002_125c_1.08v_seed68002",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.867,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d002_125c_1.08v_seed68002.spice",
+      "deck_sha256": "af39b1d0e8815a19c9b890a8e45900885230379b213f665d99ec3dcacd617444",
+      "stdout": "ss_mismatch-d002_125c_1.08v_seed68002/stdout.bin",
+      "stderr": "ss_mismatch-d002_125c_1.08v_seed68002/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d003_125c_1.08v_seed68003",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.105,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d003_125c_1.08v_seed68003.spice",
+      "deck_sha256": "f8bbf9bc18d191836f9d07fdccbe3988a8d365703a9a5df5f23c86ceb1679acd",
+      "stdout": "ss_mismatch-d003_125c_1.08v_seed68003/stdout.bin",
+      "stderr": "ss_mismatch-d003_125c_1.08v_seed68003/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d004_125c_1.08v_seed68004",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.115,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d004_125c_1.08v_seed68004.spice",
+      "deck_sha256": "b8a381ba057865aa8fdf7ddfe6f6a90f12c1b05080aba9b59c92b6449214ecc6",
+      "stdout": "ss_mismatch-d004_125c_1.08v_seed68004/stdout.bin",
+      "stderr": "ss_mismatch-d004_125c_1.08v_seed68004/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d005_125c_1.08v_seed68005",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.357,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d005_125c_1.08v_seed68005.spice",
+      "deck_sha256": "0d9f3c397bc298771a954d1656bd6239757089daf53176ebd2b5a94a7766842b",
+      "stdout": "ss_mismatch-d005_125c_1.08v_seed68005/stdout.bin",
+      "stderr": "ss_mismatch-d005_125c_1.08v_seed68005/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d006_125c_1.08v_seed68006",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.158,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d006_125c_1.08v_seed68006.spice",
+      "deck_sha256": "33253096f0947111bc494314edc9dde9adaf8dc911c6ab3bb3b7959642255d01",
+      "stdout": "ss_mismatch-d006_125c_1.08v_seed68006/stdout.bin",
+      "stderr": "ss_mismatch-d006_125c_1.08v_seed68006/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d007_125c_1.08v_seed68007",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.349,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d007_125c_1.08v_seed68007.spice",
+      "deck_sha256": "cff8c2ef2728fab9e6dbeb1f6843c058f94f5af9d6bc6fc8156d02e2932126a9",
+      "stdout": "ss_mismatch-d007_125c_1.08v_seed68007/stdout.bin",
+      "stderr": "ss_mismatch-d007_125c_1.08v_seed68007/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d008_125c_1.08v_seed68008",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.165,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d008_125c_1.08v_seed68008.spice",
+      "deck_sha256": "ccf39bba4261c50873317966bb6ac3a1e422250b9abbfc04f1cc096eb440670b",
+      "stdout": "ss_mismatch-d008_125c_1.08v_seed68008/stdout.bin",
+      "stderr": "ss_mismatch-d008_125c_1.08v_seed68008/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d009_125c_1.08v_seed68009",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.178,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d009_125c_1.08v_seed68009.spice",
+      "deck_sha256": "c18949c568eb1ec62b97dbee9ff08d6cd938e0d9ffd974af440aa92b91878306",
+      "stdout": "ss_mismatch-d009_125c_1.08v_seed68009/stdout.bin",
+      "stderr": "ss_mismatch-d009_125c_1.08v_seed68009/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d010_125c_1.08v_seed68010",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.342,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d010_125c_1.08v_seed68010.spice",
+      "deck_sha256": "f7b4e3a1f3703dcfae7cbc116923545897e6f2110550706fec29786b74401068",
+      "stdout": "ss_mismatch-d010_125c_1.08v_seed68010/stdout.bin",
+      "stderr": "ss_mismatch-d010_125c_1.08v_seed68010/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d011_125c_1.08v_seed68011",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.727,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d011_125c_1.08v_seed68011.spice",
+      "deck_sha256": "bdd8ab5ce0515720c28cce2bbee641c03fdba3c85168ac655f350bc79e943e5a",
+      "stdout": "ss_mismatch-d011_125c_1.08v_seed68011/stdout.bin",
+      "stderr": "ss_mismatch-d011_125c_1.08v_seed68011/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d012_125c_1.08v_seed68012",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.379,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d012_125c_1.08v_seed68012.spice",
+      "deck_sha256": "71fc2b934f5cd9f8fbe09062424854bb060466eb9c6ec7482e0757e894234d15",
+      "stdout": "ss_mismatch-d012_125c_1.08v_seed68012/stdout.bin",
+      "stderr": "ss_mismatch-d012_125c_1.08v_seed68012/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d013_125c_1.08v_seed68013",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.55,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d013_125c_1.08v_seed68013.spice",
+      "deck_sha256": "6b492b3fd5dbc484825eb742db1ed7aa458c0b8af62dcbdd0d2004f766daf78b",
+      "stdout": "ss_mismatch-d013_125c_1.08v_seed68013/stdout.bin",
+      "stderr": "ss_mismatch-d013_125c_1.08v_seed68013/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d014_125c_1.08v_seed68014",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.519,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d014_125c_1.08v_seed68014.spice",
+      "deck_sha256": "b6453ae576ed0959eea2d2430fbef0a2b81cf61bf8506b22e6b6cab837620087",
+      "stdout": "ss_mismatch-d014_125c_1.08v_seed68014/stdout.bin",
+      "stderr": "ss_mismatch-d014_125c_1.08v_seed68014/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d015_125c_1.08v_seed68015",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.082,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d015_125c_1.08v_seed68015.spice",
+      "deck_sha256": "c1eef108f972e8f2641ec8033235527eb6e7cf3d4ed8a945eaa87402e6a7bc7e",
+      "stdout": "ss_mismatch-d015_125c_1.08v_seed68015/stdout.bin",
+      "stderr": "ss_mismatch-d015_125c_1.08v_seed68015/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d016_125c_1.08v_seed68016",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 10.818,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d016_125c_1.08v_seed68016.spice",
+      "deck_sha256": "d5d5ac57537669a14dc75984da5ae4c3f2dd73369a9d96f8ed6328c58f60dff4",
+      "stdout": "ss_mismatch-d016_125c_1.08v_seed68016/stdout.bin",
+      "stderr": "ss_mismatch-d016_125c_1.08v_seed68016/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d017_125c_1.08v_seed68017",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.083,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d017_125c_1.08v_seed68017.spice",
+      "deck_sha256": "d9542c6fa4d7dad2ad3862a7d3ac83a161e9d341836371b532a8b2472dcc28d0",
+      "stdout": "ss_mismatch-d017_125c_1.08v_seed68017/stdout.bin",
+      "stderr": "ss_mismatch-d017_125c_1.08v_seed68017/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d018_125c_1.08v_seed68018",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.908,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d018_125c_1.08v_seed68018.spice",
+      "deck_sha256": "bf6aeea816ebb508b83cf21a8451a4736b1dbd97d785bb76ad0dba551bc791a3",
+      "stdout": "ss_mismatch-d018_125c_1.08v_seed68018/stdout.bin",
+      "stderr": "ss_mismatch-d018_125c_1.08v_seed68018/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d019_125c_1.08v_seed68019",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.089,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d019_125c_1.08v_seed68019.spice",
+      "deck_sha256": "e1293b1a7d19c22a2ee5a407d21108f55cf10680b635300da5adde5d61e7e2b7",
+      "stdout": "ss_mismatch-d019_125c_1.08v_seed68019/stdout.bin",
+      "stderr": "ss_mismatch-d019_125c_1.08v_seed68019/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-d020_125c_1.08v_seed68020",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.877,
+      "engine_version": "47",
+      "deck": "ss_mismatch-d020_125c_1.08v_seed68020.spice",
+      "deck_sha256": "e9763a4a2707d5fc0eb1bba6c7f992293b9b574baf1ad5f73f1767abfaa3cdd2",
+      "stdout": "ss_mismatch-d020_125c_1.08v_seed68020/stdout.bin",
+      "stderr": "ss_mismatch-d020_125c_1.08v_seed68020/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-r-d001_125c_1.08v_seed68001",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.531,
+      "engine_version": "47",
+      "deck": "ss_mismatch-r-d001_125c_1.08v_seed68001.spice",
+      "deck_sha256": "ed72a77f88aa8c71fec39cc8405a3ad8a9988f6e899bbfec057a1034bb0f7c14",
+      "stdout": "ss_mismatch-r-d001_125c_1.08v_seed68001/stdout.bin",
+      "stderr": "ss_mismatch-r-d001_125c_1.08v_seed68001/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ss_mismatch-r-d002_125c_1.08v_seed68002",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 11.397,
+      "engine_version": "47",
+      "deck": "ss_mismatch-r-d002_125c_1.08v_seed68002.spice",
+      "deck_sha256": "b5f13fd32f0f492e056ecb7c1b5d49c9e7a24f00aeb2d59ba792e56029042277",
+      "stdout": "ss_mismatch-r-d002_125c_1.08v_seed68002/stdout.bin",
+      "stderr": "ss_mismatch-r-d002_125c_1.08v_seed68002/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff-ctl_-40c_1.32v",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.533,
+      "engine_version": "47",
+      "deck": "ff-ctl_-40c_1.32v.spice",
+      "deck_sha256": "2a22df243195afa2d192e18306642f904ed0e8f46d5750bf4862bc038beb3fa4",
+      "stdout": "ff-ctl_-40c_1.32v/stdout.bin",
+      "stderr": "ff-ctl_-40c_1.32v/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-mm0-n001_-40c_1.32v_seed68001",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.591,
+      "engine_version": "47",
+      "deck": "ff_mismatch-mm0-n001_-40c_1.32v_seed68001.spice",
+      "deck_sha256": "e475dce7691c5c2eb181f83ebea30dab3003c58e9a552303a62b6ad5366d6605",
+      "stdout": "ff_mismatch-mm0-n001_-40c_1.32v_seed68001/stdout.bin",
+      "stderr": "ff_mismatch-mm0-n001_-40c_1.32v_seed68001/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-mm0-n002_-40c_1.32v_seed68002",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.536,
+      "engine_version": "47",
+      "deck": "ff_mismatch-mm0-n002_-40c_1.32v_seed68002.spice",
+      "deck_sha256": "43a8d40fd2feb1599070cc6efedb750fab5c71ded83a36d141abd713eb058a51",
+      "stdout": "ff_mismatch-mm0-n002_-40c_1.32v_seed68002/stdout.bin",
+      "stderr": "ff_mismatch-mm0-n002_-40c_1.32v_seed68002/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-mm0-n003_-40c_1.32v_seed68003",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.776,
+      "engine_version": "47",
+      "deck": "ff_mismatch-mm0-n003_-40c_1.32v_seed68003.spice",
+      "deck_sha256": "890143112ed54dea10965349330763aaa68bfe863d1710782845fe39b55193cc",
+      "stdout": "ff_mismatch-mm0-n003_-40c_1.32v_seed68003/stdout.bin",
+      "stderr": "ff_mismatch-mm0-n003_-40c_1.32v_seed68003/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-mm0-n004_-40c_1.32v_seed68004",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.864,
+      "engine_version": "47",
+      "deck": "ff_mismatch-mm0-n004_-40c_1.32v_seed68004.spice",
+      "deck_sha256": "a13ac061da40558c2b6fc59ee1db9988f1b6217ab40133f34aedbe1343ce2a6f",
+      "stdout": "ff_mismatch-mm0-n004_-40c_1.32v_seed68004/stdout.bin",
+      "stderr": "ff_mismatch-mm0-n004_-40c_1.32v_seed68004/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-mm0-n005_-40c_1.32v_seed68005",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.853,
+      "engine_version": "47",
+      "deck": "ff_mismatch-mm0-n005_-40c_1.32v_seed68005.spice",
+      "deck_sha256": "c84d5008229f8ba6307fd69484617b4b2f24d2afc7a8c5ee2c23dddf34171eeb",
+      "stdout": "ff_mismatch-mm0-n005_-40c_1.32v_seed68005/stdout.bin",
+      "stderr": "ff_mismatch-mm0-n005_-40c_1.32v_seed68005/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-mm0-n006_-40c_1.32v_seed68006",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.199,
+      "engine_version": "47",
+      "deck": "ff_mismatch-mm0-n006_-40c_1.32v_seed68006.spice",
+      "deck_sha256": "c4f0aa2cf0427bb6d50abd0848a55ce25f52b539b05d30e7239fff6fae7ba0ba",
+      "stdout": "ff_mismatch-mm0-n006_-40c_1.32v_seed68006/stdout.bin",
+      "stderr": "ff_mismatch-mm0-n006_-40c_1.32v_seed68006/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-mm0-n007_-40c_1.32v_seed68007",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.3,
+      "engine_version": "47",
+      "deck": "ff_mismatch-mm0-n007_-40c_1.32v_seed68007.spice",
+      "deck_sha256": "d802538808cfc6651d71cb5f6f93ea3beba0896ec7582b0e04c56ab456fd5d08",
+      "stdout": "ff_mismatch-mm0-n007_-40c_1.32v_seed68007/stdout.bin",
+      "stderr": "ff_mismatch-mm0-n007_-40c_1.32v_seed68007/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-mm0-n008_-40c_1.32v_seed68008",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.162,
+      "engine_version": "47",
+      "deck": "ff_mismatch-mm0-n008_-40c_1.32v_seed68008.spice",
+      "deck_sha256": "b0e484362883d8fb50919bbf806825fa6a6a8f652c302168f8e0ee420b9a2052",
+      "stdout": "ff_mismatch-mm0-n008_-40c_1.32v_seed68008/stdout.bin",
+      "stderr": "ff_mismatch-mm0-n008_-40c_1.32v_seed68008/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d001_-40c_1.32v_seed68001",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.952,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d001_-40c_1.32v_seed68001.spice",
+      "deck_sha256": "b4581d3250ee2c4a3737917997e0b3d0b564987b1e1797f4b107ef247f787f64",
+      "stdout": "ff_mismatch-d001_-40c_1.32v_seed68001/stdout.bin",
+      "stderr": "ff_mismatch-d001_-40c_1.32v_seed68001/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d002_-40c_1.32v_seed68002",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.544,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d002_-40c_1.32v_seed68002.spice",
+      "deck_sha256": "03900fc7ad34613edde11abf9f0905c7bad8c9a8d01d8cd2809b19ba5a08d596",
+      "stdout": "ff_mismatch-d002_-40c_1.32v_seed68002/stdout.bin",
+      "stderr": "ff_mismatch-d002_-40c_1.32v_seed68002/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d003_-40c_1.32v_seed68003",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.81,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d003_-40c_1.32v_seed68003.spice",
+      "deck_sha256": "be19d0c2b2d756d902b5f1bdb392fa6b967db48f965a058cb6c2dbf72a03da64",
+      "stdout": "ff_mismatch-d003_-40c_1.32v_seed68003/stdout.bin",
+      "stderr": "ff_mismatch-d003_-40c_1.32v_seed68003/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d004_-40c_1.32v_seed68004",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.874,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d004_-40c_1.32v_seed68004.spice",
+      "deck_sha256": "b9425c26430a2fb59016d32f4e4464997df0ca3c674d2cf46bae1138213280c6",
+      "stdout": "ff_mismatch-d004_-40c_1.32v_seed68004/stdout.bin",
+      "stderr": "ff_mismatch-d004_-40c_1.32v_seed68004/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d005_-40c_1.32v_seed68005",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.613,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d005_-40c_1.32v_seed68005.spice",
+      "deck_sha256": "492ccfacdb631537b2c65727f9a5a3f525b51d6f73acf181944775f4a28bfe46",
+      "stdout": "ff_mismatch-d005_-40c_1.32v_seed68005/stdout.bin",
+      "stderr": "ff_mismatch-d005_-40c_1.32v_seed68005/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d006_-40c_1.32v_seed68006",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.891,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d006_-40c_1.32v_seed68006.spice",
+      "deck_sha256": "4806fcfd3c29a9046653988866f9967ea0ea0808bc15c63a8d55ccbebd7197cd",
+      "stdout": "ff_mismatch-d006_-40c_1.32v_seed68006/stdout.bin",
+      "stderr": "ff_mismatch-d006_-40c_1.32v_seed68006/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d007_-40c_1.32v_seed68007",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.719,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d007_-40c_1.32v_seed68007.spice",
+      "deck_sha256": "3f6c130a67bfaf1ad6527d2ad5d5444f08831e2ec71176dd16da1b50f47d28c5",
+      "stdout": "ff_mismatch-d007_-40c_1.32v_seed68007/stdout.bin",
+      "stderr": "ff_mismatch-d007_-40c_1.32v_seed68007/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d008_-40c_1.32v_seed68008",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.52,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d008_-40c_1.32v_seed68008.spice",
+      "deck_sha256": "ca1eee7aae194372c25e93adab5f7829950e55a9b85b675c87941444e7b7750b",
+      "stdout": "ff_mismatch-d008_-40c_1.32v_seed68008/stdout.bin",
+      "stderr": "ff_mismatch-d008_-40c_1.32v_seed68008/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d009_-40c_1.32v_seed68009",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.397,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d009_-40c_1.32v_seed68009.spice",
+      "deck_sha256": "f31c989e82ec76cafc275be506bc28ce6a46739ee9e90d971f4a3c0e61b557b0",
+      "stdout": "ff_mismatch-d009_-40c_1.32v_seed68009/stdout.bin",
+      "stderr": "ff_mismatch-d009_-40c_1.32v_seed68009/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d010_-40c_1.32v_seed68010",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.316,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d010_-40c_1.32v_seed68010.spice",
+      "deck_sha256": "e68ed73f1ce91be08840731a8ecd2c9ffe3a253bd414b44611955241359dd755",
+      "stdout": "ff_mismatch-d010_-40c_1.32v_seed68010/stdout.bin",
+      "stderr": "ff_mismatch-d010_-40c_1.32v_seed68010/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d011_-40c_1.32v_seed68011",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.628,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d011_-40c_1.32v_seed68011.spice",
+      "deck_sha256": "a8efc929e61cfd9c621b0f3727c4ef5da4c96aca844acb158052e19046ff3418",
+      "stdout": "ff_mismatch-d011_-40c_1.32v_seed68011/stdout.bin",
+      "stderr": "ff_mismatch-d011_-40c_1.32v_seed68011/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d012_-40c_1.32v_seed68012",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.476,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d012_-40c_1.32v_seed68012.spice",
+      "deck_sha256": "b7558aeef41e7261e7ab9d602e2a8b93bc5eaa35becbcd904767bd14d1dde681",
+      "stdout": "ff_mismatch-d012_-40c_1.32v_seed68012/stdout.bin",
+      "stderr": "ff_mismatch-d012_-40c_1.32v_seed68012/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d013_-40c_1.32v_seed68013",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.586,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d013_-40c_1.32v_seed68013.spice",
+      "deck_sha256": "6ef30693c15eb7f42c4ba67d115a351bcb9272f3b9e4096b5ec2a22d2cce8bee",
+      "stdout": "ff_mismatch-d013_-40c_1.32v_seed68013/stdout.bin",
+      "stderr": "ff_mismatch-d013_-40c_1.32v_seed68013/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d014_-40c_1.32v_seed68014",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.274,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d014_-40c_1.32v_seed68014.spice",
+      "deck_sha256": "0406401220edd2dfeec875c331f92d75d44fc4e1ce3e275e1e39ca69aa3d3239",
+      "stdout": "ff_mismatch-d014_-40c_1.32v_seed68014/stdout.bin",
+      "stderr": "ff_mismatch-d014_-40c_1.32v_seed68014/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d015_-40c_1.32v_seed68015",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.973,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d015_-40c_1.32v_seed68015.spice",
+      "deck_sha256": "8bd8cd69b69dbd8d44ded2f6979a1cf068696ed9b984fda7ddbe61e56460684a",
+      "stdout": "ff_mismatch-d015_-40c_1.32v_seed68015/stdout.bin",
+      "stderr": "ff_mismatch-d015_-40c_1.32v_seed68015/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d016_-40c_1.32v_seed68016",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.639,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d016_-40c_1.32v_seed68016.spice",
+      "deck_sha256": "cc76e07d5bd68d1913586189f47a81c0da1da0d14e5bf71e7e161f6cd0d7b8a7",
+      "stdout": "ff_mismatch-d016_-40c_1.32v_seed68016/stdout.bin",
+      "stderr": "ff_mismatch-d016_-40c_1.32v_seed68016/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d017_-40c_1.32v_seed68017",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.236,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d017_-40c_1.32v_seed68017.spice",
+      "deck_sha256": "682c0ba816adeb6e1f27756860a8e5b44fe981e404a7e1509b3cf01242e5fbba",
+      "stdout": "ff_mismatch-d017_-40c_1.32v_seed68017/stdout.bin",
+      "stderr": "ff_mismatch-d017_-40c_1.32v_seed68017/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d018_-40c_1.32v_seed68018",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.268,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d018_-40c_1.32v_seed68018.spice",
+      "deck_sha256": "c88edc0d1bb0084a73ce976546de72e87012cc30ba18bdff5b99d3c2fbd0288e",
+      "stdout": "ff_mismatch-d018_-40c_1.32v_seed68018/stdout.bin",
+      "stderr": "ff_mismatch-d018_-40c_1.32v_seed68018/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d019_-40c_1.32v_seed68019",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.565,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d019_-40c_1.32v_seed68019.spice",
+      "deck_sha256": "573e407b1964be02e9e60c0d31dfd0bcaebb02c2cf5581b1e0887f4d68b22322",
+      "stdout": "ff_mismatch-d019_-40c_1.32v_seed68019/stdout.bin",
+      "stderr": "ff_mismatch-d019_-40c_1.32v_seed68019/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-d020_-40c_1.32v_seed68020",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.726,
+      "engine_version": "47",
+      "deck": "ff_mismatch-d020_-40c_1.32v_seed68020.spice",
+      "deck_sha256": "4e8cd8a6bee0d1eb889fcb38d8ee235aaf78cd9da5bfc7a24fbff6f4d7aa6954",
+      "stdout": "ff_mismatch-d020_-40c_1.32v_seed68020/stdout.bin",
+      "stderr": "ff_mismatch-d020_-40c_1.32v_seed68020/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-r-d001_-40c_1.32v_seed68001",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.339,
+      "engine_version": "47",
+      "deck": "ff_mismatch-r-d001_-40c_1.32v_seed68001.spice",
+      "deck_sha256": "e7b357d8f98a3e2002b4bb115dc647bb0504ab27fb2a000816efb3ce6b8eb66f",
+      "stdout": "ff_mismatch-r-d001_-40c_1.32v_seed68001/stdout.bin",
+      "stderr": "ff_mismatch-r-d001_-40c_1.32v_seed68001/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    },
+    {
+      "id": "ff_mismatch-r-d002_-40c_1.32v_seed68002",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_s": 6.439,
+      "engine_version": "47",
+      "deck": "ff_mismatch-r-d002_-40c_1.32v_seed68002.spice",
+      "deck_sha256": "8c65f4f6748d5f5c33833f65efd118d8250ebbbe9f6e43c81599c1b91c5d9839",
+      "stdout": "ff_mismatch-r-d002_-40c_1.32v_seed68002/stdout.bin",
+      "stderr": "ff_mismatch-r-d002_-40c_1.32v_seed68002/stderr.bin",
+      "outputs": [
+        "wave.txt"
+      ],
+      "missing_outputs": [],
+      "host_resolved": [
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/psp103_nqs.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/r3_cmc.osdi",
+        "$PDK_ROOT/ihp-sg13g2/libs.tech/ngspice/osdi/mosvar.osdi"
+      ],
+      "diagnostics": [],
+      "output_sha256": {
+        "wave.txt": null
+      },
+      "input_sha256": null,
+      "include_sha256": null,
+      "stdout_sha256": null,
+      "stderr_sha256": null
+    }
+  ],
+  "outdir": {
+    "path": null,
+    "scope": "external"
+  },
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "/usr/local/bin/ngspice",
+    "klt_version": "0.10.0",
+    "max_workers": 2,
+    "engine_host": "worker",
+    "remote": {
+      "provider": "aws-batch-fleet",
+      "job_id": "klt-sim-c1acbe6a6efa",
+      "capacity": "spot",
+      "image_profile": "sim",
+      "region": "us-east-1",
+      "instance_type": "m6i.4xlarge",
+      "lifecycle": "spot",
+      "spot": true,
+      "state": "done",
+      "exit_code": "0",
+      "concurrency": "1",
+      "physical_cores": "8",
+      "elapsed_seconds": 430,
+      "runner_klt_version": "0.10.0",
+      "client_klt_version": "0.10.12.dev27+g50462e3adec3",
+      "runner_compatibility": "match",
+      "runner_request_features": {
+        "required": [
+          "decks"
+        ],
+        "missing": [],
+        "status": "supported"
+      },
+      "worker_environment": {
+        "capture": "ok",
+        "simulator": {
+          "requested_binary": "ngspice",
+          "binary_source": "PATH",
+          "selected_path": "/usr/local/bin/ngspice",
+          "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Mon Dec  7 11:16:27 UTC 2026\n******\n",
+          "version_probe": "ok"
+        },
+        "pdk": {
+          "variant": "ihp-sg13g2",
+          "root": "/opt/pdk",
+          "stamp_scheme": "store-version-sha256",
+          "stamp_sha256": "550613537fc488f3b372af74a4001879f012c8465b816f1b85c6d3446b2cfb49",
+          "stamp_text": "store:0.3.0",
+          "models_staged": false,
+          "stamp_scope": "executed",
+          "install": {
+            "sha256": "8427eaebcedbd3eddcd085dd07494bc86557e73e7e3efb8aac12d1ae02e34708",
+            "version": "0.3.0",
+            "via": null,
+            "synced": null
+          },
+          "store_layout": "flat"
+        },
+        "cpu_model": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
+        "omp_num_threads": null,
+        "image_manifest": null,
+        "model_inputs": null,
+        "model_inputs_closure": null,
+        "diagnostics": [
+          "pdk stamp unreadable: FileNotFoundError"
+        ],
+        "pdk_stamp_comparison": {
+          "status": "match"
+        },
+        "ngspice_init": null,
+        "threads_per_worker": null
+      },
+      "runner_model_inputs": null,
+      "capacity_wait": {
+        "requested_s": 600.0,
+        "source": "flag",
+        "waited_s": 0.0,
+        "attempts": 0
+      },
+      "client_submitted_at": "2026-12-24T18:34:11.046045Z",
+      "client_launched_at": "2026-12-24T18:35:30.941886Z",
+      "client_status_terminal_at": "2026-12-24T18:42:51.008720Z",
+      "client_collected_at": "2026-12-24T18:42:55.162815Z",
+      "job_ceiling": {
+        "basis": "conservative_serial_bound",
+        "unit_count": 1,
+        "job_unit_count": 1,
+        "per_unit_timeout_s": 2790.0,
+        "overhead_s": 120.0,
+        "job_bound_s": 2910.0,
+        "max_job_seconds": 3600.0,
+        "max_job_seconds_source": "fleet_config",
+        "exceeds_ceiling": false,
+        "check": "warn",
+        "max_units_per_job": 1,
+        "recommended_hosts": 1,
+        "image_profile": "sim",
+        "split": false,
+        "effective_hosts": 1
+      },
+      "models_lib_comparison": {
+        "status": "not_comparable",
+        "reason": "runner_hash_unavailable"
+      }
+    }
+  }
+}
