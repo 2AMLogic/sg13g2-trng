@@ -124,6 +124,14 @@ SIZING_MARGIN = 1.5
 FS_MIN_HZ = 8.0e6
 #: spec/target-spec.md, "Loads": every output is loaded with 50 fF.
 LOAD_F = 50e-15
+#: How far an exported sweep waveform may fall short of the window it was
+#: asked for at either end and still be read: ``.options interp`` writes its
+#: first sample up to one step after the start and its last up to one step
+#: before the stop, and the ``tran`` card's start and stop are written with
+#: six significant digits, so a start near 10 ns lands up to 5 fs early or
+#: late.  Nothing the readers use sits within 10 ps of either end (the clock
+#: pin crosses 700 ps after the start; the observation runs 3 ns).
+EXPORT_SLACK_S = 1e-11
 
 WAVE_FILE = "wave.txt"
 BARE_VECTORS = ("v(out)",)
@@ -1397,10 +1405,13 @@ def read_sweep(
     # The energy window is the export window itself (the solver writes its first
     # interpolated sample one step after the requested start).
     tc = res["t_clk_s"]
-    if not (tc - lead_s <= t[0] <= tc - lead_s + 1e-11 and tc + observe_s - 1e-11 <= t[-1]):
+    if not (
+        tc - lead_s - EXPORT_SLACK_S <= t[0] <= tc - lead_s + EXPORT_SLACK_S
+        and tc + observe_s - EXPORT_SLACK_S <= t[-1]
+    ):
         raise ApertureError(
-            f"{outcome.job.point.corner_id}: the export window [{t[0]:g}, {t[-1]:g}] s does "
-            f"not cover [{tc - lead_s:g}, {tc + observe_s:g}] s"
+            f"{outcome.job.point.corner_id}: the export window [{t[0]:.6e}, {t[-1]:.6e}] s does "
+            f"not cover [{tc - lead_s:.6e}, {tc + observe_s:.6e}] s"
         )
     e_window = -tup.vdd * window_integral(t, v["i(vvq)"], t[0], t[-1])
     e_reference = (
@@ -1715,13 +1726,17 @@ def run_bench(
     draws: int | None = None,
     max_units_per_job: int | None = None,
     max_concurrent_jobs: int | None = None,
+    resume: Path | None = None,
 ) -> dict:
     """Run the three phases and return the bench report (see :func:`main`).
 
     ``mismatch`` runs the bench's mismatch mode instead (issue #68,
     :mod:`harness.sampler_mismatch`), with ``draws`` draws per tuple in
-    place of ``bench.json``'s ``mismatch.draws`` and its fleet rounds split
-    into jobs of at most ``max_units_per_job`` decks."""
+    place of ``bench.json``'s ``mismatch.draws``, its fleet rounds split
+    into jobs of at most ``max_units_per_job`` decks, and -- ``resume``, the
+    scratch workspace of an earlier run -- its finished rounds replayed."""
+    if resume is not None and not mismatch:
+        raise BenchError("--resume requires --mismatch")
     if mismatch:
         from . import sampler_mismatch
 
@@ -1744,6 +1759,7 @@ def run_bench(
             draws=draws,
             max_units_per_job=max_units_per_job,
             max_concurrent_jobs=max_concurrent_jobs,
+            resume=resume,
         )
 
     def tune(bench):
@@ -2267,6 +2283,16 @@ def main(argv: list[str] | None = None) -> int:
                     type=int,
                     help="batch, with --max-units-per-job: shards in flight at once "
                     "(each then waits for capacity on its own)",
+                ),
+            ),
+            (
+                "--resume",
+                dict(
+                    type=Path,
+                    metavar="WORKSPACE",
+                    help="mismatch mode: the scratch workspace of an earlier run of this "
+                    "campaign; each round that left a complete klt report there is replayed "
+                    "from it and only the rest run",
                 ),
             ),
         ),
