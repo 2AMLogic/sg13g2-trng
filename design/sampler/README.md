@@ -7,12 +7,15 @@ as a hand-written SPICE netlist so the paired setup/hold aperture bench
 **characterization target, not a ratified design**: no xschem schematic, no
 layout and no spec row stands behind it yet.
 
-[`sampler.sp`](sampler.sp) defines one subcircuit, `sampler d clk q vdd`: a
-transmission-gate master-slave D flip-flop with its own data input buffer,
-clock input buffer and output buffer, 28 `sg13_lv` devices, the only device
-family [`DR-0001` §9](../../spec/decision-records/DR-0001-target-spec.md)
+[`sampler.sp`](sampler.sp) defines one subcircuit, `sampler d clk q vdd PARAMS:
+mm_ok=1`: a transmission-gate master-slave D flip-flop with its own data
+input buffer, clock input buffer and output buffer, 28 `sg13_lv` devices, the
+only device family [`DR-0001` §9](../../spec/decision-records/DR-0001-target-spec.md)
 allows. One raw sample is taken per rising edge of `clk`; `q` is the sampled
-bit.
+bit. `mm_ok` (default 1, the PDK's own) reaches every device: under a
+`*_mismatch` model section 1 lets each device draw its local-mismatch values
+and 0 holds them at nominal, which is how the bench's mismatch mode
+([below](#what-the-bench-measures)) draws this cell and not the ring.
 
 ## Why a custom cell, and why this one
 
@@ -86,9 +89,20 @@ The clock pin is driven at the spec's slowest allowed input slew (1 ns,
 10–90 %). That slew is why the clock buffer has three stages: it is the
 worst case the boundary allows, and the cell has to work at it.
 
+The bench's **mismatch mode** (issue #68, `--mismatch`) measures how the
+local mismatch of these 28 minimum-size devices moves the window: seeded
+draws under the corner's `mos_*_mismatch` section, with the ring held at
+`mm_ok = 0` so the spread is the cell's alone, each window found by a
+bracketing search instead of the 100-deck sweep, against a mismatch-off
+control that must reproduce the record above and an `mm_ok = 0` negative
+control. Its records sit beside the nominal ones under
+`sim/sampler-aperture/records/`.
+
 ## Not decided here
 
-The final sizing against local mismatch (no Monte Carlo has been run), the
-layout, the comparison with the library flip-flop, the clock tree that
-fans `clk` out to N samplers, and `N` itself. The bench characterizes the
-cell; it accepts nothing.
+The final sizing against local mismatch: the mismatch mode is a first
+campaign of a few hundred draws at most and does not replace the 1000-draw
+Monte Carlo the `CORNERS` row requires. Also not decided: the layout, the
+comparison with the library flip-flop, the clock tree that fans `clk` out to
+N samplers, and `N` itself. The bench characterizes the cell; it accepts
+nothing.

@@ -12,7 +12,7 @@ Testbenches and PVT corner results (ngspice). `harness/` carries the generic sim
 | `tests/` | Unit tests for the estimators, SG13G2 binding, smoke runner, the seeding path, the `klt sim` batch dispatch, the jitter-energy and sampler-aperture estimators and benches, repository hygiene and signoff checks. |
 
 Run `python3 -m harness.smoke` from this directory to exercise the ring with the pinned PDK and an OSDI-capable ngspice. Run `python3 -m harness.jitter_energy` to characterize the starved ring's jitter-energy constant `a` and per-cycle energy `E_cycle` at the three fixed tuples (a multi-deck phase goes to the batch fleet as one `klt sim` request; `--no-write` records nothing).
-Run `python3 -m harness.sampler_aperture` to characterize the sampler cell's paired setup and hold, its resolution window `A_s`, its energy and the loaded ring period `T_0` at the three fixed tuples (the same fleet routing; `--no-write` records nothing).
+Run `python3 -m harness.sampler_aperture` to characterize the sampler cell's paired setup and hold, its resolution window `A_s`, its energy and the loaded ring period `T_0` at the three fixed tuples (the same fleet routing; `--no-write` records nothing). `--mismatch` runs the bench's mismatch mode instead (issue #68): seeded local-mismatch draws of the sampler's devices, each window found by a bracketing search, with a mismatch-off control and an `mm_ok = 0` negative control.
 
 ## Checks
 

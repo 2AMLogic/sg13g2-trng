@@ -11,8 +11,14 @@ layout and no spec row stands behind it yet.
 
 | Subcircuit | What it is |
 |---|---|
-| `sro_cell in out vdd` | The delay cell: one `sg13_lv` inverter with a weak nMOS in series with its pull-down and a weak pMOS in series with its pull-up |
-| `sro_ring out vdd PARAMS: na=0 nt=2p` | Five `sro_cell` in a loop, one noise source per node |
+| `sro_cell in out vdd PARAMS: mm_ok=1` | The delay cell: one `sg13_lv` inverter with a weak nMOS in series with its pull-down and a weak pMOS in series with its pull-up |
+| `sro_ring out vdd PARAMS: na=0 nt=2p mm_ok=1` | Five `sro_cell` in a loop, one noise source per node |
+
+`mm_ok` (default 1, the PDK's own) reaches every device: under a `*_mismatch`
+model section 1 lets each device draw its local-mismatch values and 0 holds
+them at nominal. The sampler-aperture bench's mismatch mode
+([`sim/sampler-aperture/`](../../sim/sampler-aperture/), issue #68) passes 0,
+so the window spread it measures is the sampler's alone.
 
 ## Device sizes and the reason for each
 

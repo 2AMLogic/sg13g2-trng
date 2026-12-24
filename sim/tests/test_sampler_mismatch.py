@@ -1,0 +1,899 @@
+#!/usr/bin/env python3
+"""Hermetic tests for the sampler-aperture bench's mismatch mode (issue #68).
+
+``harness.sampler_mismatch`` (the bracketing search, the draw-set digests,
+the campaign and its record) is exercised on synthetic waveforms with a
+window that moves with the seed, a fake PDK, an injected simulator that
+answers seeded decks with a seed acknowledgement and an expanded listing,
+and an injected fleet: no ngspice, no ``klt``, no PDK install, no network.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import random
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SIM_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SIM_DIR))
+sys.path.append(str(Path(__file__).resolve().parent))
+
+import _fake_pdk  # noqa: E402
+import test_sampler_aperture as base  # noqa: E402
+
+import harness.runner as runner  # noqa: E402
+import harness.sampler_aperture as bench_mod  # noqa: E402
+import harness.sampler_mismatch as mm  # noqa: E402
+from harness import klt_request, report as report_mod  # noqa: E402
+
+PS = 1e-12
+BENCH_PATH = SIM_DIR / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
+#: The synthetic control record: the synthetic sampler's true windows as the
+#: nominal bench measures them (test_sampler_aperture).
+CONTROL_WINDOWS = {"up": (-41 * PS, -15 * PS), "down": (40 * PS, 56 * PS)}
+#: The synthetic sampler's true bounds (half a picosecond off the grid).
+TRUE_BOUNDS = {"up": (base.B_UP, base.H_UP), "down": (base.B_DOWN, base.H_DOWN)}
+BASE_SEED = 68000
+
+
+def sampler_devices():
+    """The sampler's device instances and flavours, in netlist order."""
+    out = []
+    for line in (SIM_DIR.parent / "design" / "sampler" / "sampler.sp").read_text().splitlines():
+        if line.startswith("X"):
+            words = line.split()
+            model = next(w for w in words if w.startswith("sg13_lv_"))
+            out.append((words[0].lower(), model.split("_")[2]))
+    return out
+
+
+def ring_devices():
+    out = []
+    for cell in range(1, 6):
+        for name, flavour in (("xmn", "nmos"), ("xmsn", "nmos"), ("xmp", "pmos"), ("xmsp", "pmos")):
+            out.append((f"x{cell}", name, flavour))
+    return out
+
+
+def shift(seed: int) -> tuple[float, float]:
+    """How a seed moves the synthetic sampler's true window: the setup
+    bound by the first value, the hold bound by the second."""
+    return ((seed % 5) - 2) * 6 * PS, ((seed * 3) % 4 - 1) * 5 * PS
+
+
+def true_bounds(seed, s_mm: int, direction: str):
+    b, h = TRUE_BOUNDS[direction]
+    if seed is None or s_mm == 0:
+        return (b, h)
+    s1, s2 = shift(seed)
+    return (b + s1, h + s2)
+
+
+def true_window(seed, s_mm: int, direction: str):
+    """The ``(last clean capture, first clean hold)`` a 1 ps grid gives."""
+    b, h = true_bounds(seed, s_mm, direction)
+    return (b - 0.5 * PS, h + 0.5 * PS)
+
+
+def _draw(rng, w, l, sigma_w, sigma_l, dv, fu, on):
+    if not on:
+        return w, l, 0.0, 1.0
+    return (
+        w + rng.gauss(0, sigma_w),
+        l + rng.gauss(0, sigma_l),
+        rng.gauss(0, dv),
+        1.0 + rng.gauss(0, fu),
+    )
+
+
+def expanded_listing(seed, s_mm: int, ring_mm: int) -> list[str]:
+    """What ``listing e`` prints for a seeded deck: a per-instance ``.model``
+    card before every device, the ring's and the sampler's device cards with
+    the draws the seed and the two ``mm_ok`` values allow, then ``.end``."""
+    rng = random.Random(seed)
+    cards = []
+    for cell, name, flavour in ring_devices():
+        w = {"xmn": 0.15e-6, "xmsn": 0.15e-6, "xmp": 0.30e-6, "xmsp": 0.15e-6}[name]
+        l = 0.50e-6 if name in ("xmsn", "xmsp") else 0.15e-6
+        w, l, dv, fu = _draw(rng, w, l, 4e-9, 2e-9, 0.0039, 0.005, bool(ring_mm))
+        cards.append(
+            f"n.xr.{cell}.{name}.nsg13_lv_{flavour} xr.n1 xr.n2 xr.sn 0 "
+            f"xr.{cell}.{name}:sg13g2_lv_{flavour}_psp w={w:.15e} l={l:.15e} "
+            "nf=1.000000000000000e+00 mult=1.000000000000000e+00 "
+            "ngcon=2 delvto="
+            f"{dv:.15e} factuo={fu:.15e}   "
+        )
+    for name, flavour in sampler_devices():
+        w, l = (0.15e-6, 0.15e-6) if flavour == "nmos" else (0.30e-6, 0.15e-6)
+        w, l, dv, fu = _draw(rng, w, l, 4e-9, 2e-9, 0.0039, 0.0033, bool(s_mm))
+        cards.append(
+            f"n.xs.{name}.nsg13_lv_{flavour} xs.a xs.b 0 qvdd "
+            f"xs.{name}:sg13g2_lv_{flavour}_psp w={w:.15e} l={l:.15e} "
+            "nf=1.000000000000000e+00 mult=1.000000000000000e+00 "
+            "ngcon=2 delvto="
+            f"{dv:.15e} factuo={fu:.15e}   "
+        )
+    lines = [f"   {i} : .model xr.x{i % 5 + 1}.xmn:sg13g2_lv_nmos_psp psp103va type=+1 level=103.60"
+             for i in range(1, 400)]
+    number = 700
+    for card in cards:
+        lines.append(f"   {number + 3} : .model xs.x:sg13g2_lv_nmos_psp psp103va")
+        lines.append(f"   {number + 4} : {card}")
+        number += 7
+    lines.append(f"   {number} : .end")
+    return lines
+
+
+def seeded_log(seed, s_mm, ring_mm, measures, values) -> str:
+    text = "synthetic log\n"
+    if seed is not None:
+        text += f"Seed value for random number generator is set to {seed}\n"
+        text += "\n".join(expanded_listing(seed, s_mm, ring_mm)) + "\n"
+    return text + base.measure_lines(measures, values)
+
+
+def fake_run_point(lost_seed=None, wander=None):
+    """A ``run_point`` whose sampler moves its window with the seed.
+
+    ``lost_seed`` names a seed whose probe decks at nominal offset 0 report
+    another draw (a digest that differs from the reference's); ``wander``
+    maps a seed to an extra shift of its window (to push it off the grid).
+    """
+
+    def run_point(
+        tb, pdk, point, workdir, timeout_s=None, num_threads=None, extra_subckts=None, seed=None,
+        *, freeze_fragment=False,
+    ):
+        workdir = Path(workdir)
+        staged = runner.stage_point(
+            tb, pdk, point, workdir, num_threads=num_threads, extra_subckts=extra_subckts,
+            seed=seed, freeze_fragment=freeze_fragment,
+        )
+        kind = base.kind_of(tb)
+        direction = "up" if tb.params.get("old") == 0 else ("down" if "old" in tb.params else "")
+        t_data = base.data_edge(direction) if direction else None
+        s_mm, ring_mm = tb.params.get("s_mm", 1), tb.params.get("ring_mm", 1)
+        bounds = None
+        if kind == "sweep":
+            b, h = true_bounds(seed, s_mm, direction)
+            extra = wander(seed) if wander and s_mm else 0.0
+            bounds = (b + extra, h + extra)
+        t, vectors, values = base.synthetic(
+            kind, tb.params, tb.analyses[0], point.vdd, direction, t_data, bounds
+        )
+        (workdir / "wave.txt").write_text(base.wave_text(t, vectors))
+        report_seed = seed
+        if (
+            lost_seed is not None
+            and seed == lost_seed
+            and s_mm
+            and kind == "sweep"
+            and abs(tb.params["t_clk"] - t_data) < 1e-15
+        ):
+            report_seed = seed + 1
+        staged.log_path.write_text(seeded_log(report_seed, s_mm, ring_mm, tb.measure, values))
+        return runner.PointResult(
+            point=point,
+            status="ok",
+            measurements={n: values[n] for n in tb.measure},
+            **staged.refs,
+            seconds=0.5,
+            seed=seed,
+            draw_set=tuple(mm_run_set(report_seed, s_mm, ring_mm)) if seed is not None else (),
+        )
+
+    return run_point
+
+
+def mm_run_set(seed, s_mm, ring_mm):
+    return tuple(
+        card for line in expanded_listing(seed, s_mm, ring_mm)
+        if (card := line.split(" : ", 1)[1]).startswith("n.")
+    )
+
+
+class SeededFleet(base.FakeFleet):
+    """Answers like ``klt sim`` for seeded decks: each unit's stdout carries
+    the seed acknowledgement and the expanded listing, and each sweep deck's
+    window moves with its seed."""
+
+    def __init__(self):
+        super().__init__()
+        self.seeds = {}
+
+    def __call__(self, request_path, *, backend, outdir, capacity_wait_s, pdk_root=None):
+        request_path, outdir = Path(request_path), Path(outdir)
+        outdir.mkdir(parents=True, exist_ok=True)
+        request = json.loads(request_path.read_text())
+        self.calls.append(request)
+        self.backends.append(backend)
+        self.pdk_roots.append(pdk_root)
+        self.outdirs.append(outdir)
+        units = []
+        for deck in request["decks"]:
+            unit_id = deck["id"]
+            unit_dir = outdir / unit_id
+            unit_dir.mkdir()
+            text = (request_path.parent / deck["deck"]).read_text()
+            seed = next((int(m) for m in re.findall(r"^\.options seed=(\d+)", text, re.M)), None)
+            kind, params, tran, measures, direction = base.parse_deck(text)
+            t_data = base.data_edge(direction) if direction else None
+            bounds = true_bounds(seed, params["s_mm"], direction) if kind == "sweep" else None
+            t, vectors, values = base.synthetic(
+                kind, params, tran, params["vdd_val"], direction, t_data, bounds
+            )
+            (unit_dir / "stdout.bin").write_text(
+                seeded_log(seed, params["s_mm"], params["ring_mm"], measures, values)
+            )
+            (unit_dir / "stderr.bin").write_text("")
+            for name in deck.get("outputs", []):
+                (unit_dir / name).write_text(base.wave_text(t, vectors))
+            units.append(
+                {
+                    "id": unit_id,
+                    "deck": deck["deck"],
+                    "duration_s": 1.0,
+                    "status": "pass",
+                    "exit_code": 0,
+                    "timed_out": False,
+                    "deck_sha256": hashlib.sha256(text.encode()).hexdigest(),
+                    "stdout": f"{unit_id}/stdout.bin",
+                    "stderr": f"{unit_id}/stderr.bin",
+                    "outputs": list(deck.get("outputs", [])),
+                    "missing_outputs": [],
+                    "diagnostics": [],
+                }
+            )
+        report = {
+            "status": "pass",
+            "backend": backend,
+            "units": units,
+            "environment": {
+                "engine_version": "47",
+                "klt_version": "0.10.11.dev",
+                "remote": {
+                    "job_id": "job-mm",
+                    "capacity_wait": {"requested_s": capacity_wait_s},
+                    "worker_environment": {
+                        "pdk": {"variant": "ihp-sg13g2", "install": {"version": "0.3.0"}}
+                    },
+                },
+            },
+        }
+        (outdir / klt_request.REPORT_FILENAME).write_text(json.dumps(report))
+        return report
+
+
+def make_sim(root: Path, *, draws=3, control_draws=2) -> Path:
+    """A temporary copy of the experiment configured for the synthetic
+    sampler's control windows."""
+    sim = root / "sim"
+    (sim / bench_mod.EXPERIMENT).mkdir(parents=True)
+    shutil.copytree(SIM_DIR / bench_mod.EXPERIMENT / "testbench", sim / bench_mod.EXPERIMENT / "testbench")
+    shutil.copytree(SIM_DIR.parent / "design", root / "design")
+    bench_path = sim / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
+    raw = json.loads(bench_path.read_text())
+    raw["sweep"].update(lo_s=-6.0e-11, hi_s=6.0e-11)
+    raw["mismatch"].update(
+        control_record="synthetic-control",
+        control_windows_s={
+            name: {d: list(w) for d, w in CONTROL_WINDOWS.items()}
+            for name in ("nominal", "slow_hot_low", "fast_cold_high")
+        },
+        draws=draws,
+        control_draws=control_draws,
+        base_seed=BASE_SEED,
+    )
+    bench_path.write_text(json.dumps(raw))
+    shutil.copy(SIM_DIR / "pdk.json", sim / "pdk.json")
+    shutil.copy(SIM_DIR / "toolchain.json", sim / "toolchain.json")
+    return sim
+
+
+INJECTIONS = dict(
+    which=lambda name: f"/fake/bin/{name}",
+    osdi_support=lambda: (True, "fake osdi"),
+    ngspice_version=lambda: "ngspice-47",
+)
+
+
+# ---------------------------------------------------------------------------
+# the search on its own
+# ---------------------------------------------------------------------------
+
+
+def probe(nominal, cls, new_bit, offset=None):
+    """A probe of a given class at a nominal offset."""
+    off = nominal if offset is None else offset
+    if cls == "new":
+        return bench_mod.Point(off, new_bit, 300e-12, nominal_offset_s=nominal, q_valid=True)
+    if cls == "old":
+        return bench_mod.Point(off, 1 - new_bit, 300e-12, nominal_offset_s=nominal, q_valid=True)
+    if cls == "slow":
+        return bench_mod.Point(off, new_bit, 900e-12, nominal_offset_s=nominal, q_valid=True)
+    return bench_mod.Point(off, None, None, nominal_offset_s=nominal)
+
+
+def true_class(offset, lo, hi, new_bit):
+    return "new" if offset < lo else ("old" if offset >= hi else "slow")
+
+
+class SearchTests(unittest.TestCase):
+    def search(self, lo=24.5 * PS, hi=25 * PS):
+        return mm.WindowSearch(
+            new_bit=1,
+            control_lo_s=24.035 * PS,
+            control_hi_s=25.04 * PS,
+            prior_s=40 * PS,
+            coarse_step_s=10 * PS,
+            search_step_s=1 * PS,
+        ), lo, hi
+
+    def answer(self, search, lo, hi):
+        """Probe every offset the search asks for against a monotone truth."""
+        rounds = 0
+        while True:
+            offsets = search.next_offsets()
+            if not offsets:
+                return rounds
+            rounds += 1
+            for off in offsets:
+                search.add(probe(off, true_class(off, lo, hi, 1), 1))
+            self.assertLessEqual(rounds, mm.search_round_cap(10 * PS, 1 * PS))
+
+    def test_a_window_at_the_control_position_converges_in_four_rounds(self):
+        search, lo, hi = self.search()
+        self.assertAlmostEqual(search.coarse[0], -16 * PS)
+        self.assertEqual(len(search.coarse), 10)
+        self.assertEqual(self.answer(search, lo, hi), 4)
+        r = search.result()
+        self.assertTrue(r["resolved"], r["failure"])
+        self.assertAlmostEqual(r["last_clean_capture_nominal_s"], 24 * PS)
+        self.assertAlmostEqual(r["first_clean_hold_nominal_s"], 25 * PS)
+        self.assertAlmostEqual(r["aperture_s"], 1 * PS)
+        self.assertEqual(r["n_probes"], 10 + 3)
+        self.assertEqual(r["nominal_clk_to_q_s"], 300 * PS)
+        self.assertEqual(r["clk_to_q_limit_s"], 600 * PS)
+        self.assertEqual([p["clean"] for p in r["probes"] if p["nominal_offset_s"] >= 20 * PS],
+                         ["new"] + ["old"] * 8)
+
+    def test_a_moved_and_widened_window_is_found_on_the_grid(self):
+        for lo, hi in ((-9.5 * PS, 31.5 * PS), (12.3 * PS, 13.4 * PS), (61.2 * PS, 66.9 * PS)):
+            with self.subTest(lo=lo, hi=hi):
+                search, _, _ = self.search()
+                self.answer(search, lo, hi)
+                r = search.result()
+                self.assertTrue(r["resolved"], r["failure"])
+                self.assertAlmostEqual(r["last_clean_capture_nominal_s"], (math.ceil(lo / PS) - 1) * PS)
+                self.assertAlmostEqual(r["first_clean_hold_nominal_s"], math.ceil(hi / PS) * PS)
+                self.assertAlmostEqual(r["aperture_s"], (math.ceil(hi / PS) - math.ceil(lo / PS) + 1) * PS)
+                self.assertAlmostEqual(r["centre_s"], (math.ceil(lo / PS) - 1 + math.ceil(hi / PS)) / 2 * PS)
+
+    def test_the_nominal_clock_to_q_is_the_fastest_coarse_capture(self):
+        search, _, _ = self.search()
+        for off in search.coarse:
+            cls = true_class(off, 24 * PS, 25 * PS, 1)
+            p = probe(off, cls, 1)
+            if off == -16 * PS:
+                p.clk_to_q_s = 310 * PS  # a slow first probe does not set the limit
+            search.add(p)
+        self.assertEqual(search.nominal_clk_to_q_s, 300 * PS)
+
+    def test_no_capture_no_hold_and_non_monotone_grids_are_refused(self):
+        cases = {
+            "no clean capture": lambda i: "old",
+            "no clean hold": lambda i: "new",
+            "at or beyond a clean hold": lambda i: "new" if i < 3 else ("old" if i == 3 else ("new" if i == 4 else "old")),
+            "an unresolved offset below the last clean capture": lambda i: ("new", "slow", "new", "slow", "old")[min(i, 4)],
+            "an unresolved offset above the first clean hold": lambda i: "new" if i < 2 else ("slow" if i in (2, 3, 5) else "old"),
+            "never settles": lambda i: "unresolved",
+            "no clean hold of the old value within the resolution limit": lambda i: "slow",
+        }
+        for reason, classes in cases.items():
+            with self.subTest(reason=reason):
+                search, _, _ = self.search()
+                for i, off in enumerate(search.coarse):
+                    search.add(probe(off, classes(i), 1))
+                self.assertTrue(search.done)
+                r = search.result()
+                self.assertFalse(r["resolved"])
+                self.assertIn(reason, r["failure"])
+                self.assertEqual(search.next_offsets(), [])
+                if reason == "never settles":
+                    self.assertEqual(len(r["unresolved_offsets_s"]), 10)
+
+    def test_an_unresolved_probe_inside_the_window_is_counted_not_dropped(self):
+        search, _, _ = self.search()
+        rounds = 0
+        while not search.done:
+            offsets = search.next_offsets()
+            for off in offsets:
+                cls = true_class(off, 24 * PS, 25 * PS, 1)
+                search.add(probe(off, "unresolved" if off == 24.4 * PS else cls, 1))
+            rounds += 1
+        # a 1 ps grid never probes 24.4 ps, so this search resolves cleanly
+        self.assertTrue(search.resolved)
+
+    def test_a_failed_deck_ends_the_search_with_the_reason(self):
+        search, _, _ = self.search()
+        search.fail("a probe deck failed: x is not ok")
+        self.assertTrue(search.done)
+        self.assertIn("probe deck failed", search.result()["failure"])
+
+    def test_the_coarse_round_judges_once_every_probe_is_in(self):
+        search, _, _ = self.search()
+        search.add(probe(search.coarse[0], "new", 1))
+        self.assertEqual(search.status, "coarse")
+        self.assertEqual(search.limit_s, None)
+
+
+class DrawSetTests(unittest.TestCase):
+    def test_the_digest_covers_the_sampler_cards_only(self):
+        cards = mm_run_set(7, 1, 0)
+        self.assertEqual(len(cards), 48)
+        self.assertEqual(len(mm.sampler_cards(cards)), 28)
+        self.assertEqual(len(mm.ring_cards(cards)), 20)
+        self.assertEqual(mm.draw_digest(cards), runner.draw_set_sha256(mm.sampler_cards(cards)))
+        self.assertNotEqual(mm.draw_digest(mm_run_set(7, 1, 0)), mm.draw_digest(mm_run_set(8, 1, 0)))
+        self.assertEqual(mm.draw_digest(mm_run_set(7, 0, 0)), mm.draw_digest(mm_run_set(9, 0, 0)))
+
+    def test_the_ring_is_checked_for_nominal_cards(self):
+        self.assertTrue(mm.ring_at_nominal(mm_run_set(7, 1, 0)))
+        self.assertFalse(mm.ring_at_nominal(mm_run_set(7, 1, 1)))
+        self.assertIsNone(mm.ring_at_nominal(mm.sampler_cards(mm_run_set(7, 1, 0))))
+
+    def test_the_retained_log_drops_only_the_model_cards(self):
+        text = seeded_log(68001, 1, 0, {"t_end_s"}, {"t_end_s": 1e-8})
+        trimmed = mm.trim_seed_log(text)
+        self.assertIn("Seed value for random number generator is set to 68001", trimmed)
+        self.assertEqual(len(runner.expanded_devices(trimmed)), 48)
+        self.assertNotIn(" : .model ", trimmed)
+        self.assertIn("m_t_end_s = 1.0000000000e-08", trimmed)
+        self.assertIn(".model cards of the expanded listing dropped", trimmed)
+        self.assertEqual(mm.trim_seed_log("a\nb\n"), "a\nb\n")
+
+    def test_spread_and_cap(self):
+        self.assertEqual(mm.spread([]), {"n": 0})
+        self.assertEqual(mm.spread([1.0, 3.0]), {"n": 2, "min": 1.0, "median": 2.0, "mean": 2.0, "max": 3.0, "span": 2.0})
+        self.assertEqual(mm.search_round_cap(10 * PS, 1 * PS), 6)
+        self.assertEqual(mm.search_round_cap(8 * PS, 1 * PS), 5)
+        self.assertEqual(mm.within_step(1.0 * PS, 1.9 * PS, 1 * PS), True)
+        self.assertEqual(mm.within_step(1.0 * PS, 2.1 * PS, 1 * PS), False)
+
+    def test_coarse_grid_reaches_the_prior_beyond_both_control_boundaries(self):
+        grid = bench_mod.coarse_search_offsets(24.035 * PS, 25.04 * PS, 40 * PS, 10 * PS, 1 * PS)
+        self.assertEqual(grid[0], -16 * PS)
+        self.assertEqual(grid[-1], 74 * PS)
+        self.assertTrue(all(abs(b - a - 10 * PS) < 1e-20 for a, b in zip(grid, grid[1:])))
+        self.assertEqual(grid[4], 24 * PS)
+        grid = bench_mod.coarse_search_offsets(3.025 * PS, 5.026 * PS, 40 * PS, 10 * PS, 1 * PS)
+        self.assertEqual(grid[0], -37 * PS)
+        self.assertEqual(grid[-1], 53 * PS)
+        grid = bench_mod.coarse_search_offsets(24 * PS, 36 * PS, 40 * PS, 5 * PS, 1 * PS)
+        self.assertEqual((grid[0], grid[-1], len(grid)), (-16 * PS, 79 * PS, 20))
+
+
+# ---------------------------------------------------------------------------
+# configuration
+# ---------------------------------------------------------------------------
+
+
+class ConfigTests(unittest.TestCase):
+    def test_the_committed_bench_carries_the_mismatch_section(self):
+        cfg = bench_mod.load_bench(BENCH_PATH).mismatch
+        self.assertIsNotNone(cfg)
+        self.assertEqual(cfg.control_record, "20261220-030837-0cbe769")
+        self.assertEqual(cfg.draws, 200)
+        self.assertEqual(cfg.base_seed, 68000)
+        self.assertEqual(cfg.search_step_s, 1 * PS)
+        self.assertEqual(cfg.coarse_step_s, 10 * PS)
+        self.assertEqual(cfg.prior_s, 40 * PS)
+        for (name, d), (lo, hi) in cfg.control_windows_s.items():
+            self.assertLess(lo, hi)
+            self.assertLess(hi - lo, 3 * PS, (name, d))  # the record's 1-2 ps windows
+        self.assertAlmostEqual(cfg.control_windows_s[("nominal", "up")][0] / PS, 24.035, places=2)
+
+    def copy(self, mutate):
+        raw = json.loads(BENCH_PATH.read_text())
+        mutate(raw)
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        root = Path(holder.name)
+        testbench = root / "sim" / bench_mod.EXPERIMENT / "testbench"
+        shutil.copytree(SIM_DIR / bench_mod.EXPERIMENT / "testbench", testbench)
+        shutil.copytree(SIM_DIR.parent / "design", root / "design")
+        path = testbench / bench_mod.BENCH_FILENAME
+        path.write_text(json.dumps(raw))
+        return path
+
+    def test_bad_sections_are_refused(self):
+        m = lambda r: r["mismatch"]  # noqa: E731
+        cases = {
+            "unknown key": lambda r: m(r).update(extra=1),
+            "missing key": lambda r: m(r).pop("prior_s"),
+            "more control draws than draws": lambda r: m(r).update(control_draws=300),
+            "no draws": lambda r: m(r).update(draws=0),
+            "blank record": lambda r: m(r).update(control_record=" "),
+            "window missing": lambda r: m(r)["control_windows_s"].pop("nominal"),
+            "direction missing": lambda r: m(r)["control_windows_s"]["nominal"].pop("down"),
+            "window not a pair": lambda r: m(r)["control_windows_s"]["nominal"].update(up=[1e-11]),
+            "window reversed": lambda r: m(r)["control_windows_s"]["nominal"].update(up=[2.5e-11, 2.4e-11]),
+            "step below a picosecond": lambda r: m(r).update(search_step_s=0.5e-12),
+            "coarse step off the grid": lambda r: m(r).update(coarse_step_s=3e-12),
+            "prior off the coarse grid": lambda r: m(r).update(prior_s=15e-12),
+            "prior shorter than a step": lambda r: m(r).update(prior_s=5e-12, coarse_step_s=10e-12),
+            "seed out of range": lambda r: m(r).update(base_seed=2**31 - 1),
+            "fractional seed": lambda r: m(r).update(base_seed=1.5),
+        }
+        for label, mutate in cases.items():
+            with self.subTest(label):
+                with self.assertRaises(bench_mod.BenchError):
+                    bench_mod.load_bench(self.copy(mutate))
+
+    def test_a_bench_without_the_section_still_loads(self):
+        path = self.copy(lambda r: r.pop("mismatch"))
+        self.assertIsNone(bench_mod.load_bench(path).mismatch)
+
+
+# ---------------------------------------------------------------------------
+# the whole campaign on synthetic waveforms
+# ---------------------------------------------------------------------------
+
+
+class CampaignTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.sim = make_sim(self.root, draws=3, control_draws=2)
+        self.variant = _fake_pdk.write_fake_pdk(self.root)
+        self.env = _fake_pdk.env(self.variant)
+        self.env.__enter__()
+        self.seeds = [BASE_SEED + k for k in (1, 2, 3)]
+
+    def tearDown(self):
+        self.env.__exit__()
+        self.tmp.cleanup()
+
+    def _run(self, backend="local", **kwargs):
+        injections = dict(INJECTIONS, run_point=fake_run_point())
+        injections.update(kwargs)
+        return bench_mod.run_bench(
+            self.sim, self.root / "scratch", backend=backend, mismatch=True, **injections
+        )
+
+    def _text(self, report):
+        path = self.sim / bench_mod.EXPERIMENT / "records" / f"{report['record_id']}.md"
+        self.assertTrue(path.is_file())
+        return path.read_text()
+
+    def test_each_draws_window_is_found_and_the_controls_hold(self):
+        report = self._run(no_write=True, tuples="nominal")
+        self.assertEqual(report["status"], "pass", report.get("reason"))
+        self.assertEqual(report["mode"], "mismatch")
+        self.assertEqual(report["campaign"]["draws_per_tuple"], 3)
+        self.assertEqual(report["campaign"]["seeds"], self.seeds)
+        self.assertEqual(report["campaign"]["control_seeds"], self.seeds[:2])
+        self.assertEqual([c["name"] for c in report["checks"] if not c["pass"]], [])
+        self.assertEqual(len(report["tuples"]), 1)
+        for r in report["tuples"]:
+            with self.subTest(r["tuple"]):
+                self.assertEqual(r["mismatch_section"], f"mos_{r['corner']}_mismatch")
+                for d in ("up", "down"):
+                    ctl = r["control"]["windows"][d]
+                    self.assertTrue(ctl["resolved"], ctl["failure"])
+                    self.assertAlmostEqual(ctl["last_clean_capture_nominal_s"], CONTROL_WINDOWS[d][0])
+                    self.assertAlmostEqual(ctl["first_clean_hold_nominal_s"], CONTROL_WINDOWS[d][1])
+                    self.assertAlmostEqual(
+                        (ctl["last_clean_capture_offset_s"] + ctl["first_clean_hold_offset_s"]) / 2,
+                        sum(CONTROL_WINDOWS[d]) / 2, delta=1e-15,
+                    )
+                for d in ("up", "down"):
+                    s = r["summary"]["per_direction"][d]
+                    self.assertEqual((s["n_resolved"], s["n_unresolved"]), (3, 0))
+                    widths = {draw["seed"]: draw[d]["aperture_s"] for draw in r["draws"]}
+                    self.assertEqual(min(widths.values()), s["width"]["min"])
+                    self.assertEqual(max(widths.values()), s["width"]["max"])
+                    self.assertEqual(s["worst"]["seed"], max(widths, key=widths.get))
+                for draw in r["draws"]:
+                    for d in ("up", "down"):
+                        w = draw[d]
+                        self.assertTrue(w["resolved"], w["failure"])
+                        self.assertAlmostEqual(w["last_clean_capture_nominal_s"], true_window(draw["seed"], 1, d)[0])
+                        self.assertAlmostEqual(w["first_clean_hold_nominal_s"], true_window(draw["seed"], 1, d)[1])
+                    self.assertEqual(draw["digest"], mm.draw_digest(mm_run_set(draw["seed"], 1, 0)))
+                    self.assertAlmostEqual(draw["t0_loaded_s"], base.T_LOADED, places=18)
+                # the negative control: the same seeds, no draw, no spread
+                neg = r["negative_control"]
+                self.assertEqual(neg["seeds"], self.seeds[:2])
+                self.assertEqual(len(neg["digests"]), 1)
+                self.assertEqual(neg["digests"][0], mm.draw_digest(mm_run_set(self.seeds[0], 0, 0)))
+                for w in neg["windows"]:
+                    self.assertAlmostEqual(w["last_clean_capture_nominal_s"], true_window(w["seed"], 0, w["direction"])[0])
+                    self.assertAlmostEqual(w["first_clean_hold_nominal_s"], true_window(w["seed"], 0, w["direction"])[1])
+        per_tuple = [
+            "references_ok", "draw_set_consistent", "ring_without_mismatch",
+            "control_matches_record", "negative_control_no_spread", "searches_resolved",
+            "worst_window_within_sizing_law",
+        ]
+        self.assertEqual([c["name"] for c in report["checks"]], [f"{n}_nominal" for n in per_tuple])
+        self.assertEqual(report["campaign"]["draws_per_tuple"], 3)
+
+    def test_check_names_are_per_tuple(self):
+        report = self._run(no_write=True, tuples="nominal")
+        self.assertEqual([c["name"] for c in report["checks"]], [
+            "references_ok_nominal",
+            "draw_set_consistent_nominal",
+            "ring_without_mismatch_nominal",
+            "control_matches_record_nominal",
+            "negative_control_no_spread_nominal",
+            "searches_resolved_nominal",
+            "worst_window_within_sizing_law_nominal",
+        ])
+
+    def test_the_record_states_what_the_issue_requires(self):
+        report = self._run(tuples="nominal")
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        text = self._text(report)
+        for needle in (
+            "CHARACTERIZATION, not acceptance",
+            "does not replace the 1000-draw Monte Carlo",
+            "Devices that carry mismatch",
+            "the sampler's 28 `sg13_lv` devices",
+            "the ring's 20 devices sit in every deck with `mm_ok = 0`",
+            "Draws**: 3 per tuple, seed = 68000 + k",
+            "Statistical convention",
+            ".options seed=<N> seedinfo",
+            "draw-set digest is the sha256 of the sampler's 28 device cards",
+            "Search**: a bracketing search per draw and data direction on a 1 ps grid",
+            "one round at 10 ps from 40 ps below",
+            "Resolution rule",
+            "2 x that",
+            "placed by that draw's own reference deck's data edge",
+            "Retention",
+            "Not bracketed** (counted, not dropped): none",
+            "Negative control** (`mm_ok = 0`, seeds 68001, 68002): 1 draw-set digest",
+            "Spread `up`** over 3 resolved draws",
+            "the widest union window of the campaign is seed",
+            "at that draw's own loaded `T_0`",
+            "mos_tt_mismatch",
+            "design/sampler/sampler.sp",
+            "design/starved-ring/sro_ring.sp",
+            "tt_mismatch (statistical)",
+        ):
+            self.assertIn(needle, text)
+        for seed in self.seeds:
+            self.assertIn(f"| {seed} | `{mm.draw_digest(mm_run_set(seed, 1, 0))[:16]}` |", text)
+        self.assertNotIn("**FAIL**", text)
+        self.assertIn("seed 68001, draw set sha256", text)
+        bundle = self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"]
+        self.assertFalse((bundle / "INCOMPLETE").exists())
+        units = bundle / "units"
+        decks = sorted(p.name for p in units.glob("*.spice"))
+        # one control, two negative-control and three draw references; no probe deck
+        self.assertEqual(len(decks), 6)
+        self.assertIn("tt-ctl_25c_1.20v.spice", decks)
+        self.assertIn("tt_mismatch-d003_25c_1.20v_seed68003.spice", decks)
+        self.assertNotIn("tt_mismatch-d004_25c_1.20v_seed68004.spice", decks)
+        self.assertIn("tt_mismatch-mm0-n002_25c_1.20v_seed68002.spice", decks)
+        self.assertFalse(any("-s" in d and "-s1-" in d for d in decks))
+        log = (units / "tt_mismatch-d001_25c_1.20v_seed68001.log").read_text()
+        self.assertIn("Seed value for random number generator is set to 68001", log)
+        self.assertNotIn(" : .model ", log)
+        self.assertEqual(len(runner.expanded_devices(log)), 48)
+        self.assertLess((units / "tt_mismatch-d001_25c_1.20v_seed68001.log").stat().st_size, 40_000)
+        evidence = json.loads((bundle / "evidence" / mm.EVIDENCE_NAME).read_text())
+        self.assertEqual(evidence["mode"], "mismatch")
+        self.assertEqual(evidence["campaign"]["probe_decks"], len(evidence["probe_decks"]))
+        self.assertTrue(all(p["digest_ok"] for p in evidence["probe_decks"] if p["kind"] != "control"))
+        self.assertTrue(all(p["digest_ok"] is None for p in evidence["probe_decks"] if p["kind"] == "control"))
+        seeded = [p for p in evidence["probe_decks"] if p["kind"] == "draw"]
+        by_seed = {}
+        for p in seeded:
+            by_seed.setdefault(p["seed"], set()).add(p["digest"])
+        self.assertEqual({k: len(v) for k, v in by_seed.items()}, {s: 1 for s in self.seeds})
+        self.assertIn(evidence["resolution_rule"], text)
+        self.assertEqual(evidence["retention"], mm.retention_note(f"corners/{report['record_id']}/evidence"))
+        self.assertIn(f"`corners/{report['record_id']}/evidence/{mm.EVIDENCE_NAME}`", text)
+        self.assertEqual(
+            [d["phase"] for d in evidence["dispatches"]][:2], ["reference", "search1"]
+        )
+        self.assertTrue(all(d["phase"].startswith("search") for d in evidence["dispatches"][1:]))
+
+    def test_the_same_seeds_give_the_same_windows(self):
+        first = self._run(no_write=True, tuples="nominal")
+        second = self._run(no_write=True, tuples="nominal")
+        self.assertEqual(first["status"], "pass", first.get("reason"))
+        self.assertEqual(first["tuples"], second["tuples"])
+
+    def test_a_draw_outside_the_grid_is_counted_and_listed_not_dropped(self):
+        far = self.seeds[1]
+        report = self._run(
+            no_write=True, tuples="nominal",
+            run_point=fake_run_point(wander=lambda s: 150 * PS if s == far else 0.0),
+        )
+        self.assertEqual(report["status"], "fail")
+        failed = [c["name"] for c in report["checks"] if not c["pass"]]
+        self.assertEqual(failed, ["searches_resolved_nominal"])
+        r = report["tuples"][0]
+        self.assertEqual(r["summary"]["per_direction"]["up"]["n_unresolved"], 1)
+        self.assertEqual(r["summary"]["per_direction"]["up"]["n_resolved"], 2)
+        self.assertEqual(len(r["draws"]), 3)
+        gone = next(d for d in r["draws"] if d["seed"] == far)
+        for d in ("up", "down"):
+            self.assertFalse(gone[d]["resolved"])
+            self.assertIn("no clean hold", gone[d]["failure"])
+        detail = next(c["detail"] for c in r["checks"] if c["name"] == "searches_resolved_nominal")
+        self.assertIn("4 of 6 draw searches resolved", detail)
+        self.assertIn(f"seed {far} up not resolved: no clean hold", detail)
+        # the worst-window comparison still runs on the draws that resolved
+        self.assertTrue(next(c for c in r["checks"] if c["name"].startswith("worst_window"))["pass"])
+
+    def test_a_probe_with_another_draw_set_fails_the_consistency_check(self):
+        report = self._run(no_write=True, tuples="nominal", run_point=fake_run_point(lost_seed=self.seeds[0]))
+        failed = [c["name"] for c in report["checks"] if not c["pass"]]
+        self.assertEqual(failed, ["draw_set_consistent_nominal"])
+        detail = next(c["detail"] for c in report["tuples"][0]["checks"] if c["name"] == "draw_set_consistent_nominal")
+        self.assertIn("tt_mismatch-s", detail)
+
+    def test_a_ring_left_to_draw_fails_its_check(self):
+        real = fake_run_point()
+        orig = mm.DRAW_MM
+        try:
+            mm.DRAW_MM = {"ring_mm": 1, "s_mm": 1}
+            report = self._run(no_write=True, tuples="nominal", run_point=real)
+        finally:
+            mm.DRAW_MM = orig
+        failed = [c["name"] for c in report["checks"] if not c["pass"]]
+        self.assertEqual(failed, ["ring_without_mismatch_nominal"])
+
+    def test_a_failed_reference_leaves_its_searches_unplaced(self):
+        real = fake_run_point()
+        broken = self.seeds[1]
+
+        def one_bad_reference(tb, pdk, point, workdir, **kwargs):
+            result = real(tb, pdk, point, workdir, **kwargs)
+            if base.kind_of(tb) == "ref" and f"seed{broken}" in point.corner_id and "mm0" not in point.corner_id:
+                # the deck's own mean supply current no longer agrees with its waveform
+                result.measurements["i_tracking_a"] = -1.0e-3
+            return result
+
+        report = self._run(no_write=True, tuples="nominal", run_point=one_bad_reference)
+        failed = [c["name"] for c in report["checks"] if not c["pass"]]
+        self.assertIn("references_ok_nominal", failed)
+        self.assertIn("searches_resolved_nominal", failed)
+        gone = next(d for d in report["tuples"][0]["draws"] if d["seed"] == broken)
+        self.assertIn("reference deck could not be read", gone["up"]["failure"])
+
+    def _assert_control_lost(self, report, reason):
+        """An unresolved control fails its checks and is stated in the record;
+        the draws, which do not depend on it, are all kept."""
+        self.assertEqual(report["status"], "fail", report.get("reason"))
+        checks = {c["name"]: c for c in report["checks"]}
+        for name in ("control_matches_record_nominal", "negative_control_no_spread_nominal"):
+            self.assertFalse(checks[name]["pass"], name)
+            self.assertIn(reason, checks[name]["detail"])
+        self.assertIn("control did not resolve", checks["negative_control_no_spread_nominal"]["detail"])
+        self.assertTrue(checks["searches_resolved_nominal"]["pass"])
+        self.assertIn(reason, self._text(report))
+
+    def test_an_unreadable_control_reference_fails_the_checks_not_the_run(self):
+        real = fake_run_point()
+
+        def bad_control_reference(tb, pdk, point, workdir, **kwargs):
+            result = real(tb, pdk, point, workdir, **kwargs)
+            if base.kind_of(tb) == "ref" and "seed" not in point.corner_id:
+                result.measurements["i_tracking_a"] = -1.0e-3
+            return result
+
+        report = self._run(tuples="nominal", run_point=bad_control_reference)
+        self._assert_control_lost(report, "reference deck could not be read")
+        self.assertIn("**Control reference** (mismatch off): not read", self._text(report))
+
+    def test_a_failed_control_probe_fails_the_checks_not_the_run(self):
+        real = fake_run_point()
+
+        def bad_control_probe(tb, pdk, point, workdir, **kwargs):
+            result = real(tb, pdk, point, workdir, **kwargs)
+            if base.kind_of(tb) == "sweep" and "seed" not in point.corner_id:
+                result.status = "failed"
+                result.message = "injected timeout"
+            return result
+
+        report = self._run(tuples="nominal", run_point=bad_control_probe)
+        self._assert_control_lost(report, "injected timeout")
+
+    def test_decks_carry_the_seed_the_section_and_the_mm_switches(self):
+        report = self._run(no_write=True, tuples="nominal")
+        self.assertEqual(report["status"], "pass", report.get("reason"))
+        hook = bench_mod.design_hook([p.read_text() for p in bench_mod.load_bench(BENCH_PATH).design_netlists])
+        pdk = bench_mod.sg13g2.find_sg13g2_pdk(self.sim)
+        bench = bench_mod.load_bench(self.sim / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME)
+        tup = bench.tuples[0]
+        jobs = mm.reference_jobs(bench, bench.mismatch, tup, self.seeds + [68004], self.seeds[:2])
+        self.assertEqual([j.group for j in jobs][:4], ["control", "n68001", "n68002", "d68001"])
+        self.assertEqual([j.retain for j in jobs], [True] * 7)
+        draw = jobs[3]
+        self.assertEqual((draw.group, draw.seed), ("d68001", 68001))
+        deck = runner.compose_deck(draw.tb, pdk, draw.point, extra_subckts=hook, seed=draw.seed)
+        self.assertIn("mos_tt_mismatch", deck)
+        self.assertIn(".options seed=68001 seedinfo", deck)
+        self.assertIn("listing e", deck)
+        self.assertIn(".param ring_mm=0", deck)
+        self.assertIn(".param s_mm=1", deck)
+        fragment = bench.fragments["ring"].read_text()
+        self.assertIn("Xr out vdd sro_ring mm_ok={ring_mm}", fragment)
+        self.assertIn("Xs out clk q qvdd sampler mm_ok={s_mm}", fragment)
+        self.assertIn("mm_ok={mm_ok}", deck)
+        self.assertIn("XCN3 c1 c0 0 0 sg13_lv_nmos w=0.30u l=0.15u ng=1 m=1 mm_ok={mm_ok}", deck)
+        control = runner.compose_deck(jobs[0].tb, pdk, jobs[0].point, extra_subckts=hook)
+        self.assertIn("mos_tt\n", control)
+        self.assertNotIn("seed=", control)
+        self.assertIn(".param ring_mm=1", control)
+        negative = runner.compose_deck(jobs[1].tb, pdk, jobs[1].point, extra_subckts=hook, seed=68001)
+        self.assertIn(".param s_mm=0", negative)
+        seeds = self.seeds + [68004]
+        streams = mm.streams_for(bench, bench.mismatch, tup, {g: {} for g in ("control", "n68001")}, seeds, self.seeds[:2])
+        probe_jobs = bench_mod.sweep_jobs(bench, tup, "up", 4.67e-9, [24 * PS], "s1", corner=streams[0].corner, seed=None, mm=bench_mod.NOMINAL_MM, retain=False)
+        draw_jobs = bench_mod.sweep_jobs(bench, tup, "up", 4.67e-9, [24 * PS], "s1", corner=streams[-1].corner, seed=68004, mm=mm.DRAW_MM, retain=False)
+        self.assertEqual(probe_jobs[0].point.corner_id, "tt-s1-up-p0024_25c_1.20v")
+        self.assertEqual(draw_jobs[0].point.corner_id, "tt_mismatch-s1-up-p0024_25c_1.20v_seed68004")
+        self.assertEqual((draw_jobs[0].retain, draw_jobs[0].seed), (False, 68004))
+
+    def test_rounds_go_to_the_fleet_as_one_request_each(self):
+        report = self._run(
+            backend=None, tuples="nominal", run_point=mock.Mock(side_effect=AssertionError("fleet")),
+            submitter=SeededFleet(),
+        )
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(
+            [d["phase"] for d in report["_dispatches"]][:2], ["reference", "search1"]
+        )
+        requests = sorted(
+            (self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"] / "units").glob("*-klt-request.json")
+        )
+        counts = {p.name: len(json.loads(p.read_text())["decks"]) for p in requests}
+        self.assertEqual(counts["reference-klt-request.json"], 6)
+        # every stream (2 control, 4 negative-control, 6 draw) probes its whole
+        # coarse grid in round 1 (12 offsets for `up`, 11 for `down`), then at
+        # most two midpoints per stream per halving round.
+        self.assertEqual(counts["search1-klt-request.json"], 6 * (12 + 11))
+        streams = 12
+        self.assertTrue(all(0 < counts[f"search{k}-klt-request.json"] <= 2 * streams
+                            for k in range(2, len(counts))))
+        self.assertLessEqual(len(counts), 1 + mm.search_round_cap(10 * PS, 1 * PS))
+        ids = [d["id"] for name in counts for d in json.loads((requests[[p.name for p in requests].index(name)]).read_text())["decks"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(all("_seed6800" in i for i in ids if "mismatch-s" in i and "-mm0-" not in i))
+
+
+class CliTests(unittest.TestCase):
+    def test_mismatch_arguments_reach_the_bench(self):
+        with (
+            mock.patch.object(bench_mod, "run_bench", return_value={"exit": 0}) as run,
+            mock.patch("builtins.print"),
+        ):
+            self.assertEqual(bench_mod.main(["--mismatch", "--draws", "4", "--json"]), 0)
+        self.assertTrue(run.call_args.kwargs["mismatch"])
+        self.assertEqual(run.call_args.kwargs["draws"], 4)
+
+    def test_the_mismatch_report_is_formatted_for_the_mode(self):
+        report = {"experiment": "sampler-aperture", "mode": "mismatch", "status": "pass", "exit": 0,
+                  "pdk": {"variant": "ihp-sg13g2", "version": "0.3.0"}, "ngspice": "ngspice-47",
+                  "campaign": {"draws_per_tuple": 2, "base_seed": 1, "probe_decks": 9}, "tuples": [], "checks": []}
+        self.assertIn("mismatch mode", bench_mod.format_report(report))
+        with mock.patch.object(bench_mod, "run_bench", return_value=report):
+            with mock.patch("builtins.print") as out:
+                self.assertEqual(bench_mod.main(["--mismatch"]), 0)
+        self.assertIn("draws per tuple 2", out.call_args.args[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
