@@ -658,6 +658,20 @@ its own stage count, and the record names it. `--max-workers N` stages a
 worker limit on every fleet request: without one the fleet chooses the pool
 width, and the first record's ten-deck trial phases ran two-wide.
 
+The `committed` candidate carries `control`, the first record's account,
+stated before the sweep runs: `a` with its 95 % interval, `E_cycle`, the
+period and the noise-off `sigma_1` at each tuple; the tolerance the control
+must reproduce `E_cycle` and the period within (0.5 %: `trnoise` is
+unseeded, so `a` is not held to it and must fall in the recorded interval
+instead); and how many times the first record's noise-off level a noise-off
+run may show. Every record states its noise-off level against the first
+record's and fails `noise_off_at_first_record_level` above it; the control's
+record also carries `control_reproduces_first_record` and
+`control_a_within_recorded_interval`. A unit test reads the first record's
+own table back against the account, so the two cannot drift apart. The
+record's planning line gives the ring power of the rings the 8.0 MHz floor
+needs at the measured power of one.
+
 The record (`sim/jitter-energy/records/<id>.md`) is written by the core's
 `build_record` / `write_record` over the trial grid, so it is append-only
 and carries the environment (ngspice build, PDK release, fleet job, git
