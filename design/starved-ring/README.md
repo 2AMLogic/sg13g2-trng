@@ -37,11 +37,19 @@ the design needs.
 
 - **Five** is the stage count of `DR-0001` "First-cut sizing", the row the
   planning window is stated for. It is odd, so the ring has no stable state.
-- **Not three.** A three-stage starved ring only oscillates if the cell's
-  small-signal gain sustains it; gf180-trng's did not (its first-cut sizing
-  in `DR-0001` records why it shipped eleven stages). Five keeps the loop
-  gain margin that a starved cell gives up, and was checked to start and
-  run at all three fixed tuples.
+- **Not three, when the cell was committed.** A three-stage starved ring
+  only oscillates if the cell's small-signal gain sustains it; gf180-trng's
+  did not (its first-cut sizing in `DR-0001` records why it shipped eleven
+  stages). Five keeps the loop gain margin that a starved cell gives up, and
+  was checked to start and run at all three fixed tuples.
+- **Measured since.** On SG13G2 a three-stage ring of this cell starts with
+  no forced initial condition at all three fixed tuples, noise-free and with
+  the calibrated noise, and needs 3 to 4 rings for the 8.0 MHz floor where
+  the five-stage ring needs 12. It is not the committed cell because, loaded
+  by the candidate sampler, its output reaches only 80 to 87 % of VDD, so no
+  aperture can be measured for it. The sweep and what it proposes are in
+  [`DR-0002`](../../spec/decision-records/DR-0002-starved-ring-resize.md)
+  (proposed); the candidates are below.
 - **Not more.** Extra stages, like added load, buy period at the same
   `E_cycle` per cycle and each ring must still be slow enough for its
   sampler (sizing-law constraint 2). A slower ring period is bought with
@@ -80,23 +88,26 @@ each run.
 interface, each a design netlist the jitter-energy bench measures unchanged
 with `python3 -m harness.jitter_energy --candidate <name>` from `sim/`:
 
-| Candidate | Stages | Starves (W / L) | What it varies |
-|---|---|---|---|
-| `committed` | 5 | 0.15 / 0.50 µm | the cell above: the sweep's control |
-| `l035-5s` | 5 | 0.15 / 0.35 µm | a shorter starve: a faster ring |
-| `l070-5s` | 5 | 0.15 / 0.70 µm | a longer starve: a slower ring |
-| `l100w030-5s` | 5 | 0.30 / 1.00 µm | the 1.0 µm channel widened back to about the committed current |
-| `l050-3s` | 3 | 0.15 / 0.50 µm | the stage count alone |
-| `l035-3s` | 3 | 0.15 / 0.35 µm | the stage count and the shorter starve |
+| Candidate | Stages | Starves (W / L) | What it varies | Rings at 8.0 MHz, nominal / slow-hot-low / fast-cold-high |
+|---|---|---|---|---|
+| `committed` | 5 | 0.15 / 0.50 µm | the cell above: the sweep's control | 12 / 12 / 12 |
+| `l035-5s` | 5 | 0.15 / 0.35 µm | a shorter starve: a faster ring | 10 / 11 / 11 (the last record fails the white-band check) |
+| `l050-3s` | 3 | 0.15 / 0.50 µm | the stage count alone | 3 / 4 / 3 |
+| `l035-3s` | 3 | 0.15 / 0.35 µm | the stage count and the shorter starve | 3 / 3 / 3 (the last record fails the white-band check) |
+| `l070-5s` | 5 | 0.15 / 0.70 µm | a longer starve: a slower ring | not measured |
+| `l100w030-5s` | 5 | 0.30 / 1.00 µm | the 1.0 µm channel widened back to about the committed current | not measured |
 
-**None of them is measured yet**: no jitter-energy record exists for a
-candidate, so none is proposed and the committed cell stands. In the sizing
-law's measured form the ring count goes as `E_cycle · T₀ / a`, and across the
-first record's three tuples `a` stayed near 11 while the period moved 2.8x,
-which is why the sweep varies the stage count and the starve length rather
-than the starve ratio alone. Whether a three-stage starved loop starts
-without a forced initial condition is one of the things the bench's unforced
-start-up decks are there to show.
+Four of them are measured at the three fixed tuples, one
+[`sim/jitter-energy/records/`](../../sim/jitter-energy/records/) record per
+cell and tuple (2026-12-24). In the sizing law's measured form the ring
+count goes as `E_cycle · T₀ / a`, so it fell with the stage count, which
+scales both, and hardly at all with the starve length alone. Every measured
+ring started with no forced initial condition at every tuple. The two
+three-stage cells cannot drive the candidate sampler
+([`design/sampler/`](../sampler/)): loaded by it they reach 80 to 90 % of
+VDD, so the sampler-aperture bench measured no aperture for them and recorded
+why. **The committed cell stands**: `DR-0002` proposes `l050-3s` only as the
+base for a cell with an output stage, to be measured with both benches.
 
 ## Not decided here
 

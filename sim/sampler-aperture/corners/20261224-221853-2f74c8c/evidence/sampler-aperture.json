@@ -1,0 +1,350 @@
+{
+  "record_id": "20261224-221853-2f74c8c",
+  "design_sha256": {
+    "design/starved-ring/candidates/l050-3s.sp": "9c5f9ce5951db167128a37b1a933d5a36e20de88487aded7611c053a713ff43b",
+    "design/sampler/sampler.sp": "faf246e5de8eb86a8355093c3ab91e91d775cd0aa540903d0247d5ab3638914d"
+  },
+  "criterion": "a capture is resolved when the slave storage node has entered and stays within 0.1 of VDD of its final rail and its clock-to-Q (time from the clock pin's 50 % crossing to that entry) is at most 2 x the sweep's nominal clock-to-Q (the median clock-to-Q of the setup plateau: the new-value captures in the lowest quarter of the sweep within 1.25 x of the fastest). The loaded Q pin must toggle from the old rail to the new rail or remain in the old rail's band throughout the hold. Every point that fails these criteria must lie inside the window (harness.sampler_aperture: VALID_BAND, CLK_TO_Q_DEGRADATION, PLATEAU_TOLERANCE)",
+  "dispatches": [
+    {
+      "phase": "ring",
+      "resolved": "batch",
+      "source": "flag",
+      "requested": "batch",
+      "job_id": "klt-sim-2f6317ba6861",
+      "capacity_wait_s": 600,
+      "klt_version": "0.10.0",
+      "engine_version": "47",
+      "worker_pdk": {
+        "variant": "ihp-sg13g2",
+        "root": "/opt/pdk",
+        "stamp_scheme": "store-version-sha256",
+        "stamp_sha256": "550613537fc488f3b372af74a4001879f012c8465b816f1b85c6d3446b2cfb49",
+        "stamp_text": "store:0.3.0",
+        "models_staged": false,
+        "stamp_scope": "executed",
+        "install": {
+          "sha256": "8427eaebcedbd3eddcd085dd07494bc86557e73e7e3efb8aac12d1ae02e34708",
+          "version": "0.3.0",
+          "via": null,
+          "synced": null
+        },
+        "store_layout": "flat"
+      }
+    }
+  ],
+  "toolchain": {
+    "pins": {
+      "pdk_version": "0.3.0",
+      "ngspice_min_major": 46,
+      "python_min": "3.9"
+    },
+    "pinned": true,
+    "conforms": true,
+    "drift_allowed": false,
+    "drift": []
+  },
+  "bench": "sim/sampler-aperture/testbench/bench.json",
+  "tuples": [
+    {
+      "tuple": "nominal",
+      "corner": "tt",
+      "temp_c": 25.0,
+      "vdd": 1.2,
+      "ring": {
+        "t0_loaded_s": 6.271571933291016e-10,
+        "t0_bare_s": 5.286678976157367e-10,
+        "t0_ratio": 1.1862970991004869,
+        "rise_slew_s": null,
+        "fall_slew_s": null,
+        "out_min_v": -0.00627592037,
+        "out_max_v": 1.0095791582,
+        "n_edges": 19,
+        "hold_disturbance_v": {
+          "up": 0.0023994672409,
+          "down": 0.0026977689000000638
+        },
+        "t_data_s": {
+          "up": 2.6627931871487506e-09,
+          "down": 2.9412406739941234e-09
+        },
+        "edge_index": 5
+      },
+      "static": [
+        {
+          "i_static_a": -1.7395627723e-10,
+          "p_static_w": 2.08747532676e-10,
+          "q_final_v": 5.2124800195e-08,
+          "sa_final_v": 1.1119843571e-07
+        },
+        {
+          "i_static_a": -1.6966492339e-10,
+          "p_static_w": 2.0359790806800002e-10,
+          "q_final_v": 1.199999949,
+          "sa_final_v": 1.1999998151
+        }
+      ],
+      "load": null,
+      "directions": {
+        "up": {
+          "aperture": null,
+          "error": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at",
+          "points": [],
+          "energy": null,
+          "checks": [
+            {
+              "name": "window_bracketed_up",
+              "pass": false,
+              "detail": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at"
+            }
+          ]
+        },
+        "down": {
+          "aperture": null,
+          "error": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at",
+          "points": [],
+          "energy": null,
+          "checks": [
+            {
+              "name": "window_bracketed_down",
+              "pass": false,
+              "detail": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at"
+            }
+          ]
+        }
+      },
+      "union": null,
+      "sizing": null,
+      "energy": null,
+      "fine_pass": false,
+      "searched": false,
+      "checks": [
+        {
+          "name": "ring_reaches_both_rails",
+          "pass": false,
+          "detail": "bare -0.030 / 1.155 V of a 1.2 V rail; ref-up -0.006 / 1.010 V of a 1.2 V rail; ref-down -0.006 / 1.010 V of a 1.2 V rail (low <= 0.1, high >= 0.9 of VDD)"
+        },
+        {
+          "name": "ring_period_settled",
+          "pass": true,
+          "detail": "bare 528.668 ps over 6 periods, spread 1.08e-05; ref-up 627.157 ps over 6 periods, spread 1.03e-05; ref-down 627.157 ps over 6 periods, spread 1.03e-05 (spread <= 0.005)"
+        },
+        {
+          "name": "sampler_holds_between_edges",
+          "pass": true,
+          "detail": "holding 0 while the ring runs: slave node leaves its rail by 2.00e-03 of VDD; holding 1 while the ring runs: slave node leaves its rail by 2.25e-03 of VDD (<= 0.1)"
+        },
+        {
+          "name": "window_bracketed_up",
+          "pass": false,
+          "detail": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at"
+        },
+        {
+          "name": "window_bracketed_down",
+          "pass": false,
+          "detail": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at"
+        }
+      ]
+    },
+    {
+      "tuple": "slow_hot_low",
+      "corner": "ss",
+      "temp_c": 125.0,
+      "vdd": 1.08,
+      "ring": {
+        "t0_loaded_s": 1.1214122599390261e-09,
+        "t0_bare_s": 9.49482249463056e-10,
+        "t0_ratio": 1.1810776458150731,
+        "rise_slew_s": null,
+        "fall_slew_s": null,
+        "out_min_v": -0.0060022461544,
+        "out_max_v": 0.93745893017,
+        "n_edges": 15,
+        "hold_disturbance_v": {
+          "up": 0.0019428837507,
+          "down": 0.002167974699999853
+        },
+        "t_data_s": {
+          "up": 4.74072863492758e-09,
+          "down": 5.254656539368818e-09
+        },
+        "edge_index": 5
+      },
+      "static": [
+        {
+          "i_static_a": -1.2276652133e-09,
+          "p_static_w": 1.325878430364e-09,
+          "q_final_v": 8.8404249397e-07,
+          "sa_final_v": 1.3479673645e-06
+        },
+        {
+          "i_static_a": -1.1747667414e-09,
+          "p_static_w": 1.268748080712e-09,
+          "q_final_v": 1.0799995658,
+          "sa_final_v": 1.0799996141
+        }
+      ],
+      "load": null,
+      "directions": {
+        "up": {
+          "aperture": null,
+          "error": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at",
+          "points": [],
+          "energy": null,
+          "checks": [
+            {
+              "name": "window_bracketed_up",
+              "pass": false,
+              "detail": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at"
+            }
+          ]
+        },
+        "down": {
+          "aperture": null,
+          "error": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at",
+          "points": [],
+          "energy": null,
+          "checks": [
+            {
+              "name": "window_bracketed_down",
+              "pass": false,
+              "detail": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at"
+            }
+          ]
+        }
+      },
+      "union": null,
+      "sizing": null,
+      "energy": null,
+      "fine_pass": false,
+      "searched": false,
+      "checks": [
+        {
+          "name": "ring_reaches_both_rails",
+          "pass": false,
+          "detail": "bare -0.026 / 1.056 V of a 1.08 V rail; ref-up -0.006 / 0.937 V of a 1.08 V rail; ref-down -0.006 / 0.937 V of a 1.08 V rail (low <= 0.1, high >= 0.9 of VDD)"
+        },
+        {
+          "name": "ring_period_settled",
+          "pass": true,
+          "detail": "bare 949.482 ps over 6 periods, spread 4.27e-06; ref-up 1121.412 ps over 6 periods, spread 3.27e-06; ref-down 1121.412 ps over 6 periods, spread 3.27e-06 (spread <= 0.005)"
+        },
+        {
+          "name": "sampler_holds_between_edges",
+          "pass": true,
+          "detail": "holding 0 while the ring runs: slave node leaves its rail by 1.80e-03 of VDD; holding 1 while the ring runs: slave node leaves its rail by 2.01e-03 of VDD (<= 0.1)"
+        },
+        {
+          "name": "window_bracketed_up",
+          "pass": false,
+          "detail": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at"
+        },
+        {
+          "name": "window_bracketed_down",
+          "pass": false,
+          "detail": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at"
+        }
+      ]
+    },
+    {
+      "tuple": "fast_cold_high",
+      "corner": "ff",
+      "temp_c": -40.0,
+      "vdd": 1.32,
+      "ring": {
+        "t0_loaded_s": 3.9168229140740573e-10,
+        "t0_bare_s": 3.2870883042294645e-10,
+        "t0_ratio": 1.191578245413827,
+        "rise_slew_s": null,
+        "fall_slew_s": null,
+        "out_min_v": 0.0,
+        "out_max_v": 1.0599264853,
+        "n_edges": 23,
+        "hold_disturbance_v": {
+          "up": 0.0027343924777,
+          "down": 0.00294275629999996
+        },
+        "t_data_s": {
+          "up": 1.675719754430169e-09,
+          "down": 1.8422100854809923e-09
+        },
+        "edge_index": 5
+      },
+      "static": [
+        {
+          "i_static_a": -3.2156971232e-10,
+          "p_static_w": 4.244720202624e-10,
+          "q_final_v": 6.2592242077e-08,
+          "sa_final_v": 1.9024261073e-07
+        },
+        {
+          "i_static_a": -2.788049199e-10,
+          "p_static_w": 3.6802249426800005e-10,
+          "q_final_v": 1.3199999543,
+          "sa_final_v": 1.3199996365
+        }
+      ],
+      "load": null,
+      "directions": {
+        "up": {
+          "aperture": null,
+          "error": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at",
+          "points": [],
+          "energy": null,
+          "checks": [
+            {
+              "name": "window_bracketed_up",
+              "pass": false,
+              "detail": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at"
+            }
+          ]
+        },
+        "down": {
+          "aperture": null,
+          "error": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at",
+          "points": [],
+          "energy": null,
+          "checks": [
+            {
+              "name": "window_bracketed_down",
+              "pass": false,
+              "detail": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at"
+            }
+          ]
+        }
+      },
+      "union": null,
+      "sizing": null,
+      "energy": null,
+      "fine_pass": false,
+      "searched": false,
+      "checks": [
+        {
+          "name": "ring_reaches_both_rails",
+          "pass": false,
+          "detail": "bare -0.025 / 1.228 V of a 1.32 V rail; ref-up 0.000 / 1.060 V of a 1.32 V rail; ref-down 0.000 / 1.060 V of a 1.32 V rail (low <= 0.1, high >= 0.9 of VDD)"
+        },
+        {
+          "name": "ring_period_settled",
+          "pass": true,
+          "detail": "bare 328.709 ps over 6 periods, spread 5.28e-05; ref-up 391.682 ps over 6 periods, spread 1.65e-05; ref-down 391.682 ps over 6 periods, spread 1.65e-05 (spread <= 0.005)"
+        },
+        {
+          "name": "sampler_holds_between_edges",
+          "pass": true,
+          "detail": "holding 0 while the ring runs: slave node leaves its rail by 2.07e-03 of VDD; holding 1 while the ring runs: slave node leaves its rail by 2.23e-03 of VDD (<= 0.1)"
+        },
+        {
+          "name": "window_bracketed_up",
+          "pass": false,
+          "detail": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at"
+        },
+        {
+          "name": "window_bracketed_down",
+          "pass": false,
+          "detail": "the loaded ring's output does not reach both rails on every edge, so there is no data edge to sweep a sampling clock against and no slew to drive the cell-alone decks at"
+        }
+      ]
+    }
+  ]
+}

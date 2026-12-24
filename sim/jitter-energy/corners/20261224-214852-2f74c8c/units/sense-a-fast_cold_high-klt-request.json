@@ -1,0 +1,36 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 2700.0
+  },
+  "options": {
+    "timeout_s": 1800,
+    "max_workers": 2
+  },
+  "decks": [
+    {
+      "id": "ff-sense-a_-40c_1.32v",
+      "deck": "ff-sense-a_-40c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-quiet_-40c_1.32v",
+      "deck": "ff-startup-quiet_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-noise_-40c_1.32v",
+      "deck": "ff-startup-noise_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    }
+  ]
+}

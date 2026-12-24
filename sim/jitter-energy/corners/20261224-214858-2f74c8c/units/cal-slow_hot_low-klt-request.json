@@ -1,0 +1,43 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 2700.0
+  },
+  "options": {
+    "timeout_s": 1800,
+    "max_workers": 2
+  },
+  "decks": [
+    {
+      "id": "ss-cal-pull_down-noise_125c_1.08v",
+      "deck": "ss-cal-pull_down-noise_125c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-ac_125c_1.08v",
+      "deck": "ss-cal-pull_down-ac_125c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-noise_125c_1.08v",
+      "deck": "ss-cal-pull_up-noise_125c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-ac_125c_1.08v",
+      "deck": "ss-cal-pull_up-ac_125c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 600
+  },
+  "options": {
+    "timeout_s": 900
+  },
+  "decks": [
+    {
+      "id": "tt-f-up-p0041_25c_1.20v",
+      "deck": "tt-f-up-p0041_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-up-p0042_25c_1.20v",
+      "deck": "tt-f-up-p0042_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-up-p0043_25c_1.20v",
+      "deck": "tt-f-up-p0043_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-up-p0044_25c_1.20v",
+      "deck": "tt-f-up-p0044_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-up-p0045_25c_1.20v",
+      "deck": "tt-f-up-p0045_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-up-p0046_25c_1.20v",
+      "deck": "tt-f-up-p0046_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-up-p0047_25c_1.20v",
+      "deck": "tt-f-up-p0047_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-up-p0048_25c_1.20v",
+      "deck": "tt-f-up-p0048_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-up-p0049_25c_1.20v",
+      "deck": "tt-f-up-p0049_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-down-p0041_25c_1.20v",
+      "deck": "tt-f-down-p0041_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-down-p0042_25c_1.20v",
+      "deck": "tt-f-down-p0042_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-down-p0043_25c_1.20v",
+      "deck": "tt-f-down-p0043_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-down-p0044_25c_1.20v",
+      "deck": "tt-f-down-p0044_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-down-p0045_25c_1.20v",
+      "deck": "tt-f-down-p0045_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-down-p0046_25c_1.20v",
+      "deck": "tt-f-down-p0046_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-down-p0047_25c_1.20v",
+      "deck": "tt-f-down-p0047_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-down-p0048_25c_1.20v",
+      "deck": "tt-f-down-p0048_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-f-down-p0049_25c_1.20v",
+      "deck": "tt-f-down-p0049_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    }
+  ]
+}
