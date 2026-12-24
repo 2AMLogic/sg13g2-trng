@@ -110,11 +110,6 @@ def amplitude_for_density(density_a2_hz: float, nt_s: float) -> float:
     return math.sqrt(density_a2_hz / (2.0 * nt_s))
 
 
-def ideal_density(na_a: float, nt_s: float) -> float:
-    """The one-sided density ``trnoise na nt`` is designed to deliver."""
-    return 2.0 * na_a * na_a * nt_s
-
-
 def _resample(time_s: Sequence[float], value: Sequence[float], step_s: float):
     """Linear resampling of ``(time, value)`` onto a uniform grid of
     ``step_s`` starting at the first sample."""
@@ -221,16 +216,6 @@ def mean_interval(values: Sequence[float]) -> dict:
     }
 
 
-def scaled_interval(interval: dict, scale: float) -> dict:
-    """An interval multiplied by a positive constant (``a`` from ``kappa**2``)."""
-    if not math.isfinite(scale) or scale <= 0.0:
-        raise ValueError("scale must be a positive number")
-    out = dict(interval)
-    for key in ("mean", "sd", "se", "lo", "hi"):
-        out[key] = interval[key] * scale
-    return out
-
-
 def density_ratio(delivered_a2_hz: float, target_a2_hz: float) -> float:
     """``delivered / target``: 1.0 when the injected equivalent reproduces
     the ``.noise`` band integral exactly."""
@@ -239,13 +224,6 @@ def density_ratio(delivered_a2_hz: float, target_a2_hz: float) -> float:
     if delivered_a2_hz < 0.0 or target_a2_hz <= 0.0:
         raise ValueError("need a non-negative delivered and a positive target density")
     return delivered_a2_hz / target_a2_hz
-
-
-def within_tolerance(ratio: float, tolerance: float) -> bool:
-    """Is ``ratio`` within ``1 +/- tolerance``?"""
-    if not math.isfinite(ratio) or not math.isfinite(tolerance) or tolerance < 0.0:
-        raise ValueError("need a finite ratio and a non-negative tolerance")
-    return abs(ratio - 1.0) <= tolerance
 
 
 def noise_off_control(
