@@ -894,13 +894,14 @@ def tuple_result(bench, cfg: MismatchConfig, tup: Tuple, streams, refs, ref_fail
     )
 
     negative = by(NEGATIVE)
-    neg_ok = bool(negative) and all(st.search.resolved for st in negative)
-    for st in negative:
-        r = st.search.result()
-        neg_ok = neg_ok and within_step(
-            r.get("last_clean_capture_offset_s"), control[st.direction]["last_clean_capture_offset_s"], cfg.search_step_s
-        ) and within_step(
-            r.get("first_clean_hold_offset_s"), control[st.direction]["first_clean_hold_offset_s"], cfg.search_step_s
+    # An unresolved search carries no window, on either side of the comparison.
+    lost_control = [d for d in DIRECTIONS if not control[d]["resolved"]]
+    neg_ok = bool(negative) and not lost_control and all(st.search.resolved for st in negative)
+    if neg_ok:
+        neg_ok = all(
+            within_step(st.search.result()[key], control[st.direction][key], cfg.search_step_s)
+            for st in negative
+            for key in ("last_clean_capture_offset_s", "first_clean_hold_offset_s")
         )
     neg_digests = sorted({refs[reference_group(NEGATIVE, s)]["digest"] for s in {st.seed for st in negative} if reference_group(NEGATIVE, s) in refs})
     neg_ok = neg_ok and len(neg_digests) == 1
@@ -913,7 +914,13 @@ def tuple_result(bench, cfg: MismatchConfig, tup: Tuple, streams, refs, ref_fail
                 f"{_ps(cfg.search_step_s)} in both directions and one draw-set digest "
                 f"(`{neg_digests[0][:16]}`...)"
                 if neg_ok
-                else "mm_ok = 0 shows a spread or an unresolved search: "
+                else (
+                    "the mismatch-off control did not resolve ("
+                    + "; ".join(f"{d}: {control[d]['failure']}" for d in lost_control)
+                    + "), so there is no window to compare with; mm_ok = 0 searches: "
+                    if lost_control
+                    else "mm_ok = 0 shows a spread or an unresolved search: "
+                )
                 + "; ".join(_stream_text(st) for st in negative)
             ),
         }
@@ -1198,16 +1205,18 @@ def _tuple_lines(r: dict, cfg: MismatchConfig) -> list[str]:
         "",
     ]
     ref = ctl["reference"]
-    if ref:
-        out.append(
-            f"- **Control reference** (mismatch off): loaded `T_0` {_ps(ref['t0_loaded_s'], 3)}, "
-            "data edges "
+    found = "; ".join(_control_text(ctl["windows"][d], cfg, _plain(r), d) for d in DIRECTIONS)
+    out.append(
+        "- **Control reference** (mismatch off): "
+        + (
+            f"loaded `T_0` {_ps(ref['t0_loaded_s'], 3)}, data edges "
             + ", ".join(f"{d} {_ps(ref['t_data_s'][d], 3)}" for d in DIRECTIONS)
             + " after start-up, the ring's configured edge of each kind; "
-            + _control_text(ctl["windows"]["up"], cfg, _plain(r), "up")
-            + "; "
-            + _control_text(ctl["windows"]["down"], cfg, _plain(r), "down")
+            if ref
+            else "not read; "
         )
+        + found
+    )
     out.append(
         f"- **Negative control** (`mm_ok = 0`, seeds {', '.join(map(str, neg['seeds']))}): "
         f"{len(neg['digests'])} draw-set digest"

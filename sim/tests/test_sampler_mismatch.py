@@ -772,6 +772,44 @@ class CampaignTests(unittest.TestCase):
         gone = next(d for d in report["tuples"][0]["draws"] if d["seed"] == broken)
         self.assertIn("reference deck could not be read", gone["up"]["failure"])
 
+    def _assert_control_lost(self, report, reason):
+        """An unresolved control fails its checks and is stated in the record;
+        the draws, which do not depend on it, are all kept."""
+        self.assertEqual(report["status"], "fail", report.get("reason"))
+        checks = {c["name"]: c for c in report["checks"]}
+        for name in ("control_matches_record_nominal", "negative_control_no_spread_nominal"):
+            self.assertFalse(checks[name]["pass"], name)
+            self.assertIn(reason, checks[name]["detail"])
+        self.assertIn("control did not resolve", checks["negative_control_no_spread_nominal"]["detail"])
+        self.assertTrue(checks["searches_resolved_nominal"]["pass"])
+        self.assertIn(reason, self._text(report))
+
+    def test_an_unreadable_control_reference_fails_the_checks_not_the_run(self):
+        real = fake_run_point()
+
+        def bad_control_reference(tb, pdk, point, workdir, **kwargs):
+            result = real(tb, pdk, point, workdir, **kwargs)
+            if base.kind_of(tb) == "ref" and "seed" not in point.corner_id:
+                result.measurements["i_tracking_a"] = -1.0e-3
+            return result
+
+        report = self._run(tuples="nominal", run_point=bad_control_reference)
+        self._assert_control_lost(report, "reference deck could not be read")
+        self.assertIn("**Control reference** (mismatch off): not read", self._text(report))
+
+    def test_a_failed_control_probe_fails_the_checks_not_the_run(self):
+        real = fake_run_point()
+
+        def bad_control_probe(tb, pdk, point, workdir, **kwargs):
+            result = real(tb, pdk, point, workdir, **kwargs)
+            if base.kind_of(tb) == "sweep" and "seed" not in point.corner_id:
+                result.status = "failed"
+                result.message = "injected timeout"
+            return result
+
+        report = self._run(tuples="nominal", run_point=bad_control_probe)
+        self._assert_control_lost(report, "injected timeout")
+
     def test_decks_carry_the_seed_the_section_and_the_mm_switches(self):
         report = self._run(no_write=True, tuples="nominal")
         self.assertEqual(report["status"], "pass", report.get("reason"))
