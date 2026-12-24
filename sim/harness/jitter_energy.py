@@ -27,6 +27,20 @@ claimed met.  Per fixed PVT tuple it
    gives period jitter ``sigma_1``, the random-walk rate ``kappa**2``, the
    ring power and ``E_cycle``; the tuple gives ``a`` with a 95 % Student-t
    interval across its trials, placed against the DR-0001 planning window.
+4. **checks the unforced start-up** at each tuple (issue #67): the ring deck
+   with no ``.ic`` and a supply that ramps up from 0 V, once noise-free and
+   once with the sources at the trial amplitude.  A ring that does not start
+   unforced is reported as needing a forced initial condition; its trials
+   still run, because they keep the ``.ic`` every earlier record used.  The
+   trial transient runs ``startup_s`` plus ``startup_periods`` unforced
+   periods, so a slower or a three-stage candidate holds as many periods as
+   the committed cell (the tuple's ``tstop_s`` when the unforced ring gives
+   no period).
+
+``bench.json`` also names the re-sizing sweep's candidate cells
+(``candidates``, issue #67): ``--candidate NAME`` measures one of them in
+place of the committed cell, with its own stage count, and names it in the
+record.  Without the flag the bench measures ``design_netlist``, as before.
 
 Every deck is composed by the core (``runner.compose_deck``) with the design
 netlist inlined through the ``extra_subckts`` hook, so a fleet-bound deck is
@@ -105,6 +119,13 @@ SUBSET_REASON = (
 CLAIM = (
     "CHARACTERIZATION: jitter-energy constant a and per-cycle energy E_cycle of the "
     "candidate starved ring at three fixed tuples; no spec row is accepted or claimed"
+)
+CANDIDATE_CLAIM = (
+    "CHARACTERIZATION: jitter-energy constant a and per-cycle energy E_cycle of "
+    "candidate cell {name} at three fixed tuples; no spec row is accepted or claimed"
+)
+DEFAULT_CANDIDATE_NOTE = (
+    "the design netlist bench.json names when no --candidate is given"
 )
 
 
@@ -191,10 +212,23 @@ class Tuple:
 
 
 @dataclass(frozen=True)
+class Candidate:
+    """One named cell of the re-sizing sweep: a design netlist with the
+    committed cell's interface and the ring's stage count."""
+
+    name: str
+    design: Path
+    nodes: int
+    note: str
+
+
+@dataclass(frozen=True)
 class Bench:
     design: Path
     cell_fragment: Path
     ring_fragment: Path
+    startup_fragment: Path
+    candidates: tuple[Candidate, ...]
     tuples: tuple[Tuple, ...]
     trials: int
     nodes: int
@@ -209,9 +243,14 @@ class Bench:
     startup_s: float
     sense_tstart_s: float
     sense_tstop_s: float
+    startup_ramp_s: float
+    startup_tstop_s: float
+    startup_periods: float
     checks: dict[str, float]
     options: tuple[str, ...]
     source: Path
+    #: the candidate cell the bench measures, when ``--candidate`` named one
+    candidate: Candidate | None = None
 
 
 _ANY = object()
@@ -276,6 +315,8 @@ def load_bench(path: Path) -> Bench:
             "design_netlist",
             "cell_fragment",
             "ring_fragment",
+            "startup_fragment",
+            "candidates",
             "tuples",
             "trials",
             "nodes",
@@ -291,9 +332,37 @@ def load_bench(path: Path) -> Bench:
     design = (base / raw["design_netlist"]).resolve()
     cell = (base / raw["cell_fragment"]).resolve()
     ring = (base / raw["ring_fragment"]).resolve()
-    for p in (design, cell, ring):
+    startup = (base / raw["startup_fragment"]).resolve()
+    for p in (design, cell, ring, startup):
         if not p.is_file():
             raise BenchError(f"{path}: {p} is not a file")
+    candidates_raw = raw["candidates"]
+    if not isinstance(candidates_raw, list) or not candidates_raw:
+        raise BenchError(f"{path}: 'candidates' must be a non-empty array")
+    candidate_names: set[str] = set()
+    candidates = []
+    for i, c in enumerate(candidates_raw):
+        c = _exact(c, ("name", "design_netlist", "nodes", "note"), f"candidates[{i}]", path)
+        if not isinstance(c["name"], str) or not c["name"].strip() or c["name"] in candidate_names:
+            raise BenchError(
+                f"{path}: candidates[{i}].name must be a unique non-blank string"
+            )
+        candidate_names.add(c["name"])
+        if not isinstance(c["note"], str) or not c["note"].strip():
+            raise BenchError(f"{path}: candidates[{i}].note must be a non-blank string")
+        if not isinstance(c["design_netlist"], str) or not c["design_netlist"].strip():
+            raise BenchError(f"{path}: candidates[{i}].design_netlist must be a non-blank string")
+        c_design = (base / c["design_netlist"]).resolve()
+        if not c_design.is_file():
+            raise BenchError(f"{path}: {c_design} is not a file")
+        candidates.append(
+            Candidate(
+                name=c["name"],
+                design=c_design,
+                nodes=_int(c["nodes"], f"candidates[{i}].nodes", path, 1),
+                note=c["note"],
+            )
+        )
     tuples_raw = raw["tuples"]
     if not isinstance(tuples_raw, list) or not tuples_raw:
         raise BenchError(f"{path}: 'tuples' must be a non-empty array")
@@ -334,7 +403,16 @@ def load_bench(path: Path) -> Bench:
         raise BenchError(f"{path}: need sweep_f1_hz < f1_hz < f2_hz")
     transient = _exact(
         raw["transient"],
-        ("tstep_s", "tmax_s", "startup_s", "sense_tstart_s", "sense_tstop_s"),
+        (
+            "tstep_s",
+            "tmax_s",
+            "startup_s",
+            "sense_tstart_s",
+            "sense_tstop_s",
+            "startup_ramp_s",
+            "startup_tstop_s",
+            "startup_periods",
+        ),
         "'transient'",
         path,
     )
@@ -363,6 +441,8 @@ def load_bench(path: Path) -> Bench:
         design=design,
         cell_fragment=cell,
         ring_fragment=ring,
+        startup_fragment=startup,
+        candidates=tuple(candidates),
         tuples=tuple(tuples),
         trials=_int(raw["trials"], "'trials'", path, 1),
         nodes=_int(raw["nodes"], "'nodes'", path, 1),
@@ -377,9 +457,24 @@ def load_bench(path: Path) -> Bench:
         startup_s=tr["startup_s"],
         sense_tstart_s=tr["sense_tstart_s"],
         sense_tstop_s=tr["sense_tstop_s"],
+        startup_ramp_s=tr["startup_ramp_s"],
+        startup_tstop_s=tr["startup_tstop_s"],
+        startup_periods=tr["startup_periods"],
         checks=checks,
         options=tuple(options),
         source=path,
+    )
+
+
+def select_candidate(bench: Bench, name: str) -> Bench:
+    """The bench measuring candidate ``name``: its design netlist in place of
+    the committed cell's and its stage count as the node count."""
+    for candidate in bench.candidates:
+        if candidate.name == name:
+            return replace(bench, design=candidate.design, nodes=candidate.nodes, candidate=candidate)
+    raise BenchError(
+        f"{bench.source}: unknown candidate {name!r}; known: "
+        + ", ".join(c.name for c in bench.candidates)
     )
 
 
@@ -431,7 +526,11 @@ def _testbench(bench: Bench, netlist: Path, name: str, analyses, measure, params
         netlist=netlist,
         description="jitter-energy characterization deck (issue #24): a measured value "
         "with provenance, not a spec check",
-        claim=CLAIM,
+        claim=(
+            CLAIM
+            if bench.candidate is None
+            else CANDIDATE_CLAIM.format(name=bench.candidate.name)
+        ),
         netlist_provenance="schematic",
         analyses=tuple(analyses),
         measure=dict(measure),
@@ -509,6 +608,35 @@ def sense_job(bench: Bench, tup: Tuple, na: float, tag: str) -> DeckJob:
         corner=replace(corner, name=f"{corner.name}-sense-{tag}"), temp_c=tup.temp_c, vdd=tup.vdd
     )
     return DeckJob("sense", tb, point, (SENSE_FILE,), tup, label=tag)
+
+
+def startup_jobs(bench: Bench, tup: Tuple, na: float) -> list[DeckJob]:
+    """The unforced start-up decks of the ring: no ``.ic`` and a supply
+    that ramps up (``testbench/ring_startup.sp``), from time zero to
+    ``startup_tstop_s``.  ``startup-quiet`` has the sources off, the
+    deterministic deck; ``startup-noise`` has them at ``na``, the physical
+    case."""
+    corner = _corner(tup.corner)
+    analyses = [
+        f"tran {bench.tstep_s:g} {bench.startup_tstop_s:g} 0 {bench.tmax_s:g}",
+        f"wrdata {WAVE_FILE} v(out)",
+    ]
+    params = {"nt": bench.nt_s, "t_ramp": bench.startup_ramp_s, "t_stop": bench.startup_tstop_s}
+    jobs = []
+    for kind, amplitude in (("startup-quiet", 0.0), ("startup-noise", na)):
+        tb = _testbench(
+            bench,
+            bench.startup_fragment,
+            f"{EXPERIMENT}-{kind}",
+            analyses,
+            {},
+            {"na": amplitude, **params},
+        )
+        point = corners.PvtPoint(
+            corner=replace(corner, name=f"{corner.name}-{kind}"), temp_c=tup.temp_c, vdd=tup.vdd
+        )
+        jobs.append(DeckJob(kind, tb, point, (WAVE_FILE,), tup))
+    return jobs
 
 
 def transient_jobs(bench: Bench, tup: Tuple, na: float) -> list[DeckJob]:
@@ -868,6 +996,121 @@ def edges_digest(edges) -> str:
     return hashlib.sha256("\n".join(f"{t:.6e}" for t in edges).encode()).hexdigest()
 
 
+def startup_summary(
+    time_s,
+    voltage_v,
+    vdd: float,
+    ramp_s: float,
+    *,
+    min_edges: int = 8,
+    high_fraction: float = 0.9,
+    low_fraction: float = 0.1,
+) -> dict:
+    """Whether a ring started with no forced initial condition, from the
+    output waveform of a deck whose supply ramped up over ``ramp_s``.
+
+    A rising crossing of ``vdd/2`` after the ramp is an edge (the nodes follow
+    the mid-supply level up with the ramp, so a crossing during it is not
+    one).  The ring started when it holds ``min_edges`` edges and its output
+    after the ramp reaches both rails; chatter around one level is not a
+    start.  ``period_s`` is the mean spacing of the trailing half of the
+    edges, ``None`` with fewer than four.
+    """
+    if not (math.isfinite(vdd) and vdd > 0 and math.isfinite(ramp_s) and ramp_s >= 0):
+        raise ValueError("startup_summary needs a positive vdd and a non-negative ramp_s")
+    time_s = [float(t) for t in time_s]
+    voltage_v = [float(v) for v in voltage_v]
+    if len(time_s) != len(voltage_v):
+        raise jitter.TraceError("time and voltage differ in length")
+    edges = [
+        t for t in entropy_mod.crossing_times(time_s, voltage_v, vdd / 2) if t >= ramp_s
+    ]
+    after = [v for t, v in zip(time_s, voltage_v) if t >= ramp_s]
+    high = max(after) / vdd if after else 0.0
+    low = min(after) / vdd if after else 0.0
+    rail_to_rail = high >= high_fraction and low <= low_fraction
+    half = len(edges) // 2
+    period = (edges[-1] - edges[half]) / (len(edges) - 1 - half) if len(edges) >= 4 else None
+    return {
+        "started": len(edges) >= min_edges and rail_to_rail,
+        "rail_to_rail": rail_to_rail,
+        "n_edges": len(edges),
+        "first_edge_s": edges[0] if edges else None,
+        "period_s": period,
+        "high_fraction": high,
+        "low_fraction": low,
+    }
+
+
+def startup_result(bench: Bench, outcome: DeckOutcome) -> dict:
+    """One unforced start-up deck as the record states it: the summary of
+    its waveform, or why it could not give one."""
+    summary = {
+        "started": False,
+        "rail_to_rail": False,
+        "n_edges": 0,
+        "first_edge_s": None,
+        "period_s": None,
+        "high_fraction": 0.0,
+        "low_fraction": 0.0,
+        "deck_sha256": _deck_sha(outcome),
+        "error": None,
+    }
+    if outcome.result.status != "ok":
+        summary["error"] = outcome.result.message
+        return summary
+    rows = read_wrdata_pairs(outcome.files[WAVE_FILE])
+    summary.update(
+        startup_summary(
+            [r[0] for r in rows], [r[1] for r in rows], outcome.job.tup.vdd, bench.startup_ramp_s
+        )
+    )
+    return summary
+
+
+def _started_text(s: dict) -> str:
+    if s["error"]:
+        return f"the deck failed ({s['error']})"
+    if s["started"]:
+        return (
+            f"the ring started, its first rising edge {s['first_edge_s'] * 1e9:.1f} ns after "
+            f"time zero, {s['n_edges']} edges, period {_ps(s['period_s'])}, swing high "
+            f"{s['high_fraction']:.3f} / low {s['low_fraction']:.3f} of VDD"
+        )
+    return (
+        f"the ring did not start: {s['n_edges']} edge{'' if s['n_edges'] == 1 else 's'} of VDD/2 "
+        f"after the ramp, output within {s['low_fraction']:.3f} to {s['high_fraction']:.3f} of VDD"
+    )
+
+
+def startup_check(startup: dict) -> dict:
+    """Grade the unforced start-up: the ring must start with no forced
+    initial condition when it carries the bench's noise equivalent."""
+    noise, quiet = startup["startup-noise"], startup["startup-quiet"]
+    passed = noise["started"]
+    return {
+        "name": "starts_unforced_with_noise",
+        "pass": passed,
+        "detail": f"no .ic, supply ramp: with the calibrated noise {_started_text(noise)}; "
+        f"noise-free {_started_text(quiet)}"
+        + ("" if passed else " -- it needs a forced initial condition"),
+    }
+
+
+def trial_tstop(bench: Bench, tup: Tuple, startup: dict) -> float:
+    """How long the trial decks run: ``startup_s`` plus ``startup_periods``
+    times the period the unforced ring runs at, rounded up to 1 ns.  The
+    noise deck's period is preferred; the tuple's own ``tstop_s`` stands when
+    neither unforced deck gives one."""
+    period = next(
+        (s["period_s"] for s in (startup["startup-noise"], startup["startup-quiet"]) if s["period_s"]),
+        None,
+    )
+    if period is None:
+        return tup.tstop_s
+    return math.ceil((bench.startup_s + bench.startup_periods * period) / 1e-9) * 1e-9
+
+
 def _ring_run(outcome: DeckOutcome, tup: Tuple) -> tuple[dict, list[float]]:
     if outcome.result.status != "ok":
         raise jitter.TraceError(
@@ -896,8 +1139,11 @@ def analyse_tuple(
     control: DeckOutcome,
     trials: list[DeckOutcome],
     after: DeckOutcome,
+    startup: dict | None = None,
 ) -> dict:
-    """Everything the record states for one tuple, with its checks."""
+    """Everything the record states for one tuple, with its checks.
+    ``startup`` is the unforced start-up decks' results (``startup_result``
+    by deck kind); without them no start-up is stated or graded."""
     c_stats, _ = _ring_run(control, tup)
     runs = []
     for outcome in trials:
@@ -994,11 +1240,15 @@ def analyse_tuple(
                 f"(<= {c['white_band_max_ratio']:g})",
             }
         )
+    if startup is not None:
+        checks.append(startup_check(startup))
     return {
         "tuple": tup.name,
         "corner": tup.corner,
         "temp_c": tup.temp_c,
         "vdd": tup.vdd,
+        "trial_tstop_s": tup.tstop_s,
+        "startup": startup,
         "calibration": calibration,
         "delivered_before_correction": before,
         "delivered": after,
@@ -1470,6 +1720,8 @@ def run_bench(
     backend=None,
     trials=None,
     tuples=None,
+    candidate=None,
+    max_workers=None,
     no_write=False,
     allow_toolchain_drift=False,
     timeout_s=DEFAULT_TIMEOUT_S,
@@ -1481,13 +1733,22 @@ def run_bench(
     ngspice_version=runner.ngspice_version,
     supersedes="",
 ) -> dict:
-    """Run the three phases and return the bench report (see :func:`main`)."""
+    """Run the three phases and return the bench report (see :func:`main`).
+    ``candidate`` names a cell of ``bench.json``'s ``candidates``;
+    ``max_workers`` is the worker limit staged on every fleet request, so a
+    ten-deck phase need not run two-wide."""
     if trials is not None and (
         isinstance(trials, bool) or not isinstance(trials, int) or trials < 1
     ):
         raise BenchError(f"trials must be a positive integer, got {trials!r}")
+    if max_workers is not None and (
+        isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1
+    ):
+        raise BenchError(f"max_workers must be a positive integer, got {max_workers!r}")
 
     def tune(bench: Bench):
+        if candidate is not None:
+            bench = select_candidate(bench, candidate)
         return replace(bench, trials=trials) if trials is not None else bench
 
     run = BenchRun(
@@ -1498,6 +1759,7 @@ def run_bench(
         run_decks=run_decks,
         timeout_s=timeout_s,
         backend=backend,
+        max_workers=max_workers,
         supersedes=supersedes,
         allow_toolchain_drift=allow_toolchain_drift,
         which=which,
@@ -1516,6 +1778,8 @@ def run_bench(
     ):
         return run.report
     bench = run.bench
+    design = design_provenance(run.sim_dir, bench, run.design_texts[0])
+    run.report["design"] = design
 
     try:
         results = []
@@ -1523,7 +1787,15 @@ def run_bench(
             cal = run.phase("cal-" + tup.name, calibration_jobs(bench, tup))
             calibration = calibrate(bench, cal)
             na0 = calibration["amplitude_a"]
-            sense0 = run.phase("sense-a-" + tup.name, [sense_job(bench, tup, na0, "a")])[0]
+            # The unforced start-up decks ride with the first sense deck: they
+            # give the trial transient its length, and they take the ideal
+            # amplitude, which the correction below moves by a few per cent.
+            sensed = run.phase(
+                "sense-a-" + tup.name,
+                [sense_job(bench, tup, na0, "a"), *startup_jobs(bench, tup, na0)],
+            )
+            sense0 = sensed[0]
+            startup = {o.job.kind: startup_result(bench, o) for o in sensed[1:]}
             before = delivered(bench, sense0)
             na = na0 * math.sqrt(
                 min(
@@ -1538,13 +1810,23 @@ def run_bench(
                 )
             )
             calibration["amplitude_used_a"] = na
-            jobs = transient_jobs(bench, tup, na)
+            trial_tuple = replace(tup, tstop_s=trial_tstop(bench, tup, startup))
+            jobs = transient_jobs(bench, trial_tuple, na)
             outcomes = run.phase("tran-" + tup.name, [*jobs, sense_job(bench, tup, na, "b")])
             after = delivered(bench, outcomes[-1])
             control = next(o for o in outcomes if o.job.kind == "control")
             trials_ok = [o for o in outcomes if o.job.kind == "trial"]
             results.append(
-                analyse_tuple(bench, tup, calibration, before, control, trials_ok, after)
+                analyse_tuple(
+                    bench, trial_tuple, calibration, before, control, trials_ok, after, startup
+                )
+            )
+            results[-1]["startup"].update(
+                ramp_s=bench.startup_ramp_s,
+                window_s=bench.startup_tstop_s,
+                startup_skip_s=bench.startup_s,
+                periods_target=bench.startup_periods,
+                tuple_tstop_s=tup.tstop_s,
             )
             results[-1]["_outcomes"] = outcomes
         run.report["tuples"] = results
@@ -1562,12 +1844,11 @@ def run_bench(
     trial_tb = results[0]["_outcomes"][1].job.tb
     points = [o.job.point for r in results for o in r["_outcomes"] if o.job.kind == "trial"]
     trial_results = [o.result for r in results for o in r["_outcomes"] if o.job.kind == "trial"]
-    design_sha = hashlib.sha256(run.design_texts[0].encode()).hexdigest()
     record = run.build_record(
         trial_tb,
         points,
         trial_results,
-        render_evidence(run.record_id, design_sha, results, bench.nt_s, run.dispatches),
+        render_evidence(run.record_id, design, results, bench.nt_s, run.dispatches),
         statistical_convention=STATISTICAL_CONVENTION,
         subset_reason=SUBSET_REASON,
     )
@@ -1580,7 +1861,7 @@ def run_bench(
             json.dumps(
                 {
                     "record_id": run.record_id,
-                    "design_sha256": design_sha,
+                    "design": design,
                     "dispatches": run.dispatches,
                     "replay_note": REPLAY_NOTE,
                     "tuples": _jsonable(results),
@@ -1635,18 +1916,44 @@ def _uw(value: float) -> str:
     return f"{value * 1e6:.3f} uW"
 
 
-def render_evidence(record_id: str, design_sha: str, results, nt_s: float, dispatches) -> list[str]:
-    """The record's evidence as Markdown lines for the core's renderer."""
+def design_provenance(sim_dir: Path, bench: Bench, design_text: str) -> dict:
+    """What the record states about the cell it measured: the design
+    netlist's path and digest, the candidate it is and the ring's size."""
+    candidate = bench.candidate
+    return {
+        "path": bench.design.relative_to(Path(sim_dir).parent).as_posix(),
+        "sha256": hashlib.sha256(design_text.encode()).hexdigest(),
+        "name": candidate.name if candidate else "bench.json default",
+        "note": candidate.note if candidate else DEFAULT_CANDIDATE_NOTE,
+        "stages": bench.nodes,
+    }
+
+
+def render_evidence(record_id: str, design: dict, results, nt_s: float, dispatches) -> list[str]:
+    """The record's evidence as Markdown lines for the core's renderer;
+    ``design`` is :func:`design_provenance`'s account of the measured cell."""
     from . import HARNESS_VERSION
 
+    startup_lines = (
+        [
+            "- **Start-up**: at every tuple the ring also ran with no `.ic`, its supply "
+            "ramping up from 0 V, noise-free and with the calibrated noise; the trials "
+            "themselves keep the `.ic` every earlier record used, and their transient holds "
+            f"{results[0]['startup']['periods_target']:g} periods after the start-up skip "
+            "at the period the unforced ring runs at",
+        ]
+        if results and all(r.get("startup") for r in results)
+        else []
+    )
     lines = [
         "**CHARACTERIZATION, not acceptance.** Measured values with provenance for the "
         "jitter-energy gate (spec open item 1). No spec row is checked, edited or claimed "
         "met; `Q_H0`, `f_s,max` and the rate table they feed stay planning estimates (spec "
         "open item 8).",
         "",
-        "- **Design**: `design/starved-ring/sro_ring.sp`, sha256 `" + design_sha + "` -- "
-        "five series-starved `sg13_lv` inverters (the delay cell `sro_cell`), one "
+        f"- **Candidate**: `{design['name']}` -- {design['note']}",
+        f"- **Design**: `{design['path']}`, sha256 `{design['sha256']}` -- {design['stages']} "
+        "series-starved `sg13_lv` inverters in the ring (the delay cell `sro_cell`), one "
         "shunt-current `trnoise` source per node",
         f"- **Harness**: v{HARNESS_VERSION}; bench `sim/jitter-energy/testbench/bench.json`",
         f"- **Noise-source settings**: one `trnoise` current source per node "
@@ -1659,6 +1966,7 @@ def render_evidence(record_id: str, design_sha: str, results, nt_s: float, dispa
         "impedance-squared band integral, mean of the pull-down and pull-up states; the "
         "delivered density is measured from 0 V sense sources in a transient of the ring "
         "deck itself, the amplitude corrected once, and checked again",
+        *startup_lines,
         f"- **Replay and independence**: {REPLAY_NOTE}",
         "- **Where each phase ran**: " + phase_lines(dispatches),
         "- **Scope**: the three fixed tuples of the spec; the full 45-point grid, mismatch "
@@ -1669,9 +1977,10 @@ def render_evidence(record_id: str, design_sha: str, results, nt_s: float, dispa
         "",
         "| Tuple | `a` (mean) | `a` 95 % interval | `E_cycle` | ring power | period | "
         "`sigma_1` | `kappa^2` (s) | trials | calibration (worst) | control `sigma_1` (s) | "
+        "unforced start, noise / noise-free | "
         "8.0 MHz floor vs planning window | `f_s,max` at 0.5 mW | `a` needed for 8.0 Mbit/s | "
         "rings needed at measured power |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         p, a, pl = r["pooled"], r["a"], r["planning"]
@@ -1682,6 +1991,7 @@ def render_evidence(record_id: str, design_sha: str, results, nt_s: float, dispa
             f"[{a['lo']:.2f}, {a['hi']:.2f}] | {_fj(p['e_cycle_j'])} | {_uw(p['power_w'])} | "
             f"{_ps(p['period_s'])} | {_ps(p['sigma_1_s'])} | {_sci(p['kappa2_s'], 2)} | "
             f"{a['n']} | {worst:.3f} | {_sci(r['control']['stats']['sigma_1_s'], 2)} | "
+            f"{_start_cell(r.get('startup'))} | "
             f"{inside} (`f_s,max` {pl['f_s_max_planning_hz'] / 1e6:.2f} MHz vs 8.0) | "
             f"{pl['f_s_max_planning_hz'] / 1e6:.2f} MHz | {pl['a_needed']:.2f} | "
             f"{pl['rings_needed']} |"
@@ -1704,6 +2014,39 @@ def render_evidence(record_id: str, design_sha: str, results, nt_s: float, dispa
         lines.append(f"- {'PASS' if c['pass'] else '**FAIL**'} `{c['name']}`: {c['detail']}")
     lines.append("")
     return lines
+
+
+def _start_cell(startup: dict | None) -> str:
+    """The summary table's start-up cell: when the unforced ring's first
+    rising edge came, with the noise and without it."""
+    if startup is None:
+        return "not run"
+    cells = []
+    for kind in ("startup-noise", "startup-quiet"):
+        first = startup[kind]["first_edge_s"]
+        cells.append("no" if first is None else f"{first * 1e9:.1f} ns")
+    return " / ".join(cells)
+
+
+def _startup_lines(r: dict) -> list[str]:
+    s = r["startup"]
+    out = [
+        f"- **Start-up (no `.ic`, supply ramp over {s['ramp_s'] * 1e9:g} ns, "
+        f"{s['window_s'] * 1e9:g} ns deck)**:",
+    ]
+    for kind, label in (("startup-noise", "with the calibrated noise"), ("startup-quiet", "noise-free")):
+        out.append(f"  - {label}: {_started_text(s[kind])}")
+    out.append(
+        f"  - trial transient {r['trial_tstop_s'] * 1e9:g} ns: the {s['startup_skip_s'] * 1e9:g} ns "
+        "start-up skip plus "
+        + (
+            f"{s['periods_target']:g} unforced periods, rounded up to 1 ns"
+            if r["trial_tstop_s"] != s["tuple_tstop_s"]
+            else "the tuple's own `tstop_s` (the unforced ring gave no period)"
+        )
+    )
+    out.append("")
+    return out
 
 
 def phase_lines(dispatches) -> str:
@@ -1777,6 +2120,8 @@ def _tuple_lines(r: dict) -> list[str]:
         f"periods, swing high {c['high_fraction']:.3f} / low {c['low_fraction']:.3f} of VDD, "
         f"deck sha256 `{r['control']['deck_sha256']}`"
     )
+    if r.get("startup"):
+        out += _startup_lines(r)
     out += [
         "- **Transient-noise trials** (each a fresh ngspice process; the process id is not "
         "reported by the fleet runner; simulator build, runner version and PDK revision are "
@@ -1809,6 +2154,8 @@ def _tuple_lines(r: dict) -> list[str]:
 
 def format_report(report: dict) -> str:
     lines = [f"== sg13g2-trng jitter-energy bench ({report['experiment']}) =="]
+    if "design" in report:
+        lines.append(f"candidate: {report['design']['name']} ({report['design']['path']})")
     if "reason" in report:
         lines.append(f"ERROR: {report['reason']}")
     elif "skipped" in report:
@@ -1845,7 +2192,18 @@ def main(argv: list[str] | None = None) -> int:
         description="jitter-energy bench: calibrate the noise equivalent, run the "
         "transient-noise trials and characterize a and E_cycle at the fixed tuples.",
         timeout_s=DEFAULT_TIMEOUT_S,
-        options=(("--trials", dict(type=int, default=None, help="noise-on trials per tuple")),),
+        options=(
+            ("--trials", dict(type=int, default=None, help="noise-on trials per tuple")),
+            (
+                "--candidate",
+                dict(default=None, help="a cell of bench.json's candidates to measure in "
+                "place of the committed cell"),
+            ),
+            (
+                "--max-workers",
+                dict(type=int, default=None, help="worker limit staged on every fleet request"),
+            ),
+        ),
     )
 
 

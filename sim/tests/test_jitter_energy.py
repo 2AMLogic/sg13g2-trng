@@ -83,6 +83,46 @@ def _wave_text(edges, period, vdd, ramp=2e-11) -> str:
     return "".join(lines)
 
 
+def _ring_wave(edges, period, vdd, lead=()):
+    """Time and voltage of a piecewise-linear ring whose rising crossings at
+    ``vdd/2`` are ``edges``; ``lead`` is a (time, voltage) prefix, the level
+    the output follows while the supply ramps."""
+    time, voltage = zip(*lead) if lead else ([], [])
+    time, voltage = list(time), list(voltage)
+    time.append(edges[0] - period)
+    voltage.append(0.0)
+    ramp = 2e-11
+    for e in edges:
+        half = e + period / 2
+        time += [e - ramp, e + ramp, half - ramp, half + ramp]
+        voltage += [0.0, vdd, vdd, 0.0]
+    return time, voltage
+
+
+STARTED = {
+    "started": True,
+    "rail_to_rail": True,
+    "n_edges": 41,
+    "first_edge_s": 7e-9,
+    "period_s": 1.011e-9,
+    "high_fraction": 1.073,
+    "low_fraction": -0.048,
+    "error": None,
+}
+STUCK = {
+    "started": False,
+    "rail_to_rail": False,
+    "n_edges": 0,
+    "first_edge_s": None,
+    "period_s": None,
+    "high_fraction": 0.58,
+    "low_fraction": 0.52,
+    "error": None,
+}
+FAILED = {**STUCK, "error": "ngspice exited 1"}
+STARTUP = {"startup-noise": STARTED, "startup-quiet": STUCK}
+
+
 def _sense_text(sigma, start, stop, step=0.5e-12, seed=5, nodes=5) -> str:
     rng = random.Random(seed)
     lines, t, i = [], start, 0
@@ -319,6 +359,79 @@ class EstimatorTests(unittest.TestCase):
             jit.jitter_energy_constant(kappa2, power, 0.0)
 
 
+class StartUpTests(unittest.TestCase):
+    def test_a_ring_that_started_after_the_ramp_is_read_from_its_waveform(self):
+        period = 0.6e-9
+        edges = [20e-9 + k * period for k in range(30)]
+        lead = [(0.0, 0.0), (5e-9, 0.55 * VDD), (6e-9, 0.55 * VDD)]
+        s = bench_mod.startup_summary(*_ring_wave(edges, period, VDD, lead), VDD, 5e-9)
+        self.assertTrue(s["started"])
+        self.assertTrue(s["rail_to_rail"])
+        self.assertEqual(s["n_edges"], 30)
+        self.assertAlmostEqual(s["first_edge_s"], 20e-9)
+        self.assertAlmostEqual(s["period_s"], period)
+        self.assertEqual((s["high_fraction"], s["low_fraction"]), (1.0, 0.0))
+
+    def test_the_ramps_own_crossing_is_not_an_edge(self):
+        # The output follows the supply up past mid-supply and stays there.
+        s = bench_mod.startup_summary(
+            [0.0, 4e-9, 5e-9, 6e-9], [0.0, 0.4 * VDD, 0.58 * VDD, 0.58 * VDD], VDD, 5e-9
+        )
+        self.assertFalse(s["started"])
+        self.assertEqual(s["n_edges"], 0)
+        self.assertIsNone(s["first_edge_s"])
+        self.assertIsNone(s["period_s"])
+        self.assertAlmostEqual(s["high_fraction"], 0.58)
+        self.assertFalse(s["rail_to_rail"])
+
+    def test_chatter_around_mid_supply_is_not_a_start(self):
+        time = [0.0, 5e-9] + [6e-9 + k * 0.05e-9 for k in range(1080)]
+        voltage = [0.0, 0.48 * VDD] + [(0.52 if k % 2 else 0.48) * VDD for k in range(1080)]
+        s = bench_mod.startup_summary(time, voltage, VDD, 5e-9)
+        self.assertEqual(s["n_edges"], 540)
+        self.assertFalse(s["started"])
+
+    def test_start_up_summary_refuses_a_broken_waveform(self):
+        with self.assertRaises(jit.TraceError):
+            bench_mod.startup_summary([0.0, 1e-9], [0.0], VDD, 5e-9)
+        with self.assertRaises(ValueError):
+            bench_mod.startup_summary([0.0, 1e-9], [0.0, 0.0], VDD, -1.0)
+
+    def test_the_trial_transient_follows_the_unforced_period(self):
+        bench = bench_mod.load_bench(BENCH_PATH)
+        tup = bench.tuples[0]
+        noise, quiet = {"period_s": 1.011e-9}, {"period_s": 1.7897e-9}
+
+        def stop(noise_deck, quiet_deck):
+            return bench_mod.trial_tstop(
+                bench, tup, {"startup-noise": noise_deck, "startup-quiet": quiet_deck}
+            )
+
+        # 20 ns skip + 250 x 1.011 ns = 272.75 ns, rounded up to 1 ns.
+        self.assertEqual(stop(noise, quiet), 2.73e-7)
+        self.assertEqual(stop({"period_s": None}, quiet), 4.68e-7)
+        self.assertEqual(stop({"period_s": 0.6066e-9}, quiet), 1.72e-7)
+        self.assertEqual(stop({"period_s": None}, {"period_s": None}), tup.tstop_s)
+
+    def test_the_start_up_check_follows_the_unforced_noise_deck(self):
+        check = bench_mod.startup_check(STARTUP)
+        self.assertEqual(check["name"], "starts_unforced_with_noise")
+        self.assertTrue(check["pass"])
+        self.assertEqual(
+            check["detail"],
+            "no .ic, supply ramp: with the calibrated noise the ring started, its first "
+            "rising edge 7.0 ns after time zero, 41 edges, period 1011.000 ps, swing high "
+            "1.073 / low -0.048 of VDD; noise-free the ring did not start: 0 edges of VDD/2 "
+            "after the ramp, output within 0.520 to 0.580 of VDD",
+        )
+        check = bench_mod.startup_check({"startup-noise": STUCK, "startup-quiet": STARTED})
+        self.assertFalse(check["pass"])
+        self.assertTrue(check["detail"].endswith("-- it needs a forced initial condition"))
+        check = bench_mod.startup_check({"startup-noise": FAILED, "startup-quiet": STUCK})
+        self.assertFalse(check["pass"])
+        self.assertIn("with the calibrated noise the deck failed (ngspice exited 1)", check["detail"])
+
+
 class IntervalAndCheckTests(unittest.TestCase):
     def test_student_t_table_and_interpolation(self):
         self.assertAlmostEqual(jit.student_t_975(1), 12.7062, places=3)
@@ -512,7 +625,67 @@ class ConfigTests(unittest.TestCase):
             bench.design.is_file()
             and bench.cell_fragment.is_file()
             and bench.ring_fragment.is_file()
+            and bench.startup_fragment.is_file()
         )
+        self.assertEqual(bench.startup_periods, 250)
+        self.assertEqual(bench.startup_tstop_s, bench.sense_tstop_s)
+        self.assertLess(bench.startup_ramp_s, bench.startup_tstop_s / 4)
+
+    def test_candidates_are_cells_with_the_committed_interface(self):
+        bench = bench_mod.load_bench(BENCH_PATH)
+        committed, *rest = bench.candidates
+        self.assertEqual(
+            (committed.name, committed.design, committed.nodes),
+            ("committed", bench.design, bench.nodes),
+        )
+        self.assertEqual(len(rest), 5)
+        starves = {
+            "committed": "w=0.15u l=0.50u",
+            "l035-5s": "w=0.15u l=0.35u",
+            "l070-5s": "w=0.15u l=0.70u",
+            "l100w030-5s": "w=0.30u l=1.00u",
+            "l050-3s": "w=0.15u l=0.50u",
+            "l035-3s": "w=0.15u l=0.35u",
+        }
+        three_stage = {"l050-3s", "l035-3s"}
+        committed_lines = bench.design.read_text().splitlines()
+        for candidate in bench.candidates:
+            with self.subTest(candidate=candidate.name):
+                lines = candidate.design.read_text().splitlines()
+                self.assertIn(".subckt sro_cell in out vdd", lines)
+                self.assertIn(".subckt sro_ring out vdd PARAMS: na=0 nt=2p", lines)
+                self.assertEqual(
+                    sum(line.startswith("X") and line.endswith(" sro_cell") for line in lines),
+                    candidate.nodes,
+                )
+                self.assertEqual(
+                    sum("trnoise {na} {nt}" in line for line in lines), candidate.nodes
+                )
+                self.assertEqual(candidate.nodes, 3 if candidate.name in three_stage else 5)
+                # The switching devices are the committed cell's; the starves
+                # carry the geometry the candidate is named for.
+                for line in lines:
+                    if line.startswith(("XMN ", "XMP ")):
+                        self.assertIn(line, committed_lines)
+                self.assertEqual(
+                    {
+                        line.split()[0]
+                        for line in lines
+                        if line.startswith(("XMSN", "XMSP")) and starves[candidate.name] in line
+                    },
+                    {"XMSN", "XMSP"},
+                )
+                chosen = bench_mod.select_candidate(bench, candidate.name)
+                self.assertEqual(
+                    (chosen.design, chosen.nodes, chosen.candidate),
+                    (candidate.design, candidate.nodes, candidate),
+                )
+                self.assertIs(chosen.candidates, bench.candidates)
+        self.assertIsNone(bench.candidate)
+        with self.assertRaises(bench_mod.BenchError) as refused:
+            bench_mod.select_candidate(bench, "nope")
+        self.assertIn("unknown candidate 'nope'", str(refused.exception))
+        self.assertIn("known: committed, l035-5s", str(refused.exception))
 
     def _copy(self, mutate):
         raw = json.loads(BENCH_PATH.read_text())
@@ -541,6 +714,19 @@ class ConfigTests(unittest.TestCase):
             "non-integer trials": lambda r: r.update(trials=2.5),
             "unknown check": lambda r: r["checks"].update(tolerance=1.0),
             "missing check": lambda r: r["checks"].pop("min_periods"),
+            "missing start-up fragment": lambda r: r.pop("startup_fragment"),
+            "missing candidates": lambda r: r.pop("candidates"),
+            "no candidates": lambda r: r.update(candidates=[]),
+            "duplicate candidate name": lambda r: r["candidates"].append(
+                dict(r["candidates"][0])
+            ),
+            "candidate without a note": lambda r: r["candidates"][1].pop("note"),
+            "candidate naming no netlist": lambda r: r["candidates"][1].update(
+                design_netlist="nowhere.sp"
+            ),
+            "unknown candidate field": lambda r: r["candidates"][1].update(stages=5),
+            "zero-stage candidate": lambda r: r["candidates"][1].update(nodes=0),
+            "missing start-up ramp": lambda r: r["transient"].pop("startup_ramp_s"),
         }
         for label, mutate in cases.items():
             with self.subTest(label):
@@ -565,6 +751,7 @@ class ConfigTests(unittest.TestCase):
             "noise": lambda r: r["noise"],
             "transient": lambda r: r["transient"],
             "checks": lambda r: r["checks"],
+            "candidate": lambda r: r["candidates"][1],
         }
         path = self._copy(lambda r: None)
         plain = bench_mod.load_bench(path)
@@ -637,6 +824,71 @@ class DeckTests(unittest.TestCase):
         self.assertIn(f"$PDK_ROOT/{self.pdk.variant}/", portable)
         self.assertIn("frozen/ring.sp", portable)
         self.assertNotIn(str(self.variant), portable)
+
+    def test_start_up_decks_set_no_initial_condition_and_ramp_the_supply(self):
+        jobs = bench_mod.startup_jobs(self.bench, self.tup, 4e-7)
+        self.assertEqual([j.kind for j in jobs], ["startup-quiet", "startup-noise"])
+        self.assertEqual([j.tb.params["na"] for j in jobs], [0.0, 4e-7])
+        fragment = self.bench.startup_fragment.read_text()
+        self.assertIn("Vvdd vdd 0 pwl(0 0 {t_ramp} {vdd_val} {t_stop} {vdd_val})", fragment)
+        self.assertFalse([line for line in fragment.splitlines() if line.startswith(".ic")])
+        for job in jobs:
+            with self.subTest(kind=job.kind):
+                self.assertIs(job.tb.netlist, self.bench.startup_fragment)
+                deck = runner.compose_deck(job.tb, self.pdk, job.point, extra_subckts=self.hook)
+                self.assertFalse(
+                    [line for line in deck.splitlines() if line.startswith(".ic")], deck
+                )
+                self.assertIn(".param t_ramp=5e-09", deck)
+                self.assertIn(".param t_stop=6e-08", deck)
+                self.assertIn("tran 5e-13 6e-08 0 1e-12", deck)
+                self.assertIn(f'.include "{self.bench.startup_fragment}"', deck.splitlines())
+                self.assertIn(".subckt sro_ring out vdd PARAMS: na=0 nt=2p", deck)
+        self.assertEqual([j.point.corner_id for j in jobs], ["ss-startup-quiet_125c_1.08v", "ss-startup-noise_125c_1.08v"])
+
+    def test_the_control_and_the_trials_keep_the_forced_initial_condition(self):
+        self.assertIn(".ic v(out)=0", self.bench.ring_fragment.read_text().splitlines())
+        for job in bench_mod.transient_jobs(self.bench, self.tup, 4e-7):
+            self.assertIs(job.tb.netlist, self.bench.ring_fragment)
+            deck = runner.compose_deck(job.tb, self.pdk, job.point, extra_subckts=self.hook)
+            self.assertIn(f'.include "{self.bench.ring_fragment}"', deck.splitlines())
+            self.assertNotIn("pwl(", deck)
+
+    def test_a_candidate_is_composed_into_every_deck(self):
+        bench = bench_mod.select_candidate(self.bench, "l050-3s")
+        hook = bench_mod.design_hook([bench.design.read_text()])
+        (sense,) = [bench_mod.sense_job(bench, self.tup, 4e-7, "a")]
+        self.assertEqual(bench.nodes, 3)
+        self.assertIn("i(v.xr.vsen3)", sense.tb.analyses[1])
+        self.assertNotIn("i(v.xr.vsen4)", sense.tb.analyses[1])
+        deck = runner.compose_deck(sense.tb, self.pdk, sense.point, extra_subckts=hook)
+        self.assertIn("XMSN sn   vdd 0 0 sg13_lv_nmos w=0.15u l=0.50u", deck)
+        self.assertIn("X3 out  n2   vdd sro_cell", deck)
+        self.assertNotIn("X4", deck)
+        self.assertEqual(
+            sense.tb.claim,
+            "CHARACTERIZATION: jitter-energy constant a and per-cycle energy E_cycle of "
+            "candidate cell l050-3s at three fixed tuples; no spec row is accepted or claimed",
+        )
+        (plain,) = [bench_mod.sense_job(self.bench, self.tup, 4e-7, "a")]
+        self.assertEqual(plain.tb.claim, bench_mod.CLAIM)
+
+    def test_a_worker_limit_is_staged_on_the_fleet_request(self):
+        fleet = FakeFleet()
+        jobs = bench_mod.startup_jobs(self.bench, self.tup, 4e-7)
+        outcomes, dispatch = bench_mod.run_decks(
+            jobs,
+            self.pdk,
+            self.root / "wide",
+            hook=self.hook,
+            timeout_s=7,
+            submitter=fleet,
+            which=lambda n: "/bin/klt",
+            max_workers=10,
+        )
+        self.assertEqual(fleet.calls[0]["options"], {"timeout_s": 7, "max_workers": 10})
+        self.assertEqual(dispatch["resolved"], "batch")
+        self.assertTrue(all(o.result.status == "ok" for o in outcomes))
 
     def test_local_phase_runs_each_deck_in_its_own_directory(self):
         jobs = bench_mod.calibration_jobs(self.bench, self.tup)
@@ -871,12 +1123,73 @@ class AnalysisTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _analyse(self, control=None, trials=None):
+    def _analyse(self, control=None, trials=None, startup=None):
         control = control or next(o for o in self.outcomes if o.job.kind == "control")
         trials = trials or [o for o in self.outcomes if o.job.kind == "trial"]
         return bench_mod.analyse_tuple(
-            self.bench, self.tup, self.calibration, self.after, control, trials, self.after
+            self.bench, self.tup, self.calibration, self.after, control, trials, self.after,
+            startup,
         )
+
+    def test_the_start_up_check_is_graded_only_when_the_decks_ran(self):
+        result = self._analyse(startup=STARTUP)
+        check = next(
+            c for c in result["checks"] if c["name"] == "starts_unforced_with_noise"
+        )
+        self.assertTrue(check["pass"])
+        self.assertIs(result["startup"], STARTUP)
+        self.assertEqual(result["trial_tstop_s"], self.tup.tstop_s)
+        lines = "\n".join(
+            bench_mod.render_evidence(
+                "20261219-000000-abcdef0",
+                {"path": "design/x.sp", "sha256": "deadbeef", "name": "x", "note": "n", "stages": 5},
+                [{**result, "startup": {**STARTUP, "ramp_s": 5e-9, "window_s": 6e-8,
+                                        "startup_skip_s": 2e-8, "periods_target": 250,
+                                        "tuple_tstop_s": self.tup.tstop_s}}],
+                self.bench.nt_s,
+                [],
+            )
+        )
+        for needle in (
+            "- **Start-up**: at every tuple the ring also ran with no `.ic`",
+            "- **Start-up (no `.ic`, supply ramp over 5 ns, 60 ns deck)**:",
+            "  - with the calibrated noise: the ring started, its first rising edge 7.0 ns",
+            "  - noise-free: the ring did not start: 0 edges of VDD/2 after the ramp",
+            "  - trial transient 300 ns: the 20 ns start-up skip plus the tuple's own `tstop_s`",
+            "| 7.0 ns / no |",
+        ):
+            self.assertIn(needle, lines)
+        result = self._analyse(
+            startup={"startup-noise": FAILED, "startup-quiet": STUCK}
+        )
+        check = next(
+            c for c in result["checks"] if c["name"] == "starts_unforced_with_noise"
+        )
+        self.assertFalse(check["pass"])
+        self.assertTrue(
+            all(
+                c["pass"]
+                for c in result["checks"]
+                if c["name"] not in ("trial_count", "starts_unforced_with_noise")
+            )
+        )
+
+    def test_a_start_up_deck_that_failed_is_read_as_not_started(self):
+        outcome = next(o for o in self.outcomes if o.job.kind == "trial")
+        broken = dataclasses.replace(
+            outcome,
+            job=dataclasses.replace(outcome.job, kind="startup-noise"),
+            result=dataclasses.replace(outcome.result, status="error", message="ngspice exited 1"),
+        )
+        s = bench_mod.startup_result(self.bench, broken)
+        self.assertEqual((s["started"], s["period_s"], s["error"]), (False, None, "ngspice exited 1"))
+        renamed = dataclasses.replace(broken, result=outcome.result)
+        # The fake's ring runs from time zero: its edges after the 5 ns ramp count.
+        s = bench_mod.startup_result(self.bench, renamed)
+        self.assertTrue(s["started"])
+        self.assertAlmostEqual(s["first_edge_s"] * 1e9, 5.05, places=2)
+        self.assertLess(abs(s["period_s"] / 1.01e-9 - 1), 1e-3)
+        self.assertEqual(s["deck_sha256"], bench_mod._deck_sha(outcome))
 
     def test_measured_a_matches_the_synthetic_ring(self):
         result = self._analyse()
@@ -943,7 +1256,13 @@ class AnalysisTests(unittest.TestCase):
         lines = "\n".join(
             bench_mod.render_evidence(
                 "20261219-000000-abcdef0",
-                "deadbeef",
+                {
+                    "path": "design/starved-ring/sro_ring.sp",
+                    "sha256": "deadbeef",
+                    "name": "bench.json default",
+                    "note": bench_mod.DEFAULT_CANDIDATE_NOTE,
+                    "stages": 5,
+                },
                 [result],
                 self.bench.nt_s,
                 [
@@ -952,6 +1271,9 @@ class AnalysisTests(unittest.TestCase):
                 ],
             )
         )
+        self.assertNotIn("Start-up", lines)
+        self.assertIn("| not run |", lines)
+        self.assertIn("5 series-starved `sg13_lv` inverters", lines)
         self.assertIn(
             "cal-nominal: batch job job-1; sense-a-nominal: local `ngspice -b` on the "
             "submitting host",
@@ -1037,16 +1359,27 @@ class EndToEndTests(unittest.TestCase):
             "Subset of the mandated PVT matrix",
             "ngspice-47",
             "sim/jitter-energy/testbench/bench.json",
+            "- **Start-up**: at every tuple the ring also ran with no `.ic`",
+            "PASS `starts_unforced_with_noise`",
         ):
             self.assertIn(needle, text)
+        self.assertNotIn("five series-starved", text)
         bundle = experiment / "corners" / report["record_id"]
         self.assertFalse((bundle / "INCOMPLETE").exists())
         self.assertTrue((bundle / "design-snapshot.sp").is_file())
         self.assertTrue((bundle / "evidence" / "jitter-energy.json").is_file())
         self.assertEqual(len(list((bundle / "evidence" / "edges").glob("*.txt"))), 24)
-        # 12 calibration decks, 3 sense runs before the correction, then per tuple
-        # the control, 8 trials and the sense run after it.
-        self.assertEqual(len(list((bundle / "units").glob("*.spice"))), 12 + 3 + 3 * (1 + 8 + 1))
+        # 12 calibration decks, 3 sense runs before the correction each beside
+        # its two start-up decks, then per tuple the control, 8 trials and the
+        # sense run after it.
+        self.assertEqual(
+            len(list((bundle / "units").glob("*.spice"))), 12 + 3 * 3 + 3 * (1 + 8 + 1)
+        )
+        evidence = json.loads((bundle / "evidence" / "jitter-energy.json").read_text())
+        self.assertEqual(evidence["design"]["stages"], 5)
+        self.assertEqual(evidence["design"]["name"], "bench.json default")
+        self.assertEqual(evidence["design"]["path"], "design/starved-ring/sro_ring.sp")
+        self.assertTrue(all(r["startup"]["startup-noise"]["started"] for r in evidence["tuples"]))
         # Append-only: the same record is never rewritten.
         before = record.read_text()
         with self.assertRaises(report_mod.RecordExists):
@@ -1082,12 +1415,14 @@ class EndToEndTests(unittest.TestCase):
         units = experiment / "corners" / report["record_id"] / "units"
         fragments = {path.name: path.read_bytes() for path in (experiment / "testbench").glob("*.sp")}
         self.assertEqual(
-            sorted(path.name for path in (units / "frozen").iterdir()), ["cell.sp", "ring.sp"]
+            sorted(path.name for path in (units / "frozen").iterdir()),
+            ["cell.sp", "ring.sp", "ring_startup.sp"],
         )
         decks = sorted(units.glob("*.spice"))
-        # 12 calibration decks, 3 sense runs before the correction, then per
-        # tuple the control, 2 trials and the sense run after it.
-        self.assertEqual(len(decks), 12 + 3 + 3 * (1 + 2 + 1))
+        # 12 calibration decks, 3 sense runs before the correction each beside
+        # its two start-up decks, then per tuple the control, 2 trials and the
+        # sense run after it.
+        self.assertEqual(len(decks), 12 + 3 * 3 + 3 * (1 + 2 + 1))
         for deck in decks:
             with self.subTest(deck=deck.name):
                 text = deck.read_text()
@@ -1105,6 +1440,63 @@ class EndToEndTests(unittest.TestCase):
                     (units / stimulus[0]).read_bytes(), fragments[Path(stimulus[0]).name]
                 )
                 self.assertNotIn(str(self.root / "scratch"), text)
+
+    def test_a_candidate_is_measured_under_its_own_name(self):
+        report = self._run(trials=8, tuples="nominal", candidate="l050-3s")
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(report["design"]["name"], "l050-3s")
+        self.assertEqual(report["design"]["stages"], 3)
+        self.assertTrue(report["design"]["path"].endswith("design/starved-ring/candidates/l050-3s.sp"))
+        experiment = self.sim / bench_mod.EXPERIMENT
+        text = (experiment / "records" / f"{report['record_id']}.md").read_text()
+        self.assertIn("- **Candidate**: `l050-3s` -- three stages", text)
+        self.assertIn("candidate cell l050-3s at three fixed tuples", text)
+        self.assertIn("-- 3 series-starved `sg13_lv` inverters in the ring", text)
+        bundle = experiment / "corners" / report["record_id"]
+        evidence = json.loads((bundle / "evidence" / "jitter-energy.json").read_text())
+        self.assertEqual(evidence["design"]["stages"], 3)
+        sense = (bundle / "units" / "tt-sense-a_25c_1.20v.spice").read_text()
+        self.assertIn("i(v.xr.vsen3)", sense)
+        self.assertNotIn("i(v.xr.vsen4)", sense)
+        self.assertIn("X3 out  n2   vdd sro_cell", (bundle / "design-snapshot.sp").read_text())
+        rendered = bench_mod.format_report(report)
+        self.assertIn("candidate: l050-3s (", rendered)
+
+    def test_the_trial_transient_holds_250_unforced_periods(self):
+        report = self._run(trials=1, tuples="nominal", no_write=True)
+        # The fake ring runs at 1.01 ns: 20 ns + 250 x 1.01 ns = 272.6 ns.
+        self.assertEqual(report["tuples"][0]["trial_tstop_s"], 2.73e-7)
+        self.assertLess(report["tuples"][0]["trial_tstop_s"], report["tuples"][0]["startup"]["tuple_tstop_s"])
+
+    def test_a_ring_that_does_not_start_unforced_is_reported_and_still_measured(self):
+        real = _fake_run_point(2e-12, sense_sigma=math.sqrt(S1 / (2 * NT)))
+
+        def stuck_start(tb, pdk, point, workdir, **kwargs):
+            result = real(tb, pdk, point, workdir, **kwargs)
+            if "t_ramp" in tb.params:
+                # The output follows the supply to a level and stays there.
+                (Path(result.deck_path).parent / "wave.txt").write_text(
+                    f"0.000000000e+00 0.000000000e+00\n6.000000000e-08 {0.49 * point.vdd:.9e}\n"
+                )
+            return result
+
+        report = self._run(trials=8, tuples="nominal", run_point=stuck_start)
+        self.assertEqual(report["status"], "fail")
+        self.assertEqual(report["exit"], bench_mod.EXIT_FAIL)
+        self.assertEqual(
+            [c["name"] for c in report["checks"] if not c["pass"]],
+            ["starts_unforced_with_noise"],
+        )
+        result = report["tuples"][0]
+        self.assertFalse(result["startup"]["startup-noise"]["started"])
+        self.assertEqual(result["trial_tstop_s"], result["startup"]["tuple_tstop_s"])
+        self.assertTrue(result["a"]["lo"] <= result["a"]["mean"] <= result["a"]["hi"])
+        experiment = self.sim / bench_mod.EXPERIMENT
+        text = (experiment / "records" / f"{report['record_id']}.md").read_text()
+        self.assertIn("**FAIL** `starts_unforced_with_noise`", text)
+        self.assertIn("-- it needs a forced initial condition", text)
+        self.assertIn("| no / no |", text)
+        self.assertIn("(the unforced ring gave no period)", text)
 
     def test_worker_drift_in_an_earlier_phase_is_refused_or_recorded(self):
         real = bench_mod.run_decks
@@ -1181,8 +1573,23 @@ class EndToEndTests(unittest.TestCase):
             buffer, errors = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(errors):
                 code = bench_mod.main(["--sim-dir", str(self.root / "nowhere")])
-            self.assertEqual(code, bench_mod.EXIT_USAGE)
-            self.assertIn("error:", errors.getvalue())
+                self.assertEqual(code, bench_mod.EXIT_USAGE)
+                self.assertIn("error:", errors.getvalue())
+                errors.seek(0)
+                errors.truncate()
+                # Refused before any tool is looked up.
+                code = bench_mod.main(
+                    ["--sim-dir", str(self.sim), "--candidate", "nope", "--no-write"]
+                )
+                self.assertEqual(code, bench_mod.EXIT_USAGE)
+                self.assertIn("unknown candidate 'nope'", errors.getvalue())
+                errors.seek(0)
+                errors.truncate()
+                code = bench_mod.main(
+                    ["--sim-dir", str(self.sim), "--max-workers", "0", "--no-write"]
+                )
+                self.assertEqual(code, bench_mod.EXIT_USAGE)
+                self.assertIn("max_workers must be a positive integer", errors.getvalue())
 
 
 if __name__ == "__main__":
