@@ -13,6 +13,7 @@ import dataclasses
 import hashlib
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -990,6 +991,28 @@ class DeckTests(unittest.TestCase):
             self.assertIn("interp", jobs[0].tb.options)
             self.assertEqual(jobs[0].tb.claim, bench_mod.CLAIM)
             self.assertTrue(jobs[0].tb.evidence.is_characterization)
+
+    def test_every_composed_deck_defines_the_parameters_its_fragment_reads(self):
+        jobs = bench_mod.ring_jobs(self.bench, self.tup)
+        jobs.append(bench_mod.load_job(self.bench, self.tup, RISE, FALL))
+        jobs += bench_mod.sweep_jobs(self.bench, self.tup, "up", 4.6696e-9, [40 * PS], "c")
+        self.assertEqual({j.tb.netlist.stem for j in jobs}, set(self.bench.fragments))
+        for job in jobs:
+            deck = runner.compose_deck(job.tb, self.pdk, job.point, extra_subckts=self.hook)
+            defined = set(re.findall(r"(?m)^\.param (\w+)=", deck))
+            read = bench_mod.fragment_parameters(job.tb.netlist.read_text())
+            self.assertTrue(read, job.tb.netlist.name)
+            self.assertLessEqual(read, defined, job.tb.netlist.name)
+
+    def test_a_fragment_parameter_without_a_value_is_refused(self):
+        self.assertEqual(
+            bench_mod.fragment_parameters(
+                "* {in_comment}\nV1 a 0 pwl(0 {T_a-1e-9} {max(b, 2)*c} 0) ; {tail}\n"
+            ),
+            {"t_a", "b", "c"},
+        )
+        with self.assertRaisesRegex(bench_mod.BenchError, r"bare\.sp.*ring_mm"):
+            bench_mod._testbench(self.bench, "bare", [], {}, {})
 
     def test_sweep_jobs_params_and_unique_ids(self):
         t_data = 4.6696e-9

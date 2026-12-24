@@ -66,6 +66,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 import shutil
 import statistics
 import sys
@@ -987,12 +988,38 @@ class DeckJob:
         return tag
 
 
+#: A ``{...}`` expression of a fragment, and a parameter name inside one (not
+#: a function call, nor the suffix of a number).
+_EXPRESSION_RE = re.compile(r"\{([^{}]*)\}")
+_PARAM_NAME_RE = re.compile(r"(?<![\w.])[A-Za-z_]\w*(?![\w(]|\s*\()")
+
+
+def fragment_parameters(text: str) -> set[str]:
+    """The parameter names a fragment's ``{...}`` expressions read, comments
+    apart, in lower case (ngspice does not distinguish case)."""
+    names: set[str] = set()
+    for line in text.splitlines():
+        if line.lstrip().startswith("*"):
+            continue
+        for expression in _EXPRESSION_RE.findall(line.split(";")[0]):
+            names.update(n.lower() for n in _PARAM_NAME_RE.findall(expression))
+    return names
+
+
 def _testbench(bench: Bench, fragment: str, analyses, measure, params) -> testbench_mod.Testbench:
+    """The testbench of one deck.  Every parameter the fragment reads must
+    come from ``params`` or be one the harness defines per PVT point: only
+    ngspice would otherwise notice, and the hermetic tests do not run it."""
+    netlist = bench.fragments[fragment]
+    supplied = {*testbench_mod.RESERVED_PVT_PARAMS, *(str(k).lower() for k in params)}
+    missing = fragment_parameters(netlist.read_text()) - supplied
+    if missing:
+        raise BenchError(f"{netlist.name}: no value for parameter(s) {', '.join(sorted(missing))}")
     return testbench_mod.Testbench(
         directory=bench.source.parent,
         name=f"{EXPERIMENT}-{fragment}",
         manifest_bytes=bench.source.read_bytes(),
-        netlist=bench.fragments[fragment],
+        netlist=netlist,
         description=DESCRIPTION,
         claim=CLAIM,
         netlist_provenance="schematic",
@@ -1098,7 +1125,7 @@ def ring_jobs(bench: Bench, tup: Tuple) -> list[DeckJob]:
                 "bare",
                 [tran, f"wrdata {WAVE_FILE} " + " ".join(BARE_VECTORS)],
                 {"t_end_s": "time[length(time)-1]"},
-                {},
+                {"ring_mm": NOMINAL_MM["ring_mm"]},
             ),
             _point(tup, "bare"),
             (WAVE_FILE,),
