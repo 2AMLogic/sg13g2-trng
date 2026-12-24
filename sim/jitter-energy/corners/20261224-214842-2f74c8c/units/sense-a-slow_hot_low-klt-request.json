@@ -1,0 +1,36 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 2700.0
+  },
+  "options": {
+    "timeout_s": 1800,
+    "max_workers": 2
+  },
+  "decks": [
+    {
+      "id": "ss-sense-a_125c_1.08v",
+      "deck": "ss-sense-a_125c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-quiet_125c_1.08v",
+      "deck": "ss-startup-quiet_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-noise_125c_1.08v",
+      "deck": "ss-startup-noise_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    }
+  ]
+}

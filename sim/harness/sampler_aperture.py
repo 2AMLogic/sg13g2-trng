@@ -275,11 +275,18 @@ def window_integral(time_s, values, start_s: float, stop_s: float) -> float:
     return math.fsum((vs[i] + vs[i + 1]) * 0.5 * (ts[i + 1] - ts[i]) for i in range(len(ts) - 1))
 
 
-def ring_summary(time_s, out_v, vdd: float, periods: int) -> dict:
+def ring_summary(
+    time_s, out_v, vdd: float, periods: int, *, complete_swing: bool = True
+) -> dict:
     """Period, edge times, swing and output slews of a free-running ring.
 
     ``t0_s`` is the mean of the last ``periods`` rising-to-rising periods;
     the slews are the medians of the last ``periods`` 10-90 % transitions.
+    An output that does not run from 10 % to 90 % of VDD on every one of
+    those transitions has no slew to state: that is an error by default (a
+    deck driven at the loaded edge rates needs one), and with
+    ``complete_swing`` off the slews are ``None`` and the swing is left to
+    the caller to grade.
     """
     if periods < 1:
         raise ApertureError("periods must be at least 1")
@@ -291,15 +298,16 @@ def ring_summary(time_s, out_v, vdd: float, periods: int) -> dict:
     falling = _crossings(time_s, out_v, vdd / 2, "falling")
     rises = transition_slews(time_s, out_v, vdd, rising=True)
     falls = transition_slews(time_s, out_v, vdd, rising=False)
-    if len(rises) < periods or len(falls) < periods:
+    complete = len(rises) >= periods and len(falls) >= periods
+    if not complete and complete_swing:
         raise ApertureError("the ring output does not reach both 10 % and 90 % of VDD")
     tail = [b - a for a, b in zip(rising, rising[1:])][-periods:]
     return {
         "t0_s": statistics.fmean(tail),
         "t0_min_s": min(tail),
         "t0_max_s": max(tail),
-        "rise_slew_s": statistics.median(rises[-periods:]),
-        "fall_slew_s": statistics.median(falls[-periods:]),
+        "rise_slew_s": statistics.median(rises[-periods:]) if len(rises) >= periods else None,
+        "fall_slew_s": statistics.median(falls[-periods:]) if len(falls) >= periods else None,
         "rising_edges_s": rising,
         "falling_edges_s": falling,
         "out_min_v": min(out_v),
@@ -1308,12 +1316,14 @@ def read_ring(outcome: DeckOutcome, tup: Tuple, periods: int) -> dict:
     return ring_summary(t, v["v(out)"], tup.vdd, periods)
 
 
-def read_reference(outcome: DeckOutcome, tup: Tuple, bench: Bench, direction: str) -> dict:
+def read_reference(
+    outcome: DeckOutcome, tup: Tuple, bench: Bench, direction: str, *, complete_swing: bool = True
+) -> dict:
     """The loaded ring without a sampling edge: period, slews, the data edge
     of interest, the tracking power and how well the slave held its bit."""
     t, v = _wave(outcome, RING_VECTORS)
     periods, edge_index = bench.sweep["periods"], bench.sweep["edge_index"]
-    summary = ring_summary(t, v["v(out)"], tup.vdd, periods)
+    summary = ring_summary(t, v["v(out)"], tup.vdd, periods, complete_swing=complete_swing)
     kind = "rising_edges_s" if direction == "up" else "falling_edges_s"
     if len(summary[kind]) < edge_index:
         raise ApertureError(f"{outcome.job.point.corner_id}: fewer than {edge_index} {kind}")
@@ -1516,6 +1526,42 @@ def ring_checks(bench: Bench, tup: Tuple, bare: dict, refs: dict) -> list[dict]:
     ]
 
 
+NOT_SEARCHED = (
+    "the loaded ring's output does not reach both rails on every edge, so there is no "
+    "data edge to sweep a sampling clock against and no slew to drive the cell-alone "
+    "decks at"
+)
+
+
+def drives_sampler(refs: dict, vdd: float, min_amplitude: float) -> bool:
+    """Whether the loaded ring can be searched: its output reaches both rails
+    on the bench's own ``min_ring_amplitude`` criterion and runs a complete
+    10-90 % transition on each of the last edges, in both data directions."""
+    return all(
+        r["out_min_v"] <= (1 - min_amplitude) * vdd
+        and r["out_max_v"] >= min_amplitude * vdd
+        and r["rise_slew_s"] is not None
+        and r["fall_slew_s"] is not None
+        for r in refs.values()
+    )
+
+
+def unsearched() -> dict:
+    """The two data directions of a tuple whose window was not searched."""
+    return {
+        d: {
+            "aperture": None,
+            "error": NOT_SEARCHED,
+            "points": [],
+            "energy": None,
+            "checks": [
+                {"name": f"window_bracketed_{d}", "pass": False, "detail": NOT_SEARCHED}
+            ],
+        }
+        for d in DIRECTIONS
+    }
+
+
 def direction_result(
     bench: Bench, tup: Tuple, direction: str, points, *, with_fine: bool, t_data_ref_s: float
 ) -> dict:
@@ -1701,6 +1747,7 @@ def tuple_result(
         "sizing": sizing,
         "energy": energy,
         "fine_pass": with_fine,
+        "searched": load is not None,
         "checks": checks,
     }
 
@@ -1712,6 +1759,7 @@ def run_bench(
     backend=None,
     max_workers=None,
     tuples=None,
+    ring=None,
     no_write=False,
     allow_toolchain_drift=False,
     timeout_s=DEFAULT_TIMEOUT_S,
@@ -1729,6 +1777,9 @@ def run_bench(
     resume: Path | None = None,
 ) -> dict:
     """Run the three phases and return the bench report (see :func:`main`).
+
+    ``ring`` is a starved-ring netlist to drive the sampler in place of the
+    one ``bench.json`` names (issue #67: a re-sizing candidate).
 
     ``mismatch`` runs the bench's mismatch mode instead (issue #68,
     :mod:`harness.sampler_mismatch`), with ``draws`` draws per tuple in
@@ -1770,6 +1821,13 @@ def run_bench(
             or max_workers < 1
         ):
             raise BenchError("--max-workers requires --backend local-parallel and a positive integer")
+        if ring is not None:
+            netlist = Path(ring).resolve()
+            if not netlist.is_file():
+                raise BenchError(f"--ring: {netlist} is not a file")
+            if ".subckt sro_ring " not in netlist.read_text():
+                raise BenchError(f"--ring: {netlist} does not define sro_ring")
+            bench = replace(bench, design_netlists=(netlist, *bench.design_netlists[1:]))
         for name, value in (
             ("--max-units-per-job", max_units_per_job),
             ("--max-concurrent-jobs", max_concurrent_jobs),
@@ -1829,10 +1887,22 @@ def run_bench(
             prefix = f"{_corner(tup.corner).name}-"
             bare = read_ring(ring_by_tag[prefix + "bare"], tup, bench.sweep["periods"])
             refs = {
-                d: read_reference(ring_by_tag[prefix + f"ref-{d}"], tup, bench, d)
+                d: read_reference(
+                    ring_by_tag[prefix + f"ref-{d}"], tup, bench, d, complete_swing=False
+                )
                 for d in DIRECTIONS
             }
             static = [read_static(ring_by_tag[prefix + f"static{b}"], tup) for b in (0, 1)]
+            if not drives_sampler(refs, tup.vdd, bench.checks["min_ring_amplitude"]):
+                # A ring that cannot drive the sampler has no window to
+                # search: no sweep deck is run for this tuple, and what the
+                # ring does under the load is graded and recorded instead.
+                results.append(
+                    tuple_result(
+                        bench, tup, bare, refs, static, None, unsearched(), with_fine=False
+                    )
+                )
+                continue
             coarse_jobs = [
                 load_job(bench, tup, refs["up"]["rise_slew_s"], refs["up"]["fall_slew_s"])
             ]
@@ -1916,10 +1986,13 @@ def run_bench(
         return run.report
 
     # The sweep deck IDs identify individual results. The physical tuples
-    # describe process coverage independently of the number of offsets.
-    sweep_tb = sweep_outcomes[0].job.tb
-    points = [o.job.point for o in sweep_outcomes]
-    sweep_results = [o.result for o in sweep_outcomes]
+    # describe process coverage independently of the number of offsets. A run
+    # that searched nothing (every tuple's ring failed under the load) keeps
+    # the ring decks as its grid.
+    grid = sweep_outcomes or list(ring_by_tag.values())
+    sweep_tb = grid[0].job.tb
+    points = [o.job.point for o in grid]
+    sweep_results = [o.result for o in grid]
     record = run.build_record(
         sweep_tb,
         points,
@@ -1982,8 +2055,8 @@ def render_evidence(
         + " and ".join(f"`{rel}`, sha256 `{sha}`" for rel, sha in design_sha.items())
         + " -- the candidate sampler cell (data input buffer, three-inverter clock buffer, "
         "two transmission-gate master-slave latches, output buffer; device sizes and reasons "
-        "in design/sampler/README.md) and the five-stage series-starved ring whose output "
-        "node drives it",
+        "in design/sampler/README.md) and the series-starved ring whose output "
+        "node drives it (the ring's netlist is the first design above)",
         f"- **Harness**: v{HARNESS_VERSION}; bench `sim/sampler-aperture/testbench/bench.json`",
         f"- **Stimulus**: the data pin is the loaded ring's own `out` node (the ring and the "
         "cell are in every deck); the clock pin is a rail-to-rail PWL with a 10-90 % slew of "
@@ -2058,7 +2131,11 @@ def _summary_row(r: dict) -> str:
         _ps(ring["t0_loaded_s"], 2),
         _ps(ring["t0_bare_s"], 2),
         f"{ring['t0_ratio']:.3f}",
-        f"{_ps(ring['rise_slew_s'], 0)} / {_ps(ring['fall_slew_s'], 0)}",
+        (
+            f"{_ps(ring['rise_slew_s'], 0)} / {_ps(ring['fall_slew_s'], 0)}"
+            if ring["rise_slew_s"] is not None
+            else "incomplete"
+        ),
         _window_cell(ap["up"]),
         _width(ap["up"]),
         _window_cell(ap["down"]),
@@ -2078,7 +2155,7 @@ def _summary_row(r: dict) -> str:
     cells += [
         _uw(energy["p_tracking_w"]) if energy else "n/a",
         static,
-        f"{_ff(load['c_up_f'])} / {_ff(load['c_down_f'])}",
+        f"{_ff(load['c_up_f'])} / {_ff(load['c_down_f'])}" if load else "not run",
         f"{_fj(energy['e_toggle_j'])} / {_fj(energy['e_hold_j'])}" if energy else "n/a",
         _fj(energy["e_per_sample_at_fs_j"]) if energy else "n/a",
     ]
@@ -2090,13 +2167,19 @@ def _tuple_lines(r: dict) -> list[str]:
         r["ring"], r["directions"], r["union"], r["sizing"], r["energy"],
     )
     static_max = _nw(max(s["p_static_w"] for s in r["static"]))
+    complete = ring["rise_slew_s"] is not None and ring["fall_slew_s"] is not None
+    slews = (
+        f"10-90 % rise {_ps(ring['rise_slew_s'])}, fall {_ps(ring['fall_slew_s'])}"
+        if complete
+        else f"no complete 10-90 % transition (at most {ring['out_max_v'] / r['vdd']:.3f} of VDD)"
+    )
+    load = r["load"]
     out = [
         f"### Tuple `{r['tuple']}`: `{r['corner']}` / {r['temp_c']:g} C / {r['vdd']:.2f} V",
         "",
         f"- **Ring**: loaded `T_0` {_ps(ring['t0_loaded_s'], 3)} (bare ring "
         f"{_ps(ring['t0_bare_s'], 3)}, ratio {ring['t0_ratio']:.3f}); loaded output swing "
-        f"{ring['out_min_v']:.3f} to {ring['out_max_v']:.3f} V, 10-90 % rise "
-        f"{_ps(ring['rise_slew_s'])}, fall {_ps(ring['fall_slew_s'])}; {ring['n_edges']} rising "
+        f"{ring['out_min_v']:.3f} to {ring['out_max_v']:.3f} V, {slews}; {ring['n_edges']} rising "
         f"edges in the run; the swept edges are at "
         + ", ".join(f"{d} {_ps(ring['t_data_s'][d], 3)}" for d in DIRECTIONS)
         + f" after start-up (the ring's {ring['edge_index']}-th of each kind)",
@@ -2111,10 +2194,13 @@ def _tuple_lines(r: dict) -> list[str]:
             if energy
             else ""
         ),
-        f"- **Data-pin load**: charge per rising transition {_sci(r['load']['q_up_c'], 3)} C "
-        f"({_ff(r['load']['c_up_f'])}), per falling transition {_sci(r['load']['q_down_c'], 3)} C "
-        f"({_ff(r['load']['c_down_f'])}); the cell alone, its data pin driven at the loaded ring "
-        "node's edge rates, clock parked (master transparent)",
+        f"- **Data-pin load**: charge per rising transition {_sci(load['q_up_c'], 3)} C "
+        f"({_ff(load['c_up_f'])}), per falling transition {_sci(load['q_down_c'], 3)} C "
+        f"({_ff(load['c_down_f'])}); the cell alone, its data pin driven at the loaded ring "
+        "node's edge rates, clock parked (master transparent)"
+        if load
+        else "- **Data-pin load**: not measured: the cell-alone decks are driven at the loaded "
+        "ring's edge rates, which this ring does not have",
     ]
     if energy:
         out.append(
@@ -2139,8 +2225,11 @@ def _tuple_lines(r: dict) -> list[str]:
             f"law's constraint 2 {'holds' if sizing['holds'] else 'fails'} at this tuple. "
             "Characterization, not acceptance."
         )
-    else:
+    elif r.get("searched", True):
         out.append("- **Union window**: not resolved; see the failed window check below.")
+    else:
+        out.append(f"- **Union window**: not searched: {NOT_SEARCHED}. No sampling clock was "
+                   "swept at this tuple, so `A_s` is not measured for this ring and cell.")
     out.append("")
     return out
 
@@ -2253,6 +2342,11 @@ def main(argv: list[str] | None = None) -> int:
         backends=("auto", "local", klt_request.LOCAL_PARALLEL, "batch"),
         options=(
             ("--max-workers", dict(type=int, help="worker limit for local-parallel")),
+            (
+                "--ring",
+                dict(default=None, help="a starved-ring netlist to drive the sampler in place "
+                "of the one bench.json names (issue #67: a re-sizing candidate)"),
+            ),
             (
                 "--mismatch",
                 dict(

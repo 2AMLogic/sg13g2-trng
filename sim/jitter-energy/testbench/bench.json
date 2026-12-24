@@ -2,18 +2,34 @@
   "_comment": [
     "Jitter-energy bench parameters (issue #24). CHARACTERIZATION ONLY: nothing here",
     "accepts a spec row. Run from sim/ with `python3 -m harness.jitter_energy`.",
-    "  design_netlist / cell_fragment / ring_fragment",
+    "  design_netlist / cell_fragment / ring_fragment / startup_fragment",
     "                   paths relative to this directory. The design netlist is the",
     "                   candidate cell and ring under design/; the fragments hold",
     "                   only the bench's own stimulus (harness.jitter_energy inlines",
     "                   the design netlist ahead of them so a fleet-bound deck is",
-    "                   self-contained).",
+    "                   self-contained). ring_startup.sp starts the ring with no",
+    "                   forced initial condition and a supply that ramps up.",
+    "  candidates        the re-sizing sweep of issue #67: named cells with the",
+    "                   committed cell's interface (sro_cell, and sro_ring with the",
+    "                   bench's na and nt). `--candidate NAME` measures one of them",
+    "                   in place of design_netlist and names it in the record; nodes",
+    "                   is its ring's stage count, one noise source per node. The",
+    "                   first row is the committed cell, the sweep's control.",
+    "  control           (in one candidate only) the first record's account,",
+    "                   stated before the sweep runs: what the control measured",
+    "                   at each tuple (a, its 95 % interval, E_cycle, period and",
+    "                   noise-off sigma_1); the tolerance the control must",
+    "                   reproduce E_cycle and the period within (0.5 %: trnoise",
+    "                   is unseeded, so a is not held to it and must fall in the",
+    "                   recorded interval); and how many times the first record's",
+    "                   noise-off level any candidate's noise-off run may show.",
     "  tuples           the three fixed tuples of spec/target-spec.md (Mismatch corner",
-    "                   selection): corner is a harness corner name, tstop_s the",
-    "                   transient length (fixed per tuple so about 250 periods are",
-    "                   simulated after the start-up skip at the period measured in",
-    "                   bring-up: 1.01 ns nominal, 1.79 ns slow/hot/low, 0.64 ns",
-    "                   fast/cold/high).",
+    "                   selection); corner is a harness corner name. tstop_s is the",
+    "                   trial transient's fallback length: the bench runs startup_s",
+    "                   plus transient.startup_periods at the period the unforced",
+    "                   ring shows, and tstop_s only when the unforced ring gives no",
+    "                   period (the committed values: 1.01 ns nominal, 1.79 ns",
+    "                   slow/hot/low, 0.64 ns fast/cold/high).",
     "  trials           fresh ngspice processes per tuple with the noise sources on",
     "                   (the spec asks for at least 8).",
     "  noise.nt_s       trnoise interval: the injected noise is white to about",
@@ -28,6 +44,12 @@
     "                   power lies below a few GHz) and below where the measured",
     "                   equivalent density starts to rise (10 GHz and up), and far",
     "                   below 1/(2 nt) = 250 GHz, where the source stops being white.",
+    "  transient.startup_ramp_s / startup_tstop_s / startup_periods",
+    "                   the unforced start-up decks: the supply ramps from 0 V over",
+    "                   startup_ramp_s and each deck runs to startup_tstop_s, once",
+    "                   with the sources off and once at the trial amplitude; the",
+    "                   trials then hold startup_periods of the unforced period after",
+    "                   the startup_s skip (rounded up to 1 ns).",
     "  checks           min_periods: rising edges a trial must hold; control_max_fraction:",
     "                   the noise-off control's sigma_1 as a fraction of the trials'",
     "                   median; calibration_tolerance: |delivered/target - 1| allowed for the",
@@ -36,11 +58,83 @@
     "                   noise across the band (a non-white band would not be",
     "                   reproduced by a white source); max_linearity_residual: how far",
     "                   sigma_k^2 = k sigma_1^2 may deviate (white accumulation);",
-    "                   min_high_fraction / max_low_fraction: rail-to-rail swing."
+    "                   min_high_fraction / max_low_fraction: rail-to-rail swing.",
+    "                   starts_unforced_with_noise (not a setting): the ring must start",
+    "                   with no .ic when it carries the calibrated noise."
   ],
   "design_netlist": "../../design/starved-ring/sro_ring.sp",
   "cell_fragment": "testbench/cell.sp",
   "ring_fragment": "testbench/ring.sp",
+  "startup_fragment": "testbench/ring_startup.sp",
+  "candidates": [
+    {
+      "name": "committed",
+      "design_netlist": "../../design/starved-ring/sro_ring.sp",
+      "nodes": 5,
+      "note": "the control: the cell on main before this sweep, five stages with W/L 0.15/0.50 starves",
+      "control": {
+        "record": "20261219-023203-028e888",
+        "reproduction_tolerance": 0.005,
+        "noise_off_max_multiple": 10,
+        "tuples": [
+          {
+            "name": "nominal",
+            "a": 11.11,
+            "a_interval": [9.43, 12.78],
+            "e_cycle_j": 11.301e-15,
+            "period_s": 1011.006e-12,
+            "noise_off_sigma_1_s": 1.215e-16
+          },
+          {
+            "name": "slow_hot_low",
+            "a": 11.53,
+            "a_interval": [9.39, 13.66],
+            "e_cycle_j": 8.822e-15,
+            "period_s": 1789.716e-12,
+            "noise_off_sigma_1_s": 6.767e-17
+          },
+          {
+            "name": "fast_cold_high",
+            "a": 11.23,
+            "a_interval": [9.49, 12.97],
+            "e_cycle_j": 14.597e-15,
+            "period_s": 643.975e-12,
+            "noise_off_sigma_1_s": 1.781e-16
+          }
+        ]
+      }
+    },
+    {
+      "name": "l035-5s",
+      "design_netlist": "../../design/starved-ring/candidates/l035-5s.sp",
+      "nodes": 5,
+      "note": "five stages, 0.35 um starves at the committed width (W/L 0.15/0.35): a shorter starve, a faster ring"
+    },
+    {
+      "name": "l070-5s",
+      "design_netlist": "../../design/starved-ring/candidates/l070-5s.sp",
+      "nodes": 5,
+      "note": "five stages, 0.70 um starves at the committed width (W/L 0.15/0.70): a longer starve, a slower ring"
+    },
+    {
+      "name": "l100w030-5s",
+      "design_netlist": "../../design/starved-ring/candidates/l100w030-5s.sp",
+      "nodes": 5,
+      "note": "five stages, 1.0 um starves widened to 0.30 um (W/L 0.30/1.00): the 1.0 um channel at about the committed cell's current"
+    },
+    {
+      "name": "l050-3s",
+      "design_netlist": "../../design/starved-ring/candidates/l050-3s.sp",
+      "nodes": 3,
+      "note": "three stages of the committed cell: the stage-count lever alone"
+    },
+    {
+      "name": "l035-3s",
+      "design_netlist": "../../design/starved-ring/candidates/l035-3s.sp",
+      "nodes": 3,
+      "note": "three stages of the 0.35 um starve cell: the stage-count and shorter-starve levers together"
+    }
+  ],
   "tuples": [
     {"name": "nominal", "corner": "tt", "temp_c": 25, "vdd": 1.2, "tstop_s": 3.0e-7},
     {"name": "slow_hot_low", "corner": "ss", "temp_c": 125, "vdd": 1.08, "tstop_s": 5.2e-7},
@@ -61,7 +155,10 @@
     "tmax_s": 1.0e-12,
     "startup_s": 2.0e-8,
     "sense_tstart_s": 2.0e-8,
-    "sense_tstop_s": 6.0e-8
+    "sense_tstop_s": 6.0e-8,
+    "startup_ramp_s": 5.0e-9,
+    "startup_tstop_s": 6.0e-8,
+    "startup_periods": 250
   },
   "checks": {
     "min_periods": 200,

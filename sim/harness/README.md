@@ -613,6 +613,8 @@ python3 -m harness.jitter_energy                     # recorded run, fleet
 python3 -m harness.jitter_energy --no-write          # nothing recorded
 python3 -m harness.jitter_energy --backend local     # every deck on this host
 python3 -m harness.jitter_energy --tuples nominal --trials 1 --no-write
+python3 -m harness.jitter_energy --candidate l050-3s --max-workers 10
+python3 -m harness.jitter_energy --candidate l050-3s --max-workers 10 --capacity-wait-s 2700
 ```
 
 Per tuple it runs three phases, each a `klt sim` deck-list request on the
@@ -633,7 +635,16 @@ fleet (two or more decks) or one local `ngspice -b`:
    `jitter.delivered_density` turns the recorded current into a density.
    The amplitude is corrected once and checked again after the trials'
    phase: the injected equivalent must reproduce the `.noise` band
-   integral within `checks.calibration_tolerance`.
+   integral within `checks.calibration_tolerance`. The same phase runs the
+   ring's two unforced start-up decks (`testbench/ring_startup.sp`: no
+   `.ic`, a supply that ramps up from 0 V), noise-free and at the trial
+   amplitude. The record states whether the ring started and fails its
+   `starts_unforced_with_noise` check when it did not: such a ring needs a
+   forced initial condition. The trials keep the `.ic` every earlier record
+   used, and their transient runs `startup_s` plus `startup_periods` at the
+   unforced period, rounded up to 1 ns (the tuple's `tstop_s` when the
+   unforced ring gave none), so a slower or a three-stage cell holds as many
+   periods as the committed one.
 3. **Trials.** Eight fresh ngspice processes with the sources on and the
    same deck with them off (`na=0`). Each run exports `v(out)`; the rising
    edges at `VDD/2` give `sigma_1` (`entropy.jitter_variance`), the
@@ -641,6 +652,38 @@ fleet (two or more decks) or one local `ngspice -b`:
    the tuple gives `a` with a 95 % Student-t interval across its trials.
    The noise-off control must show no accumulated jitter (a stated fraction
    of the trials' median) or the bench fails.
+
+`--candidate NAME` measures one of the `candidates` in `bench.json` (the
+starved-ring re-sizing sweep, issue #67) in place of the committed cell, at
+its own stage count, and the record names it. `--max-workers N` stages a
+worker limit on every fleet request: without one the fleet chooses the pool
+width, and the first record's ten-deck trial phases ran two-wide.
+`--capacity-wait-s N` states how long each fleet launch waits out a capacity
+refusal (default 600 s, `klt_request.DEFAULT_CAPACITY_WAIT_S`); the request,
+the `--wait-for-capacity` flag and the record's backend line all carry it. A
+refusal that outlasts the wait ends the run, and a re-run starts from the
+first phase, so under a contended fleet a longer wait keeps a run's earlier
+phases from being run again.
+
+The `committed` candidate carries `control`, the first record's account,
+stated before the sweep runs: `a` with its 95 % interval, `E_cycle`, the
+period and the noise-off `sigma_1` at each tuple; the tolerance the control
+must reproduce `E_cycle` and the period within (0.5 %: `trnoise` is
+unseeded, so `a` is not held to it and must fall in the recorded interval
+instead); and how many times the first record's noise-off level a noise-off
+run may show. Every record states its noise-off level against the first
+record's and fails `noise_off_at_first_record_level` above it; the control's
+record also carries `control_reproduces_first_record` and
+`control_a_within_recorded_interval`. A unit test reads the first record's
+own table back against the account, so the two cannot drift apart. The
+record's planning line gives the ring power of the rings the 8.0 MHz floor
+needs at the measured power of one.
+
+The records of the issue #67 sweep each cover one tuple (`--tuples
+<name>`), so a cell's three chains ran side by side, three fleet launches
+each, instead of one nine-launch run behind a contended fleet. The claim of
+such a record names the tuples it ran; its matrix lines state the other
+tuples as absent, as for any subset.
 
 The record (`sim/jitter-energy/records/<id>.md`) is written by the core's
 `build_record` / `write_record` over the trial grid, so it is append-only
@@ -713,7 +756,20 @@ python3 -m harness.sampler_aperture --no-write          # nothing recorded
 python3 -m harness.sampler_aperture --backend local     # every deck on this host
 python3 -m harness.sampler_aperture --backend local-parallel  # klt on this host
 python3 -m harness.sampler_aperture --tuples nominal --no-write
+python3 -m harness.sampler_aperture --ring ../design/starved-ring/candidates/l050-3s.sp
 ```
+
+`--ring` names a starved-ring netlist to drive the sampler in place of the
+one `bench.json` lists first (issue #67: a re-sizing candidate); the record
+names it.
+
+A ring that cannot drive the sampler is recorded, not searched: when the
+loaded ring's output does not reach both rails on every edge (the bench's
+`min_ring_amplitude`), there is no data edge to sweep a clock against, so
+the tuple runs no offset sweep and the record states the loaded period and
+swing, a failed `ring_reaches_both_rails`, and `A_s` as not measured. The
+ring decks are then the record's grid. A bare ring that does not oscillate
+still ends the run without a record.
 
 From `sim/`, use the following command with IHP-Open-PDK 0.3.0, OSDI-capable
 ngspice 47 and klt `0.9.2.dev111+g978f7464fae1` to reproduce the procedure

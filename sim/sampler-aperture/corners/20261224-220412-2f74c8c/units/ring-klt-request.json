@@ -1,0 +1,119 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 600
+  },
+  "options": {
+    "timeout_s": 900
+  },
+  "decks": [
+    {
+      "id": "tt-bare_25c_1.20v",
+      "deck": "tt-bare_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-ref-up_25c_1.20v",
+      "deck": "tt-ref-up_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-ref-down_25c_1.20v",
+      "deck": "tt-ref-down_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-static0_25c_1.20v",
+      "deck": "tt-static0_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-static1_25c_1.20v",
+      "deck": "tt-static1_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-bare_125c_1.08v",
+      "deck": "ss-bare_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-ref-up_125c_1.08v",
+      "deck": "ss-ref-up_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-ref-down_125c_1.08v",
+      "deck": "ss-ref-down_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-static0_125c_1.08v",
+      "deck": "ss-static0_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-static1_125c_1.08v",
+      "deck": "ss-static1_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-bare_-40c_1.32v",
+      "deck": "ff-bare_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-ref-up_-40c_1.32v",
+      "deck": "ff-ref-up_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-ref-down_-40c_1.32v",
+      "deck": "ff-ref-down_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-static0_-40c_1.32v",
+      "deck": "ff-static0_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-static1_-40c_1.32v",
+      "deck": "ff-static1_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    }
+  ]
+}

@@ -512,6 +512,19 @@ class WaveformTests(unittest.TestCase):
         with self.assertRaises(bench_mod.ApertureError):
             bench_mod.ring_summary(t, out, vdd, 0)
 
+    def test_an_output_short_of_90_percent_has_no_slew_unless_asked_for(self):
+        vdd = 1.2
+        t = [k * 2e-12 for k in range(0, 6001)]
+        out = [min(edge_wave(x, E0, T_LOADED, RISE, FALL, vdd), 0.83 * vdd) for x in t]
+        with self.assertRaisesRegex(bench_mod.ApertureError, "10 % and 90 %"):
+            bench_mod.ring_summary(t, out, vdd, 6)
+        s = bench_mod.ring_summary(t, out, vdd, 6, complete_swing=False)
+        self.assertAlmostEqual(s["t0_s"] / T_LOADED, 1.0, places=6)
+        self.assertEqual((s["out_min_v"], s["out_max_v"]), (0.0, 0.83 * vdd))
+        self.assertIsNone(s["rise_slew_s"])
+        self.assertIsNone(s["fall_slew_s"])
+        self.assertGreaterEqual(len(s["rising_edges_s"]), 6 + 2)
+
     def test_data_pin_charge(self):
         vdd = 1.2
         t = [k * 2e-12 for k in range(0, 2001)]
@@ -1189,6 +1202,73 @@ class EndToEndTests(unittest.TestCase):
         self.assertTrue(path.is_file())
         return path.read_text()
 
+    def test_another_ring_drives_the_sampler_under_its_own_name(self):
+        candidate = self.root / "design" / "starved-ring" / "candidates" / "l050-3s.sp"
+        report = self._run(ring=str(candidate))
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        text = self._record_text(report)
+        self.assertIn("design/starved-ring/candidates/l050-3s.sp`, sha256 `", text)
+        self.assertNotIn("design/starved-ring/sro_ring.sp`", text)
+        self.assertIn("the series-starved ring whose output node drives it", text)
+        self.assertNotIn("five-stage", text)
+        snapshot = (
+            self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"] / "design-snapshot.sp"
+        ).read_text()
+        self.assertIn("X3 out  n2   vdd sro_cell", snapshot)
+        for bad, message in (
+            (self.root / "design" / "none.sp", "is not a file"),
+            (self.root / "design" / "sampler" / "sampler.sp", "does not define sro_ring"),
+        ):
+            with self.subTest(bad=bad.name):
+                report = self._run(no_write=True, ring=str(bad))
+            self.assertEqual(report["exit"], bench_mod.EXIT_USAGE)
+            self.assertIn(message, report["reason"])
+
+    def test_a_ring_that_cannot_drive_the_sampler_is_recorded_not_searched(self):
+        real_edge_wave = edge_wave
+
+        def clipped(t, e0, period, rise_slew, fall_slew, vdd):
+            v = real_edge_wave(t, e0, period, rise_slew, fall_slew, vdd)
+            return min(v, 0.83 * vdd) if period == T_LOADED else v
+
+        with mock.patch.object(sys.modules[__name__], "edge_wave", clipped):
+            report = self._run()
+        self.assertEqual(report["status"], "fail")
+        text = self._record_text(report)
+        self.assertIn("**Status**: fail", text)
+        self.assertIn("**FAIL** `ring_reaches_both_rails`", text)
+        self.assertIn("ref-up 0.000 / 0.996 V of a 1.2 V rail", text)
+        self.assertIn("ref-down 0.000 / 0.996 V of a 1.2 V rail", text)
+        self.assertIn("bare 0.000 / 1.200 V of a 1.2 V rail", text)
+        self.assertIn("**Union window**: not searched:", text)
+        self.assertIn("**Data-pin load**: not measured", text)
+        self.assertIn("incomplete", text)
+        self.assertNotIn("coarse-", text.split("### Summary per tuple")[1])
+        self.assertNotIn("- PASS `window_bracketed_up`", text)
+        self.assertNotIn("PASS `ring_period_covers_aperture`", text)
+        phases = text.split("**Where each phase ran**: ")[1].splitlines()[0]
+        self.assertTrue(phases.startswith("ring: "), phases)
+        self.assertNotIn("coarse", phases)
+        for r in report["tuples"]:
+            self.assertFalse(r["searched"])
+            self.assertEqual(r["load"], None)
+            self.assertIsNone(r["sizing"])
+            self.assertEqual(r["directions"]["up"]["points"], [])
+        # With a ring that swings, the same bench searches as before.
+        report = self._run()
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertTrue(all(r["searched"] for r in report["tuples"]))
+
+    def test_drives_sampler_is_the_rails_check_and_a_complete_edge(self):
+        good = {"out_min_v": 0.0, "out_max_v": 1.2, "rise_slew_s": 4e-10, "fall_slew_s": 2e-10}
+        self.assertTrue(bench_mod.drives_sampler({"up": good, "down": good}, 1.2, 0.9))
+        short = dict(good, out_max_v=0.996)
+        self.assertFalse(bench_mod.drives_sampler({"up": short, "down": good}, 1.2, 0.9))
+        no_slew = dict(good, rise_slew_s=None)
+        self.assertFalse(bench_mod.drives_sampler({"up": good, "down": no_slew}, 1.2, 0.9))
+        high = dict(good, out_min_v=0.2)
+        self.assertFalse(bench_mod.drives_sampler({"up": high, "down": good}, 1.2, 0.9))
+
     def test_no_write_run_passes_and_records_nothing(self):
         report = self._run(no_write=True)
         self.assertEqual(report["status"], "pass", report.get("reason"))
@@ -1642,6 +1722,17 @@ class CliTests(unittest.TestCase):
             )
         self.assertEqual(run.call_args.kwargs["backend"], klt_request.LOCAL_PARALLEL)
         self.assertEqual(run.call_args.kwargs["max_workers"], 6)
+
+    def test_the_ring_argument_reaches_the_bench(self):
+        with (
+            mock.patch.object(bench_mod, "run_bench", return_value={"exit": 0}) as run,
+            mock.patch("builtins.print"),
+        ):
+            code = bench_mod.main(["--ring", "../design/starved-ring/candidates/l050-3s.sp", "--json"])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            run.call_args.kwargs["ring"], "../design/starved-ring/candidates/l050-3s.sp"
+        )
 
     def test_usage_errors_and_json(self):
         import contextlib
