@@ -1,0 +1,12 @@
+{
+  "schema": "klt.lvs.request/1",
+  "engine": "klayout",
+  "layout": {"netlist": "route/trng_digital.gate.spice", "top": "trng_digital"},
+  "reference": {
+    "netlist": "route/trng_digital.v",
+    "top": "trng_digital",
+    "form": "gate-level-verilog",
+    "library": "sg13g2_stdcell",
+    "pdk": "ihp-sg13g2"
+  }
+}
