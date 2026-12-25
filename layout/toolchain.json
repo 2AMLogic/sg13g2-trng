@@ -67,10 +67,16 @@
     "sta.md contracts are byte-identical to the pinned commit's. A later pin",
     "bump regenerates flow/synthesize-report.json and flow/sta-report.json",
     "first ('--check --rerun' on each), because verification/tests/",
-    "test_flow_evidence.py binds both records to klt_last_verified_commit."
+    "test_flow_evidence.py binds both records to klt_last_verified_commit.",
+    "",
+    "Issue #80: flow/par/run.py drives place-and-route, lvs, erc and extract",
+    "as well as sta and drc, so klt_required_commands grows by four. The pin",
+    "did not move: the commit above routed the digital partition with the",
+    "sg13g2 power preset and ran all the reads (flow/README.md,",
+    "'Place-and-route'). A later pin bump re-runs flow/par/run.py too."
   ],
   "klt_install": "git+https://github.com/2AMLogic/klayout-tools@7e828bd942921e45841a7eec6bd02011212700d8",
-  "klt_required_commands": ["drc", "synthesize", "sta"],
+  "klt_required_commands": ["drc", "synthesize", "sta", "place-and-route", "extract", "lvs", "erc"],
   "klt_last_verified_commit": "7e828bd942921e45841a7eec6bd02011212700d8",
   "klayout_package_min": "klayout>=0.30"
 }

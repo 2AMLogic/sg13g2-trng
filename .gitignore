@@ -20,6 +20,7 @@ verification/_build/
 flow/build/
 # klt scratch beside the flow/ requests: generated .ys/.tcl scripts and OpenROAD logs
 flow/.klt/
+flow/par/.klt/
 # local klt install, created by the setup script
 .venv/
 # >>> loom-managed (do not edit) >>>
