@@ -73,10 +73,16 @@
     "as well as sta and drc, so klt_required_commands grows by four. The pin",
     "did not move: the commit above routed the digital partition with the",
     "sg13g2 power preset and ran all the reads (flow/README.md,",
-    "'Place-and-route'). A later pin bump re-runs flow/par/run.py too."
+    "'Place-and-route'). A later pin bump re-runs flow/par/run.py too.",
+    "",
+    "Issue #81: verification/equivalence.py drives 'klt equiv' on the",
+    "yosys-sequential engine, so klt_required_commands grows by equiv. The",
+    "pin did not move: the commit above proved flow/trng_digital_synth.v",
+    "against the RTL (flow/README.md, 'Equivalence to the RTL'). A later pin",
+    "bump re-runs 'python3 verification/equivalence.py --write-record' too."
   ],
   "klt_install": "git+https://github.com/2AMLogic/klayout-tools@7e828bd942921e45841a7eec6bd02011212700d8",
-  "klt_required_commands": ["drc", "synthesize", "sta", "place-and-route", "extract", "lvs", "erc"],
+  "klt_required_commands": ["drc", "synthesize", "sta", "place-and-route", "extract", "lvs", "erc", "equiv"],
   "klt_last_verified_commit": "7e828bd942921e45841a7eec6bd02011212700d8",
   "klayout_package_min": "klayout>=0.30"
 }

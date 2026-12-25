@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "engine": "yosys-sequential",
+  "engine_version": "0.67+post",
+  "yosys_binary": "/home/ubuntu/.local/bin/yosys",
+  "sim_backend": "iverilog",
+  "status": "equivalent",
+  "gold": {
+    "top": "trng_digital",
+    "sources": [
+      "/home/ubuntu/GitHub/sg13g2-trng/.loom/worktrees/issue-81/rtl/trng_digital.v",
+      "/home/ubuntu/GitHub/sg13g2-trng/.loom/worktrees/issue-81/rtl/trng_conditioner.v",
+      "/home/ubuntu/GitHub/sg13g2-trng/.loom/worktrees/issue-81/rtl/trng_health_test.v"
+    ],
+    "liberty": null,
+    "parameters": {},
+    "defines": {}
+  },
+  "gate": {
+    "top": "trng_digital",
+    "sources": [
+      "/home/ubuntu/GitHub/sg13g2-trng/.loom/worktrees/issue-81/flow/trng_digital_synth.v"
+    ],
+    "liberty": "/home/ubuntu/share/pdk/ihp-sg13g2/libs.ref/sg13g2_stdcell/lib/sg13g2_stdcell_typ_1p20V_25C.lib",
+    "parameters": {},
+    "defines": {}
+  },
+  "port_map": null,
+  "timeout_s": 60.0,
+  "elapsed_s": 1.677,
+  "induction_depth": 4,
+  "counterexample": null,
+  "diagnostics": [],
+  "transition_check": null,
+  "artifacts": {
+    "script_path": "/home/ubuntu/GitHub/sg13g2-trng/.loom/worktrees/issue-81/flow/.klt/equiv/equiv_seq_stage1.ys",
+    "netlist_path": "/home/ubuntu/GitHub/sg13g2-trng/.loom/worktrees/issue-81/flow/.klt/equiv/equiv_seq_netlist.v",
+    "log_path": "/home/ubuntu/GitHub/sg13g2-trng/.loom/worktrees/issue-81/flow/.klt/equiv/equiv_seq_stage1.log",
+    "stage2_script_path": null,
+    "stage2_log_path": null,
+    "stage1_blacklist_path": null,
+    "transition_miter_path": null,
+    "transition_script_path": null,
+    "transition_log_path": null
+  },
+  "provenance": {
+    "klt_version": "0.10.6.dev12+g7e828bd94292",
+    "klt_git_commit": "7e828bd942921e45841a7eec6bd02011212700d8",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7e828bd942921e45841a7eec6bd02011212700d8",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "content_hash": "sha256:4eebdf0e66207145ddc63e51a52ecfec9465e3da4c0041ab2f4ab02b4fc94337",
+      "role": "source",
+      "aux_content_hash": "sha256:7677a8918689f452e80405ad16a83e744709342574f2aedcc507c2758986b396"
+    }
+  }
+}

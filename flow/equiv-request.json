@@ -1,0 +1,17 @@
+{
+  "engine": "yosys-sequential",
+  "induction_depth": 4,
+  "gold": {
+    "top": "trng_digital",
+    "sources": [
+      "../rtl/trng_digital.v",
+      "../rtl/trng_conditioner.v",
+      "../rtl/trng_health_test.v"
+    ]
+  },
+  "gate": {
+    "top": "trng_digital",
+    "sources": ["trng_digital_synth.v"],
+    "liberty": "$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/lib/sg13g2_stdcell_typ_1p20V_25C.lib"
+  }
+}
