@@ -1,0 +1,20 @@
+{
+  "schema": "klt.synthesize.request/1",
+  "engine": "yosys",
+  "sources": [
+    "../rtl/aes_cbcmac_w32.v",
+    "../rtl/aes_common.v",
+    "../rtl/aes_sbox_table.v"
+  ],
+  "hdl_toplevel": "aes_cbcmac_w32",
+  "pdk": {
+    "cell_library": "sg13g2_stdcell",
+    "corner": "typ_1p20V_25C"
+  },
+  "constraints": {
+    "clock_period_ns": 125.0
+  },
+  "outputs": {
+    "dir": "../../build/conditioner-study/aes_cbcmac_w32_table"
+  }
+}

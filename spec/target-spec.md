@@ -822,6 +822,17 @@ Each names its gate. None blocks design work on the rows it does not touch.
    a serialized AES-CBC-MAC or SHA-3 conditioner in `sg13g2_stdcell`. The
    only fleet figure is gf180-trng's (88–124 % of its block budget at 3.3 V);
    this library's gate is smaller, so the answer may differ.
+   A synthesized AES-CBC-MAC estimate is in
+   [`flow/conditioner-study/`](../flow/conditioner-study/README.md) (issue
+   #82): the smaller core built is 4,765 GE, 124 % of the `AREA` bound by
+   itself when placed at 0.70, and misses the `RATE` floor; the one that meets
+   it at an assumed 4:1 compression is 8,152 GE (211 %). For full-entropy
+   credit that ratio needs a block bound of at least 0.375 bit/sample, which is
+   not shown. Published serialized AES-128 sizes (2,400–3,400 GE)
+   would not fit the digital sizing guide either; whether they would fit
+   `AREA` is not settled by a digital-cells-only figure. Rate constrains the
+   item as well as area. The item stays open, and the stretch goal unchanged,
+   until a decision record closes or restates it.
 8. **Conditional min-entropy bound for the sampled-XOR topology** — not
    derived. The Baudet-form expression of "Jitter to phase, phase to
    entropy" returns 0.4153 bit/sample at `Q = 0` and is not a min-entropy
