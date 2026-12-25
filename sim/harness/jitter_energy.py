@@ -74,7 +74,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import corners, jitter, klt_request, runner, sg13g2
+from . import corners, jitter, klt_request, ring_start, runner, sg13g2
 from . import entropy as entropy_mod
 from . import pdk as pdk_mod
 from . import report as report_mod
@@ -612,6 +612,12 @@ def _testbench(bench: Bench, netlist: Path, name: str, analyses, measure, params
         # record's manifest hash names.
         manifest_bytes=bench.source.read_bytes(),
         netlist=netlist,
+        # The unforced start-up and the cell's own decks take no start line.
+        deck_lines=(
+            ring_start.start_lines(bench.design.read_text())
+            if netlist == bench.ring_fragment
+            else ()
+        ),
         description="jitter-energy characterization deck (issue #24): a measured value "
         "with provenance, not a spec check",
         claim=(

@@ -13,8 +13,11 @@
     "                   committed cell's interface (sro_cell, and sro_ring with the",
     "                   bench's na and nt). `--candidate NAME` measures one of them",
     "                   in place of design_netlist and names it in the record; nodes",
-    "                   is its ring's stage count, one noise source per node. The",
-    "                   first row is the committed cell, the sweep's control.",
+    "                   is its ring's stage count, one noise source per node (the",
+    "                   output-stage candidates of issue #79 keep three: l050-3s-ob",
+    "                   has an output inverter outside the loop, which carries no",
+    "                   source, so its own noise is not modelled). The first row is",
+    "                   the committed cell, the sweep's control.",
     "  control           (in one candidate only) the first record's account,",
     "                   stated before the sweep runs: what the control measured",
     "                   at each tuple (a, its 95 % interval, E_cycle, period and",
@@ -133,6 +136,24 @@
       "design_netlist": "../../design/starved-ring/candidates/l035-3s.sp",
       "nodes": 3,
       "note": "three stages of the 0.35 um starve cell: the stage-count and shorter-starve levers together"
+    },
+    {
+      "name": "l050-3s-ob",
+      "design_netlist": "../../design/starved-ring/candidates/l050-3s-ob.sp",
+      "nodes": 3,
+      "note": "l050-3s with an unstarved minimum-size output inverter between the ring and the out pin (issue #79): three ring nodes carry the noise sources, the output inverter none, so its own device noise is not modelled; the measured swing, period and jitter are the output inverter's"
+    },
+    {
+      "name": "l050-3s-puw030",
+      "design_netlist": "../../design/starved-ring/candidates/l050-3s-puw030.sp",
+      "nodes": 3,
+      "note": "l050-3s with the pull-up starve widened from 0.15 to 0.30 um (W/L 0.30/0.50), the first size of the wider-pull-up form (issue #79)"
+    },
+    {
+      "name": "l050-3s-puw090",
+      "design_netlist": "../../design/starved-ring/candidates/l050-3s-puw090.sp",
+      "nodes": 3,
+      "note": "l050-3s with the pull-up starve widened from 0.15 to 0.90 um (W/L 0.90/0.50), the second size of the wider-pull-up form (issue #79)"
     }
   ],
   "tuples": [

@@ -73,7 +73,7 @@ import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from . import corners, klt_request, runner, sg13g2
+from . import corners, klt_request, ring_start, runner, sg13g2
 from . import entropy as entropy_mod
 from . import pdk as pdk_mod
 from . import testbench as testbench_mod
@@ -1044,6 +1044,12 @@ def _testbench(bench: Bench, fragment: str, analyses, measure, params) -> testbe
         name=f"{EXPERIMENT}-{fragment}",
         manifest_bytes=bench.source.read_bytes(),
         netlist=netlist,
+        # The fragments that start the ring; design_netlists[0] is the ring.
+        deck_lines=(
+            ring_start.start_lines(bench.design_netlists[0].read_text())
+            if fragment in ("ring", "bare")
+            else ()
+        ),
         description=DESCRIPTION,
         claim=CLAIM,
         netlist_provenance="schematic",

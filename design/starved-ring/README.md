@@ -84,7 +84,7 @@ each run.
 
 ## Re-sizing candidates (issue #67)
 
-[`candidates/`](candidates/) holds five further cells with the same
+[`candidates/`](candidates/) holds eight further cells with the same
 interface, each a design netlist the jitter-energy bench measures unchanged
 with `python3 -m harness.jitter_energy --candidate <name>` from `sim/`:
 
@@ -96,8 +96,16 @@ with `python3 -m harness.jitter_energy --candidate <name>` from `sim/`:
 | `l035-3s` | 3 | 0.15 / 0.35 µm | the stage count and the shorter starve | 3 / 3 / 3 (the last record fails the white-band check) |
 | `l070-5s` | 5 | 0.15 / 0.70 µm | a longer starve: a slower ring | not measured |
 | `l100w030-5s` | 5 | 0.30 / 1.00 µm | the 1.0 µm channel widened back to about the committed current | not measured |
+| `l050-3s-ob` | 3 + output inverter | 0.15 / 0.50 µm | an unstarved minimum-size inverter drives `out` (issue #79) | not measured |
+| `l050-3s-puw030` | 3 | nMOS 0.15 / 0.50, pMOS 0.30 / 0.50 µm | a wider pull-up starve (issue #79) | not measured |
+| `l050-3s-puw090` | 3 | nMOS 0.15 / 0.50, pMOS 0.90 / 0.50 µm | the second pull-up size (issue #79) | not measured |
 
-Four of them are measured at the three fixed tuples, one
+Behind the output inverter of `l050-3s-ob`, `out` is not a loop node, so the
+forced-start decks of both benches also set `.ic` on a loop node
+([`sim/harness/ring_start.py`](../../sim/harness/ring_start.py)). Its
+inverter's own device noise is not modelled.
+
+Four of the cells are measured at the three fixed tuples, one
 [`sim/jitter-energy/records/`](../../sim/jitter-energy/records/) record per
 cell and tuple (2026-12-24). In the sizing law's measured form the ring
 count goes as `E_cycle · T₀ / a`, so it fell with the stage count, which

@@ -34,7 +34,7 @@ import harness.jitter_energy as bench_mod  # noqa: E402
 import harness.runner as runner  # noqa: E402
 import harness.report as report_mod  # noqa: E402
 import harness.synthetic as synthetic  # noqa: E402
-from harness import klt_request  # noqa: E402
+from harness import klt_request, ring_start  # noqa: E402
 
 BENCH_PATH = SIM_DIR / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
 S1 = 8.0e-25  # A^2/Hz, a synthetic target density
@@ -639,32 +639,38 @@ class ConfigTests(unittest.TestCase):
             (committed.name, committed.design, committed.nodes),
             ("committed", bench.design, bench.nodes),
         )
-        self.assertEqual(len(rest), 5)
+        self.assertEqual(len(rest), 8)
+        # The starves carry the geometry each candidate is named for: the
+        # pull-down's, then the pull-up's.
         starves = {
-            "committed": "w=0.15u l=0.50u",
-            "l035-5s": "w=0.15u l=0.35u",
-            "l070-5s": "w=0.15u l=0.70u",
-            "l100w030-5s": "w=0.30u l=1.00u",
-            "l050-3s": "w=0.15u l=0.50u",
-            "l035-3s": "w=0.15u l=0.35u",
+            "committed": ("w=0.15u l=0.50u", "w=0.15u l=0.50u"),
+            "l035-5s": ("w=0.15u l=0.35u", "w=0.15u l=0.35u"),
+            "l070-5s": ("w=0.15u l=0.70u", "w=0.15u l=0.70u"),
+            "l100w030-5s": ("w=0.30u l=1.00u", "w=0.30u l=1.00u"),
+            "l050-3s": ("w=0.15u l=0.50u", "w=0.15u l=0.50u"),
+            "l035-3s": ("w=0.15u l=0.35u", "w=0.15u l=0.35u"),
+            "l050-3s-ob": ("w=0.15u l=0.50u", "w=0.15u l=0.50u"),
+            "l050-3s-puw030": ("w=0.15u l=0.50u", "w=0.30u l=0.50u"),
+            "l050-3s-puw090": ("w=0.15u l=0.50u", "w=0.90u l=0.50u"),
         }
-        three_stage = {"l050-3s", "l035-3s"}
+        three_stage = {"l050-3s", "l035-3s", "l050-3s-ob", "l050-3s-puw030", "l050-3s-puw090"}
+        # The output-stage candidates of issue #79: the one with an output
+        # inverter between the ring and the out pin.
+        buffered = {"l050-3s-ob"}
         committed_lines = bench.design.read_text().splitlines()
         for candidate in bench.candidates:
             with self.subTest(candidate=candidate.name):
                 lines = candidate.design.read_text().splitlines()
                 self.assertIn(".subckt sro_cell in out vdd PARAMS: mm_ok=1", lines)
                 self.assertIn(".subckt sro_ring out vdd PARAMS: na=0 nt=2p mm_ok=1", lines)
+                cells = [line for line in lines if line.endswith(" sro_cell mm_ok={mm_ok}")]
+                self.assertEqual(len(cells), candidate.nodes)
+                self.assertTrue(all(line.startswith("X") for line in cells))
+                # The committed cell's mm_ok reaches every device, the output
+                # inverter's two included where there is one.
                 self.assertEqual(
-                    sum(
-                        line.startswith("X") and line.endswith(" sro_cell mm_ok={mm_ok}")
-                        for line in lines
-                    ),
-                    candidate.nodes,
-                )
-                # The committed cell's mm_ok reaches every device.
-                self.assertEqual(
-                    sum(line.endswith(" mm_ok={mm_ok}") for line in lines), 4 + candidate.nodes
+                    sum(line.endswith(" mm_ok={mm_ok}") for line in lines),
+                    4 + candidate.nodes + (2 if candidate.name in buffered else 0),
                 )
                 self.assertEqual(
                     sum("trnoise {na} {nt}" in line for line in lines), candidate.nodes
@@ -675,14 +681,25 @@ class ConfigTests(unittest.TestCase):
                 for line in lines:
                     if line.startswith(("XMN ", "XMP ")):
                         self.assertIn(line, committed_lines)
-                self.assertEqual(
-                    {
-                        line.split()[0]
-                        for line in lines
-                        if line.startswith(("XMSN", "XMSP")) and starves[candidate.name] in line
-                    },
-                    {"XMSN", "XMSP"},
-                )
+                for prefix, geometry in zip(("XMSN", "XMSP"), starves[candidate.name]):
+                    matching = [line for line in lines if line.startswith(prefix)]
+                    self.assertEqual(len(matching), 1)
+                    self.assertIn(geometry, matching[0])
+                if candidate.name in buffered:
+                    # The output inverter is the committed cell's switching
+                    # devices with no starve, from a ring node to out; out is
+                    # then not a ring node.
+                    self.assertEqual(
+                        [line for line in lines if line.startswith(("XON ", "XOP "))],
+                        [
+                            "XON out n3 0   0   sg13_lv_nmos w=0.15u l=0.15u ng=1 m=1 mm_ok={mm_ok}",
+                            "XOP out n3 vdd vdd sg13_lv_pmos w=0.30u l=0.15u ng=1 m=1 mm_ok={mm_ok}",
+                        ],
+                    )
+                    self.assertFalse([line for line in cells if line.split()[2] == "out"])
+                else:
+                    self.assertFalse([line for line in lines if line.startswith(("XON ", "XOP "))])
+                    self.assertEqual(sum(line.split()[2] == "out" for line in cells), 1)
                 chosen = bench_mod.select_candidate(bench, candidate.name)
                 self.assertEqual(
                     (chosen.design, chosen.nodes, chosen.candidate),
@@ -697,6 +714,29 @@ class ConfigTests(unittest.TestCase):
             bench_mod.select_candidate(bench, "nope")
         self.assertIn("unknown candidate 'nope'", str(refused.exception))
         self.assertIn("known: committed, l035-5s", str(refused.exception))
+
+    def test_every_candidate_ring_is_started_on_a_loop_node(self):
+        """``.ic v(out)=0`` misses the loop behind an output stage, so the deck
+        of such a ring also forces a loop node; the other decks are unchanged."""
+        bench = bench_mod.load_bench(BENCH_PATH)
+        for candidate in bench.candidates:
+            with self.subTest(candidate=candidate.name):
+                chosen = bench_mod.select_candidate(bench, candidate.name)
+                expected = (".ic v(xr.n1)=0",) if candidate.name == "l050-3s-ob" else ()
+                jobs = bench_mod.transient_jobs(chosen, chosen.tuples[0], 4e-7)
+                jobs.append(bench_mod.sense_job(chosen, chosen.tuples[0], 4e-7, "a"))
+                for job in jobs:
+                    self.assertEqual(job.tb.deck_lines, expected, job.kind)
+                # The unforced start-up and the cell's own decks force nothing.
+                for job in (
+                    *bench_mod.startup_jobs(chosen, chosen.tuples[0], 4e-7),
+                    *bench_mod.calibration_jobs(chosen, chosen.tuples[0]),
+                ):
+                    self.assertEqual(job.tb.deck_lines, (), job.kind)
+
+    def test_a_ring_with_no_stage_to_start_is_refused(self):
+        with self.assertRaises(ValueError):
+            ring_start.start_lines(".subckt sro_ring out vdd\n.ends sro_ring\n")
 
     def _copy(self, mutate):
         raw = json.loads(BENCH_PATH.read_text())
