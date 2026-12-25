@@ -7,8 +7,9 @@
 * (W/L 0.15/0.50). Loaded by the candidate sampler, l050-3s reaches only 80 to
 * 87 % of VDD on the high side: its 0.15 um pull-up starve cannot charge the
 * sampler's input (about 1 fF) in the half-period. This is the second size of
-* the wider-pull-up form: the first, 0.30 um (l050-3s-puw030.sp), did not reach
-* the sampler bench's 90 % at two of the three tuples, and both are recorded.
+* the wider-pull-up form, chosen after single-deck debug probes (not evidence, no
+* record) suggested that the first, 0.30 um (l050-3s-puw030.sp), falls short of
+* the sampler bench's 90 %. Both sizes are still to be measured by both benches.
 * Six times the width passes about six times the pull-up current, and shortens
 * the ring's period: the rise gets faster, so the half-period in which the node
 * has to charge gets shorter too.
