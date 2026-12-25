@@ -113,6 +113,21 @@ class StudyEvidence(unittest.TestCase):
             ],
         )
 
+    def test_note_matches_hash_state_floors(self) -> None:
+        """The unbuilt hashes' flip-flop floors, and where they sit."""
+        note = " ".join((STUDY / "README.md").read_text(encoding="utf-8").split())
+        flop = 48.9888  # sg13g2_dfrbpq_1
+        for bits in (1600, 1024):  # Keccak-f[1600]; SHA-256 multi-block
+            area = bits * flop
+            self.assertIn(
+                f"{area:,.0f} µm², {area / 40_000:.0%}".replace("%", " %"), note
+            )
+        w8, w32 = (
+            load(STUDY / "reports" / f"{NAMES[i]}.synthesize.json")["area_um2"]
+            for i in (1, 3)
+        )
+        self.assertTrue(w8 < 1024 * flop < w32 < 1600 * flop)
+
     def test_note_names_routed_die(self) -> None:
         """The partition table is read beside the die actually routed."""
         route = load(REPO / "flow" / "par" / "par.json")

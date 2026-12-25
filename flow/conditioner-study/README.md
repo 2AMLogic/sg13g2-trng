@@ -22,8 +22,10 @@ a 40 % utilization target, a setting and not a density limit.
 - The smallest core built here takes **34,581 µm² of cells (4,765 GE), placed
   at 0.70 49,401 µm²: 124 % of the 0.04 mm² `AREA` target** (102 % at 0.85). It
   reaches 0.70 Mbit/s at 8 MHz, below the 2.0 Mbit/s `RATE` floor.
-- The core that meets the `RATE` floor takes **59,161 µm² of cells (8,152 GE),
-  placed 84,516 µm²: 211 % of the target** (174 % at 0.85).
+- The core that meets the `RATE` floor **at the assumed 4 : 1 ratio** takes
+  **59,161 µm² of cells (8,152 GE), placed 84,516 µm²: 211 % of the target**
+  (174 % at 0.85). Whether 4 : 1 can carry full-entropy credit is not shown
+  (see [Rate and full-entropy credit](#rate-and-full-entropy-credit)).
 - For comparison, `trng_conditioner` (CRC-32) takes 8,232 µm² of cells (1,134
   GE), placed 11,760 µm²: 29 % of the target (24 % at 0.85).
 
@@ -91,6 +93,16 @@ each of these contributes was not measured.
 flip-flops (`sg13g2_dfrbpq_1`, 48.99 µm²) that is 78,382 µm², 196 % of the
 target, before any logic. The AES result is large enough that a second study
 could be asked for, but SHA-3 cannot come out below it, so it was not built.
+
+**HMAC-SHA-256** (the other vetted function gf180-trng DR-0008 names) is not
+in open item 7's wording and was not built either. Over a multi-block message
+SHA-256 holds 1024 bits: eight working variables, the eight-word chaining value
+and a 16-word message schedule, all 32-bit (FIPS 180-4). In the same
+flip-flops that is 50,165 µm², 125 % of the target, before any logic or the
+HMAC key handling. So it cannot come out below the small AES core. This floor
+does not show it is larger than the fast one (59,161 µm²), and it assumes
+flip-flop storage. DR-0008's other name, AES-CMAC, is CBC-MAC plus subkey
+handling.
 
 Two datapath widths were built, because the smallest one cannot keep up with
 one sample per clock:
@@ -162,6 +174,19 @@ derived (open item 8). The number of AES blocks is the `BLOCKS` parameter and
 barely affects area, but it does affect rate: the w32 core delivers 8 / BLOCKS
 Mbit/s at 8 MHz, so **any message longer than 4 blocks misses the `RATE`
 floor** unless the clock rises.
+
+### Rate and full-entropy credit
+
+A vetted conditioner is only needed for the `H-COND` stretch, full-entropy
+credit. [SP 800-90C](https://doi.org/10.6028/NIST.SP.800-90C) §3.2.2.2 asks
+for `output_len` + 64 bits of min-entropy into each conditioner output that is
+to have full entropy: 192 bits for a 128-bit tag. At 512 samples per tag that
+needs a joint bound over the block averaging at least **0.375 bit/sample**.
+The `H-RAW` floor (0.50, a target) would satisfy it, but no such bound has been
+derived or measured (open items 8 and 10). A weaker bound needs more than 512
+samples per tag, and then the w32 core, which is input-limited, falls below
+2.0 Mbit/s at 8 MHz. So this study does not show that any configuration built
+meets both `RATE` and the stretch.
 
 ### Timing at 8 MHz (125 ns)
 

@@ -826,7 +826,9 @@ Each names its gate. None blocks design work on the rows it does not touch.
    [`flow/conditioner-study/`](../flow/conditioner-study/README.md) (issue
    #82): the smaller core built is 4,765 GE, 124 % of the `AREA` bound by
    itself when placed at 0.70, and misses the `RATE` floor; the one that meets
-   it is 8,152 GE (211 %). Published serialized AES-128 sizes (2,400–3,400 GE)
+   it at an assumed 4:1 compression is 8,152 GE (211 %). For full-entropy
+   credit that ratio needs a block bound of at least 0.375 bit/sample, which is
+   not shown. Published serialized AES-128 sizes (2,400–3,400 GE)
    would not fit the digital sizing guide either; whether they would fit
    `AREA` is not settled by a digital-cells-only figure. Rate constrains the
    item as well as area. The item stays open, and the stretch goal unchanged,
