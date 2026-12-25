@@ -39,7 +39,6 @@ GATE = f"{ROUTE}/{TOP}.gate.spice"
 
 INPUTS = (
     NETLIST,
-    "layout/toolchain.json",
     "flow/par/request-par.json",
     "flow/par/request-par-nopower.json",
     "flow/par/request-sta.json",
@@ -49,12 +48,22 @@ INPUTS = (
 ARTIFACTS = (DEF, GDS, AS_BUILT, SPEF, GATE)
 REPORTS = ("par", "sta", "extract", "lvs", "erc", "drc", "control-nopower", "control-erc-notie")
 
-#: The in-file RTL defaults flow/synthesize-report.json was elaborated at.
-PARAMETERS = {"N": 3, "K": 4}
+RTL_TOP = "rtl/trng_digital.v"
 
 
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def parameters(root: Path) -> dict[str, int]:
+    """``N`` and ``K`` as synthesized: the RTL default unless overridden."""
+    rtl = (root / RTL_TOP).read_text(encoding="utf-8")
+    overrides = _load(root, "flow/synthesize-report.json")["parameters"]
+    out = {}
+    for name in ("N", "K"):
+        default = re.search(rf"parameter\s+integer\s+{name}\s*=\s*(\d+)", rtl)
+        out[name] = int(overrides.get(name, default.group(1)))
+    return out
 
 
 def _load(root: Path, rel: str) -> dict:
@@ -203,7 +212,7 @@ def binding_problems(root: Path) -> list[str]:
     synth = _load(root, "flow/synthesize-report.json")
     if synth.get("netlist_sha256") != files[NETLIST]:
         problems.append("record: the routed netlist is not the recorded synthesis netlist")
-    if record.get("parameters") != PARAMETERS:
+    if record.get("parameters") != parameters(root):
         problems.append(f"record: parameters are {record.get('parameters')!r}")
     return problems
 
@@ -222,9 +231,7 @@ def record_problems(root: Path = ROOT) -> list[str]:
     if not power_problems(_report(root, "control-nopower")):
         problems.append("control: the route with no power block passes the power gate")
     notie = _report(root, "control-erc-notie")
-    if not any(f.get("rule") == "erc.missing_tie" for f in notie.get("erc_findings", [])) and not re.search(
-        r'"erc\.missing_tie"', json.dumps(notie.get("erc_findings", []))
-    ):
+    if not any(f.get("rule") == "erc.missing_tie" for f in notie.get("erc_findings", [])):
         problems.append("control: the unsatisfiable tie declaration raised no missing_tie")
     return problems
 
@@ -235,7 +242,7 @@ def write_record(root: Path = ROOT) -> None:
     record = {
         "schema": "trng.par_record/1",
         "top": TOP,
-        "parameters": PARAMETERS,
+        "parameters": parameters(root),
         "tools": {
             "klt": par["provenance"]["klt_version"],
             "klt_git_commit": par["provenance"]["klt_git_commit"],

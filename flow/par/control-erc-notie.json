@@ -1,0 +1,559 @@
+{
+  "schema_version": 2,
+  "file": {
+    "path": "flow/par/route/trng_digital.gds",
+    "scope": "repo"
+  },
+  "top": "trng_digital",
+  "spec": "flow/build/par/erc-spec-notie.json",
+  "pdk": null,
+  "findings_only": true,
+  "gate_role": "GatPoly",
+  "gate_count": 2812,
+  "antenna_tables_omitted": false,
+  "gates": [],
+  "nets": [
+    {
+      "name": "VDD",
+      "matched_islands": 1,
+      "expected_islands": 1,
+      "roles": [],
+      "unlabelled_islands": null,
+      "unlabelled_area_um2": null,
+      "unlabelled_bbox": null,
+      "unlabelled_allowed_islands": null
+    },
+    {
+      "name": "VSS",
+      "matched_islands": 1,
+      "expected_islands": 1,
+      "roles": [],
+      "unlabelled_islands": null,
+      "unlabelled_area_um2": null,
+      "unlabelled_bbox": null,
+      "unlabelled_allowed_islands": null
+    }
+  ],
+  "erc_findings": [
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 9310,
+        "right": 212400,
+        "top": 13370
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 16870,
+        "right": 212400,
+        "top": 20940
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 24420,
+        "right": 212400,
+        "top": 28500
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 31980,
+        "right": 212400,
+        "top": 36050
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 39540,
+        "right": 212400,
+        "top": 43610
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 47100,
+        "right": 212400,
+        "top": 51180
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 54660,
+        "right": 212400,
+        "top": 58740
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 62220,
+        "right": 212400,
+        "top": 66300
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 69780,
+        "right": 212400,
+        "top": 73860
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 77340,
+        "right": 212400,
+        "top": 81420
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 84900,
+        "right": 212400,
+        "top": 88980
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 92460,
+        "right": 212400,
+        "top": 96540
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 100020,
+        "right": 212400,
+        "top": 104100
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 107580,
+        "right": 212400,
+        "top": 111660
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 115140,
+        "right": 212400,
+        "top": 119220
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 122700,
+        "right": 212400,
+        "top": 126780
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 130260,
+        "right": 212400,
+        "top": 134340
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 137820,
+        "right": 212400,
+        "top": 141900
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 145380,
+        "right": 212400,
+        "top": 149460
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 152940,
+        "right": 212400,
+        "top": 157020
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 160500,
+        "right": 212400,
+        "top": 164580
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 168060,
+        "right": 212400,
+        "top": 172140
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 175620,
+        "right": 212400,
+        "top": 179700
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 183180,
+        "right": 212400,
+        "top": 187260
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 190740,
+        "right": 212400,
+        "top": 194820
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 198300,
+        "right": 212400,
+        "top": 202380
+      },
+      "islands": null
+    },
+    {
+      "rule": "erc.missing_tie",
+      "description": "well/tub region has no 'nwell_vdd' tap contact drawn inside it",
+      "net": "VDD",
+      "other_net": null,
+      "gate_id": null,
+      "layer": "nwell_vdd",
+      "bbox": {
+        "left": 4080,
+        "bottom": 205860,
+        "right": 212400,
+        "top": 209940
+      },
+      "islands": null
+    }
+  ],
+  "erc_finding_count": 27,
+  "erc_status": "violations",
+  "status": "violations",
+  "coverage": {
+    "scope": "antenna",
+    "schema_version": 1,
+    "known": true,
+    "checked": [],
+    "skipped": [
+      {
+        "id": "antenna:[\"levels\"]",
+        "reason": "findings_only",
+        "count": 19684
+      }
+    ],
+    "inapplicable": [
+      {
+        "id": "antenna:[\"gate_reference_levels\"]",
+        "reason": "gate_reference_level",
+        "count": 2812
+      }
+    ],
+    "unknown": [],
+    "nothing_checked": true,
+    "nothing_checked_reasons": [
+      "findings_only",
+      "gate_reference_level"
+    ]
+  },
+  "erc_coverage": {
+    "scope": "connectivity",
+    "schema_version": 1,
+    "known": true,
+    "checked": [
+      "erc.floating_gate:[]",
+      "erc.missing_tie:[\"nwell_vdd\"]",
+      "erc.missing_tie:[\"psub_vss\"]",
+      "erc.net_connectivity:[\"VDD\"]",
+      "erc.net_connectivity:[\"VSS\"]",
+      "erc.supply_short",
+      "erc.supply_short.substrate"
+    ],
+    "skipped": [],
+    "inapplicable": [],
+    "unknown": [],
+    "nothing_checked": false,
+    "nothing_checked_reasons": [],
+    "missing_tie_checked": true,
+    "checked_by_assertion": [
+      "erc.supply_short.substrate"
+    ],
+    "checked_by_well_assertion": [
+      "erc.missing_tie:[\"psub_vss\"]"
+    ],
+    "layers_in_stream_without_declaration": [
+      "8/2",
+      "10/2",
+      "134/2",
+      "189/4"
+    ],
+    "well_assertion_coverage": [],
+    "well_selection_coverage": []
+  },
+  "ties_disclosure": null,
+  "provenance": {
+    "klt_version": "0.10.6.dev12+g7e828bd94292",
+    "klt_git_commit": "7e828bd942921e45841a7eec6bd02011212700d8",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7e828bd942921e45841a7eec6bd02011212700d8",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "content_hash": "sha256:e3eee4e4e3c7bfeff7e536193f326127a9ef0938ff9de3757c3af40ee04e1667",
+      "role": "layout"
+    },
+    "spec": {
+      "content_hash": "sha256:d8f6ec7bc061b335d132e723f08e1a5822924d484114328f46990b838f38b0e5"
+    },
+    "devices": [],
+    "net_exclusions": [],
+    "label_layers": [
+      {
+        "name": "Metal1",
+        "label_layer": "8/25",
+        "label_text_count": 18784
+      },
+      {
+        "name": "Metal2",
+        "label_layer": "10/25",
+        "label_text_count": 65
+      },
+      {
+        "name": "TopMetal2",
+        "label_layer": "134/25",
+        "label_text_count": 2
+      }
+    ],
+    "substrate_bodies": [
+      {
+        "kind": "substrate",
+        "id": "vsubs",
+        "ties": [
+          "psub_vss"
+        ]
+      }
+    ],
+    "common_native_substrate": true
+  },
+  "compact": {
+    "gate_count": 2812,
+    "antenna_levels_skipped": 19684,
+    "antenna_reference_levels": 2812,
+    "floating_gate_checked": 2812,
+    "skipped_reason": "findings_only"
+  }
+}

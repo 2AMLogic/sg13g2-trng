@@ -1,0 +1,40 @@
+{
+  "schema": "trng.par_record/1",
+  "top": "trng_digital",
+  "parameters": {
+    "N": 3,
+    "K": 4
+  },
+  "tools": {
+    "klt": "0.10.6.dev12+g7e828bd94292",
+    "klt_git_commit": "7e828bd942921e45841a7eec6bd02011212700d8",
+    "openroad": "26Q3-1510-g6cb3f2b704",
+    "klayout": "0.30.14"
+  },
+  "pdk": {
+    "name": "ihp-sg13g2",
+    "version": "fetched:0.3.0",
+    "install_sha256": "b3943b5757f106b62bf54d3477f76e4ea6deed9ff3e9772dab598e03b9f4b863"
+  },
+  "sha256": {
+    "flow/trng_digital_synth.v": "6b84076386dc8b57be0a90a780b916c3c71d4605ebe20d67507f7fbc15a714fc",
+    "flow/par/request-par.json": "4b017c86132b60d0269a0ab14be78668d02aef92f9f3f79574aace5ed29062f7",
+    "flow/par/request-par-nopower.json": "196b68614d2209dc8e76eda4dadb5e07a17cd00e7ae7e946a88e7f5f70532332",
+    "flow/par/request-sta.json": "542927af9149ae332d419e471de13481b70fafc8e628e8d314db9eaef2fce0b8",
+    "flow/par/request-lvs.json": "73cc831639b6be9473c89c1e8ae49cd232b5a071dde251af5536ae03c50772ae",
+    "flow/par/erc-spec.json": "169d558b7097bab1efeb1bf4c7e24ceccde9683c0222abbc2a287bf855b741f0",
+    "flow/par/route/trng_digital.def": "5062d99d128443eb8f7f2ac1d1b76a05aead8e5e0484771024e2a4ab133a9625",
+    "flow/par/route/trng_digital.gds": "e3eee4e4e3c7bfeff7e536193f326127a9ef0938ff9de3757c3af40ee04e1667",
+    "flow/par/route/trng_digital.v": "f0ffb8bcc12d18fb2eb4992742610bb055c7e69fab5093bca65a36d3b1b06da6",
+    "flow/par/route/trng_digital_route.spef": "a1ecd3f180c2a346433529e213a0b7d76ab0108d0139c294eb188d01f556c124",
+    "flow/par/route/trng_digital.gate.spice": "fef093ad9e1d8ae8762767f0e0bc2df0e321f02d880720a6a8724fbace515666",
+    "flow/par/par.json": "6647a11a1fe93fa7ce0f6e6b3ac124e7f6151c369449fe2adffdece56ddbc72e",
+    "flow/par/sta.json": "9e178119a2b03ed4e8c1d2b57687f0577096d2fe9ed3e50f38f558bb494bb7ca",
+    "flow/par/extract.json": "ebeedfc35f39959bf45ac41a58106a193fb5da2b57822d8fe691a947ff97c045",
+    "flow/par/lvs.json": "aba11bd655e10478465298aaf16873f7057292d0d7344f1b5ff4ae716a8bccc2",
+    "flow/par/erc.json": "85b12ea195ee3349036848a15d36255ea93ef9a4bdca576f9cbb4bfe77f634d8",
+    "flow/par/drc.json": "435926ab475330a0c9096993815fb5c11aaea110830f983b6a54666e92c94e0f",
+    "flow/par/control-nopower.json": "a516b5cfd038a1bb358d44368cf13e643bc3a874b2cf4ce2e8cc936d3908c0ce",
+    "flow/par/control-erc-notie.json": "d67bd1a60b9f1ce479059e3c0f04c28e1459096058e1ec288a7d8899dadc3c35"
+  }
+}
