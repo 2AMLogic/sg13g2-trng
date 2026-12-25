@@ -1,0 +1,21 @@
+{
+  "schema": "klt.sta.request/1",
+  "verilog": "../netlists/aes_cbcmac_w8_composite_synth.v",
+  "hdl_toplevel": "aes_cbcmac_w8",
+  "pdk": {
+    "cell_library": "sg13g2_stdcell",
+    "corners": [
+      "typ_1p20V_25C",
+      "slow_1p08V_125C",
+      "fast_1p32V_m40C"
+    ]
+  },
+  "constraints": {
+    "clock_port": "clk",
+    "clock_period_ns": 125.0,
+    "wire_load_model": "10k",
+    "wire_load_mode": "top",
+    "input_transition_ns": 0.75,
+    "output_load_pf": 0.05
+  }
+}

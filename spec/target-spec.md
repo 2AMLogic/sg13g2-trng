@@ -822,6 +822,9 @@ Each names its gate. None blocks design work on the rows it does not touch.
    a serialized AES-CBC-MAC or SHA-3 conditioner in `sg13g2_stdcell`. The
    only fleet figure is gf180-trng's (88–124 % of its block budget at 3.3 V);
    this library's gate is smaller, so the answer may differ.
+   A synthesized AES-CBC-MAC estimate is in
+   [`flow/conditioner-study/`](../flow/conditioner-study/README.md) (issue
+   #82); it does not change the stretch goal.
 8. **Conditional min-entropy bound for the sampled-XOR topology** — not
    derived. The Baudet-form expression of "Jitter to phase, phase to
    entropy" returns 0.4153 bit/sample at `Q = 0` and is not a min-entropy

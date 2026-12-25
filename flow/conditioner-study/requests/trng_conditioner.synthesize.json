@@ -1,0 +1,18 @@
+{
+  "schema": "klt.synthesize.request/1",
+  "engine": "yosys",
+  "sources": [
+    "../../../rtl/trng_conditioner.v"
+  ],
+  "hdl_toplevel": "trng_conditioner",
+  "pdk": {
+    "cell_library": "sg13g2_stdcell",
+    "corner": "typ_1p20V_25C"
+  },
+  "constraints": {
+    "clock_period_ns": 125.0
+  },
+  "outputs": {
+    "dir": "../../build/conditioner-study/trng_conditioner"
+  }
+}

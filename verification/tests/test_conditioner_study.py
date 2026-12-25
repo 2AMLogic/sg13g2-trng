@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""The vetted-conditioner study (``flow/conditioner-study/``, issue #82).
+
+Cold checks that the committed reports still describe the committed sources and
+netlists and that the note's area table matches them; then, where Icarus
+Verilog is installed, the vector run with its negative controls.
+
+Standard library only. Run from ``verification/``::
+
+    python3 -m unittest discover -s tests -t tests
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+from test_flow_evidence import combined_content_hash, sha256_file
+
+REPO = Path(__file__).resolve().parents[2]
+STUDY = REPO / "flow" / "conditioner-study"
+NAMES = (
+    "trng_conditioner",
+    "aes_cbcmac_w8_composite",
+    "aes_cbcmac_w8_table",
+    "aes_cbcmac_w32_composite",
+    "aes_cbcmac_w32_table",
+)
+
+
+def load(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+class StudyEvidence(unittest.TestCase):
+    def test_reports_bind_sources_and_netlists(self) -> None:
+        for name in NAMES:
+            with self.subTest(name=name):
+                request = STUDY / "requests" / f"{name}.synthesize.json"
+                report = load(STUDY / "reports" / f"{name}.synthesize.json")
+                timing = load(STUDY / "reports" / f"{name}.sta.json")
+                netlist = STUDY / "netlists" / f"{name}_synth.v"
+                sources = [(request.parent / s).resolve() for s in load(request)["sources"]]
+                self.assertEqual(
+                    report["provenance"]["input"]["content_hash"],
+                    # One source is recorded as its own digest.
+                    f"sha256:{sha256_file(sources[0])}"
+                    if len(sources) == 1
+                    else combined_content_hash(sources),
+                )
+                self.assertEqual(report["netlist_sha256"], sha256_file(netlist))
+                self.assertEqual(
+                    timing["provenance"]["input"]["content_hash"],
+                    f"sha256:{sha256_file(netlist)}",
+                )
+
+    def test_note_matches_reported_areas(self) -> None:
+        rows = [
+            line.split("|")
+            for line in (STUDY / "README.md").read_text(encoding="utf-8").splitlines()
+            if line.startswith("| `")
+        ]
+        stated = [row[2].strip() for row in rows if len(row) == 9]
+        reported = [
+            f"{load(STUDY / 'reports' / f'{name}.synthesize.json')['area_um2']:,.0f}"
+            for name in NAMES
+        ]
+        self.assertEqual(stated, reported)
+
+    def test_generated_sboxes_are_current(self) -> None:
+        subprocess.run([sys.executable, str(STUDY / "gen_sbox.py"), "--check"], check=True)
+
+
+@unittest.skipUnless(shutil.which("iverilog") and shutil.which("vvp"), "needs Icarus Verilog")
+class StudyVectors(unittest.TestCase):
+    def test_vectors_and_planted_faults(self) -> None:
+        done = subprocess.run(
+            [sys.executable, str(STUDY / "run_bench.py")], capture_output=True, text=True
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
