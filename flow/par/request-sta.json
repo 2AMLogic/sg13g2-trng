@@ -1,0 +1,17 @@
+{
+  "schema": "klt.sta.request/1",
+  "def": "route/trng_digital.def",
+  "spef": "route/trng_digital_route.spef",
+  "hdl_toplevel": "trng_digital",
+  "pdk": {
+    "cell_library": "sg13g2_stdcell",
+    "corners": ["typ_1p20V_25C", "slow_1p08V_125C", "fast_1p32V_m40C"]
+  },
+  "constraints": {
+    "clock_port": "clk",
+    "clock_period_ns": 125.0,
+    "propagated_clock": true,
+    "input_transition_ns": 0.75,
+    "output_load_pf": 0.05
+  }
+}

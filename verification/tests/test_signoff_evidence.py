@@ -51,6 +51,14 @@ VERIFICATION_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = VERIFICATION_DIR.parent
 sys.path.insert(0, str(VERIFICATION_DIR))
 
+from _evidence_helpers import (  # noqa: E402
+    _expect,
+    _is_count,
+    _mutate_json,
+    _read_json,
+    combined_content_hash,
+    sha256_file,
+)
 import digital_model as dgm  # noqa: E402
 import smoke  # noqa: E402
 
@@ -83,20 +91,6 @@ FV_COUNTS = ("test_count", "passed_count", "failed_count", "skipped_count")
 COUNT_OF = {"passed": "passed_count", "failed": "failed_count", "skipped": "skipped_count"}
 
 
-def sha256_file(path: Path) -> str:
-    """SHA-256 hex digest of a file's bytes."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def combined_content_hash(paths: Iterable[Path]) -> str:
-    """``klt``'s multi-source ``provenance.input.content_hash`` (role
-    ``source``): the per-file hex digests sorted, concatenated without
-    separators and hashed again -- the digest ``test_flow_evidence.py``
-    re-derives for the synthesis record."""
-    digests = sorted(sha256_file(path) for path in paths)
-    return "sha256:" + hashlib.sha256("".join(digests).encode("utf-8")).hexdigest()
-
-
 def set_digest(members: Iterable[dict]) -> str:
     """``klt``'s combined digest of a set binding (``provenance.input.paths``):
     the sha256 of the lines ``<hex>  <path>`` over the members sorted bytewise
@@ -115,25 +109,6 @@ def request_sha256(request: dict) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _refuse_constant(name: str) -> None:
-    raise ValueError(f"{name} is not valid JSON")
-
-
-def _read_json(root: Path, rel: str, problems: list[str]) -> object | None:
-    """The JSON document at ``root / rel``, strictly decoded, or ``None`` with a
-    problem."""
-    try:
-        text = (root / rel).read_text(encoding="utf-8")
-    except OSError as exc:
-        problems.append(f"{rel}: cannot read: {exc}")
-        return None
-    try:
-        return json.loads(text, parse_constant=_refuse_constant)
-    except ValueError as exc:
-        problems.append(f"{rel}: not acceptable JSON: {exc}")
-        return None
-
-
 def _file_hash(root: Path, rel: str, problems: list[str]) -> str | None:
     """``sha256:<hex>`` of ``root / rel``, or ``None`` with a problem."""
     try:
@@ -143,11 +118,6 @@ def _file_hash(root: Path, rel: str, problems: list[str]) -> str | None:
         return None
 
 
-def _is_count(value: object) -> bool:
-    """A JSON integer; ``bool`` is an ``int`` subclass in Python but not a count."""
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
 def _is_number(value: object) -> bool:
     """A JSON number: ``int`` or ``float``, never a ``bool``."""
     return isinstance(value, (int, float)) and not isinstance(value, bool)
@@ -155,11 +125,6 @@ def _is_number(value: object) -> bool:
 
 def _is_digest(value: object) -> bool:
     return isinstance(value, str) and value.startswith("sha256:") and SHA256_HEX.fullmatch(value[7:]) is not None
-
-
-def _expect(problems: list[str], where: str, field: str, actual: object, expected: object) -> None:
-    if actual != expected:
-        problems.append(f"{where}: {field} is {actual!r}, expected {expected!r}")
 
 
 def _refuse(problems: list[str], where: str, field: str, value: object, wanted: str) -> None:
@@ -615,14 +580,6 @@ def signoff_evidence_problems(root: Path = REPO_ROOT) -> list[str]:
     if ITEM5_KEY in evidence:
         _item5_problems(root, evidence[ITEM5_KEY], commit, problems)
     return problems
-
-
-def _mutate_json(root: Path, rel: str, edit: Callable[[dict], None]) -> None:
-    """Rewrite ``root / rel`` with ``edit`` applied to the decoded document."""
-    path = root / rel
-    document = json.loads(path.read_text(encoding="utf-8"))
-    edit(document)
-    path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
 
 
 def _cite(manifest: dict, key: str) -> dict:

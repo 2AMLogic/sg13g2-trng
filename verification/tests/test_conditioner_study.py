@@ -113,6 +113,16 @@ class StudyEvidence(unittest.TestCase):
             ],
         )
 
+    def test_note_names_routed_die(self) -> None:
+        """The partition table is read beside the die actually routed."""
+        route = load(REPO / "flow" / "par" / "par.json")
+        note = " ".join((STUDY / "README.md").read_text(encoding="utf-8").split())
+        die, core = route["die_area_um2"], route["core_area_um2"]
+        self.assertIn(f"{die:,.0f} µm² die, {die / 40_000:.0%}".replace("%", " %"), note)
+        self.assertIn(
+            f"{core:,.0f} µm² core at {route['utilization_pct']:.1f} % utilization", note
+        )
+
     def test_generated_sboxes_are_current(self) -> None:
         subprocess.run([sys.executable, str(STUDY / "gen_sbox.py"), "--check"], check=True)
 

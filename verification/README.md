@@ -30,6 +30,7 @@ cocotb testbenches. Recorded results are append-only evidence.
 | `tests/test_flow_evidence.py` | Cold-start freshness and schema tests for the committed `flow/` synthesis and multi-corner STA records (issue #36). Re-derives in pure Python the hash checks of `klt synthesize --check --skip-deck --netlist` and `klt sta --check` — the three RTL sources, the mapped netlist, each corner's Liberty deck — and checks what the two reports claim: a clean structural verdict with no latch warning, a gate-level `sg13g2_*` netlist whose cell counts match the record, the three paired corners in spec order, finite setup and hold slack, and the `klt` build pinned in `layout/toolchain.json`. Needs no `klt`, Yosys, OpenROAD or PDK; negative controls pin each refusal against a mutated copy of the tree. On a host with the PDK, the recorded deck hashes are also checked against the installed Liberty files. |
 | `tests/test_functional_verification.py` | Hermetic unit tests of the `klt functional-verification` runner: the vector file is the bench's own stream and clears the stale outputs, the pinned `klt` is invoked with its own cocotb extra and without `PYTHONPATH`, the control is the same request on a tree holding the planted DUT, every verdict path against an injected `klt` result (a bench that fails, is cut short or skips a case; a control that passes, fails elsewhere, skips its guarded case or fails without its named assertion; either report with counts that are not the tally of its per-test statuses, a case listed twice or a status `klt` does not report), the report written only on a pass and left in place by each of those refusals, the committed request naming exactly what the runner stages, and the committed report passing the runner's own check. |
 | `tests/test_signoff_evidence.py` | Cold-start freshness and schema checks for the citations in `signoff/block-manifest.json`: the declared partition boundary and digital-only keys, the item 1 attestation's five bound members re-hashed with `klt`'s combined set digest, and the two item 5 envelopes pinned to their recorded input hashes — the STA report over the committed netlist with every corner closed, the functional-verification report whose source and request digests, per-source hashes, counts, 13 cases and `digital` parameter set re-derive from the committed tree — and `signoff/README.md` stating, per citation, the liveness cutoffs the records carry. Needs no `klt`, cocotb or simulator; negative controls pin each refusal against a mutated copy of the tree. |
+| `tests/_evidence_helpers.py` | Digest, strict-JSON and comparison helpers shared by the two evidence test modules above. Not a test module; `gate_level.py` does not import it. |
 
 
 ## The fixture
@@ -306,9 +307,17 @@ record against the committed tree with no tools: it is a passed run of the
 committed netlist's hash, names both cell-model hashes and the tool
 versions, covers all 13 cases, caught both faults at their assertions, and
 was made with the committed bench, models and runner. What the record does
-not show is formal equivalence to the RTL, SDF-timed simulation and the two
-inapplicable cases; `flow/README.md` says the same beside the synthesis
-record.
+not show is SDF-timed simulation and the two inapplicable cases;
+`flow/README.md` says the same beside the synthesis record.
+
+## Equivalence of the netlist to the RTL
+
+`python3 verification/equivalence.py --write-record` proves the netlist
+against the RTL with `klt equiv`'s `yosys-sequential` engine. The verdict on
+the committed netlist is **equivalent** (308 of 308 `$equiv` cells proven).
+`tests/test_equivalence_evidence.py` binds that record to the RTL, netlist
+and request with no tools. `flow/README.md`, "Equivalence to the RTL", has
+the coverage, the negative controls and the limits of the proof.
 
 ## Sustained throughput on the netlist (the `RATE` row's count)
 

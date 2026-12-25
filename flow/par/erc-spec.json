@@ -1,0 +1,141 @@
+{
+  "stackup": [
+    {
+      "name": "GatPoly",
+      "layer": "5/0",
+      "role": "gate",
+      "active_layer": "1/0"
+    },
+    {
+      "name": "Metal1",
+      "layer": "8/0",
+      "label_layer": "8/25"
+    },
+    {
+      "name": "Metal2",
+      "layer": "10/0",
+      "label_layer": "10/25"
+    },
+    {
+      "name": "Metal3",
+      "layer": "30/0"
+    },
+    {
+      "name": "Metal4",
+      "layer": "50/0"
+    },
+    {
+      "name": "Metal5",
+      "layer": "67/0"
+    },
+    {
+      "name": "TopMetal1",
+      "layer": "126/0"
+    },
+    {
+      "name": "TopMetal2",
+      "layer": "134/0",
+      "label_layer": "134/25"
+    }
+  ],
+  "vias": [
+    {
+      "name": "Cont",
+      "layer": "6/0",
+      "between": [
+        "GatPoly",
+        "Metal1"
+      ]
+    },
+    {
+      "name": "Via1",
+      "layer": "19/0",
+      "between": [
+        "Metal1",
+        "Metal2"
+      ]
+    },
+    {
+      "name": "Via2",
+      "layer": "29/0",
+      "between": [
+        "Metal2",
+        "Metal3"
+      ]
+    },
+    {
+      "name": "Via3",
+      "layer": "49/0",
+      "between": [
+        "Metal3",
+        "Metal4"
+      ]
+    },
+    {
+      "name": "Via4",
+      "layer": "66/0",
+      "between": [
+        "Metal4",
+        "Metal5"
+      ]
+    },
+    {
+      "name": "TopVia1",
+      "layer": "125/0",
+      "between": [
+        "Metal5",
+        "TopMetal1"
+      ]
+    },
+    {
+      "name": "TopVia2",
+      "layer": "133/0",
+      "between": [
+        "TopMetal1",
+        "TopMetal2"
+      ]
+    }
+  ],
+  "nets": [
+    {
+      "name": "VDD",
+      "kind": "supply"
+    },
+    {
+      "name": "VSS",
+      "kind": "supply"
+    }
+  ],
+  "ties": [
+    {
+      "name": "psub_vss",
+      "well_layer": null,
+      "well_complement_of": [
+        "31/0"
+      ],
+      "tap_layer": "1/0",
+      "tap_requires": [
+        "14/0"
+      ],
+      "connect_to": "Metal1",
+      "through": "Cont",
+      "net": "VSS"
+    },
+    {
+      "name": "nwell_vdd",
+      "well_layer": "31/0",
+      "tap_layer": "1/0",
+      "tap_requires": [
+        "31/0"
+      ],
+      "tap_excludes": [
+        "14/0"
+      ],
+      "connect_to": "Metal1",
+      "through": "Cont",
+      "net": "VDD"
+    }
+  ],
+  "common_native_substrate": true,
+  "_comment": "IHP-Open-PDK 0.3.0 layer numbers (libs.tech/klayout/tech/sg13g2.lyp). Nets: one island per supply. Ties: sg13g2_stdcell draws no n+ implant (n+ is the default doping), so the n-well tap is active inside NWell with no p+ (14/0) over it; the substrate tap is active under p+; both reach Metal1 through Cont. common_native_substrate: no nBuLay (deep n-well) is drawn in sg13g2_stdcell. label_layer is declared only for the three roles this stream writes net-name text on: the cells' Metal1 text (8/25), the top-level pins on Metal2 (10/25) and the power-grid labels on TopMetal2 (134/25)."
+}

@@ -46,6 +46,13 @@ synthesis of the combination, gives:
 These exclude the analog sources. At 0.85 the multiples of the digital guide
 are 1.0, 2.6 and 4.0.
 
+The 62 % in the first row is not headroom. The routed record for this partition
+([`flow/par/par.json`](../par/par.json)) is a **46,868 µm² die, 117 % of the
+0.04 mm² target as built**, with a 42,424 µm² core at 44.8 % utilization and no
+analog source in it. That floorplan was set to a 40 % utilization target, so it
+is not the smallest die this partition could have, but no smaller one has been
+routed here.
+
 ## Compared with published sizes
 
 Open item 7 names gf180-trng's figure (DR-0008), a literature value of
@@ -59,11 +66,15 @@ small core here is 4,765 GE, **1.4 to 2 times** that.
 | 3,400 GE (published) | 24,676 | 103 % | 88 % | 73 % |
 | 4,765 GE (`aes_cbcmac_w8`, measured) | 34,581 | 144 % | 124 % | 102 % |
 
-Shares are of 0.04 mm². So the difference in gate count, more than the change
-of library, decides whether an AES core alone fits the `AREA` target. A core of
-published size would fit it alone, but not the digital sizing guide: swapped
-into the present partition as above it gives 1.9 (2,400 GE) to 2.4 (3,400 GE)
-times 0.020 mm² at 0.70. It would also miss `RATE` as measured here, since a
+Shares are of 0.04 mm² and count **digital cells only**: no analog source,
+guard ring or integration area. At a digital utilization they are therefore a
+low estimate of what the block would need. A share over 100 % says the core does
+not fit; a share under 100 % does **not** say it does. `AREA` bounds the whole
+block's box, and over the 0.40–0.65 utilization range the spec gives for that
+level, 2,400–3,400 GE is 67–154 % of the target. So this study does not settle
+whether a core of published size would fit `AREA`. It would not fit the digital
+sizing guide: swapped into the present partition as above it gives 1.9
+(2,400 GE) to 2.4 (3,400 GE) times 0.020 mm² at 0.70. It would also miss `RATE` as measured here, since a
 block that takes 226 cycles cannot keep up with one that arrives every 128.
 
 What is in the extra gates was only partly measured. The 284 flip-flops are
