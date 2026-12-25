@@ -655,7 +655,11 @@ fleet (two or more decks) or one local `ngspice -b`:
 
 `--candidate NAME` measures one of the `candidates` in `bench.json` (the
 starved-ring re-sizing sweep, issue #67) in place of the committed cell, at
-its own stage count, and the record names it. `--max-workers N` stages a
+its own stage count, and the record names it. Where a ring's `out` is not a
+loop node (an output stage), the forced-start decks of this bench and of the
+sampler-aperture bench also set `.ic` on the first cell's output
+(`harness/ring_start.py`, read from the netlist); the start-up decks never do.
+`--max-workers N` stages a
 worker limit on every fleet request: without one the fleet chooses the pool
 width, and the first record's ten-deck trial phases ran two-wide.
 `--capacity-wait-s N` states how long each fleet launch waits out a capacity

@@ -9,10 +9,13 @@
 * instead of by a starved node.
 *
 * Same interface as design/starved-ring/sro_ring.sp, so both cell benches
-* measure it with the same decks: sro_cell (in out vdd) and sro_ring (out vdd,
-* with the jitter-energy bench's na and nt). The harness owns models, .temp
-* and the PVT parameters (vdd_val). PDK devices are subcircuits and are called
-* with the X prefix.
+* take it unchanged: sro_cell (in out vdd) and sro_ring (out vdd, with the
+* jitter-energy bench's na and nt). One deck difference: out is not a loop
+* node here, so the decks' ".ic v(out)=0" does not start the ring, and the
+* harness adds ".ic v(xr.n1)=0" (sim/harness/ring_start.py). The unforced
+* start-up decks set no initial condition, as for every ring. The harness owns
+* models, .temp and the PVT parameters (vdd_val). PDK devices are subcircuits
+* and are called with the X prefix.
 *
 * mm_ok (default 1, the PDK's own) reaches every device, the output inverter's
 * included: under a *_mismatch model section 1 lets each device draw its

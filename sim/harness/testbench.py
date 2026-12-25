@@ -460,6 +460,9 @@ class Testbench:
     checks: dict[str, dict] = field(default_factory=dict)
     options: tuple[str, ...] = ()
     evidence: evidence_mod.BaseExtensions = field(default_factory=evidence_mod.BaseExtensions)
+    #: Deck lines a hand-built bench derives from the design under test;
+    #: composed directly after the fragment include.  Never a manifest field.
+    deck_lines: tuple[str, ...] = ()
     #: The exact bytes of ``tb.json`` / the netlist fragment that :func:`load`
     #: parsed and validated (product#229). Every hash, snapshot and frozen
     #: copy derives from these, never from a later read of the live files.

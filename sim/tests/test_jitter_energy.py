@@ -34,7 +34,7 @@ import harness.jitter_energy as bench_mod  # noqa: E402
 import harness.runner as runner  # noqa: E402
 import harness.report as report_mod  # noqa: E402
 import harness.synthetic as synthetic  # noqa: E402
-from harness import klt_request  # noqa: E402
+from harness import klt_request, ring_start  # noqa: E402
 
 BENCH_PATH = SIM_DIR / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
 S1 = 8.0e-25  # A^2/Hz, a synthetic target density
@@ -714,6 +714,29 @@ class ConfigTests(unittest.TestCase):
             bench_mod.select_candidate(bench, "nope")
         self.assertIn("unknown candidate 'nope'", str(refused.exception))
         self.assertIn("known: committed, l035-5s", str(refused.exception))
+
+    def test_every_candidate_ring_is_started_on_a_loop_node(self):
+        """``.ic v(out)=0`` misses the loop behind an output stage, so the deck
+        of such a ring also forces a loop node; the other decks are unchanged."""
+        bench = bench_mod.load_bench(BENCH_PATH)
+        for candidate in bench.candidates:
+            with self.subTest(candidate=candidate.name):
+                chosen = bench_mod.select_candidate(bench, candidate.name)
+                expected = (".ic v(xr.n1)=0",) if candidate.name == "l050-3s-ob" else ()
+                jobs = bench_mod.transient_jobs(chosen, chosen.tuples[0], 4e-7)
+                jobs.append(bench_mod.sense_job(chosen, chosen.tuples[0], 4e-7, "a"))
+                for job in jobs:
+                    self.assertEqual(job.tb.deck_lines, expected, job.kind)
+                # The unforced start-up and the cell's own decks force nothing.
+                for job in (
+                    *bench_mod.startup_jobs(chosen, chosen.tuples[0], 4e-7),
+                    *bench_mod.calibration_jobs(chosen, chosen.tuples[0]),
+                ):
+                    self.assertEqual(job.tb.deck_lines, (), job.kind)
+
+    def test_a_ring_with_no_stage_to_start_is_refused(self):
+        with self.assertRaises(ValueError):
+            ring_start.start_lines(".subckt sro_ring out vdd\n.ends sro_ring\n")
 
     def _copy(self, mutate):
         raw = json.loads(BENCH_PATH.read_text())

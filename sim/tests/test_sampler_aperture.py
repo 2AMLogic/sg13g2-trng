@@ -1202,6 +1202,19 @@ class EndToEndTests(unittest.TestCase):
         self.assertTrue(path.is_file())
         return path.read_text()
 
+    def test_a_buffered_ring_is_started_on_a_loop_node_in_the_ring_decks(self):
+        bench = bench_mod.load_bench(BENCH_PATH)
+        ring = SIM_DIR.parent / "design" / "starved-ring" / "candidates" / "l050-3s-ob.sp"
+        buffered = dataclasses.replace(
+            bench, design_netlists=(ring, *bench.design_netlists[1:])
+        )
+        for chosen, expected in ((bench, ()), (buffered, (".ic v(xr.n1)=0",))):
+            for job in bench_mod.ring_jobs(chosen, chosen.tuples[0]):
+                with self.subTest(kind=job.kind, expected=expected):
+                    self.assertEqual(
+                        job.tb.deck_lines, expected if job.kind in ("bare", "ref") else ()
+                    )
+
     def test_another_ring_drives_the_sampler_under_its_own_name(self):
         candidate = self.root / "design" / "starved-ring" / "candidates" / "l050-3s.sp"
         report = self._run(ring=str(candidate))
