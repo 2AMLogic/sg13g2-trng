@@ -1,0 +1,25 @@
+{
+  "schema": "klt.place_and_route.request/1",
+  "engine": "openroad",
+  "netlist": "../trng_digital_synth.v",
+  "hdl_toplevel": "trng_digital",
+  "pdk": {
+    "cell_library": "sg13g2_stdcell",
+    "corner": "slow_1p08V_125C",
+    "sweep_corners": ["slow_1p08V_125C", "typ_1p20V_25C", "fast_1p32V_m40C"]
+  },
+  "floorplan": {
+    "method": "utilization",
+    "utilization_pct": 40,
+    "aspect_ratio": 1.0,
+    "core_margin_um": 4.0,
+    "site": "CoreSite"
+  },
+  "io": {"layer_h": "Metal3", "layer_v": "Metal2"},
+  "power": {"preset": "sg13g2", "power_net": "VDD", "ground_net": "VSS"},
+  "constraints": {"clock_port": "clk", "clock_period_ns": 125.0},
+  "seed": 1,
+  "target_stage": "route",
+  "post_route_spef": true,
+  "outputs": {"dir": "../build/par/route"}
+}
