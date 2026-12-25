@@ -307,9 +307,17 @@ record against the committed tree with no tools: it is a passed run of the
 committed netlist's hash, names both cell-model hashes and the tool
 versions, covers all 13 cases, caught both faults at their assertions, and
 was made with the committed bench, models and runner. What the record does
-not show is formal equivalence to the RTL, SDF-timed simulation and the two
-inapplicable cases; `flow/README.md` says the same beside the synthesis
-record.
+not show is SDF-timed simulation and the two inapplicable cases;
+`flow/README.md` says the same beside the synthesis record.
+
+## Equivalence of the netlist to the RTL
+
+`python3 verification/equivalence.py --write-record` proves the netlist
+against the RTL with `klt equiv`'s `yosys-sequential` engine. The verdict on
+the committed netlist is **equivalent** (308 of 308 `$equiv` cells proven).
+`tests/test_equivalence_evidence.py` binds that record to the RTL, netlist
+and request with no tools. `flow/README.md`, "Equivalence to the RTL", has
+the coverage, the negative controls and the limits of the proof.
 
 ## Sustained throughput on the netlist (the `RATE` row's count)
 

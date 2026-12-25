@@ -111,8 +111,7 @@ sha256 `6b840763…`, cell models `sg13g2_stdcell.v` `9c91c531…` and
 | compiler | 68 Icarus notices, all `ifnone with an edge-sensitive path is not supported` from the cell models' `specify` blocks, which a zero-delay run does not time; no other diagnostic |
 | planted netlist faults | the trip input of the restart OR stuck at 0 fails `trip_edge_data_valid`; the set input of the `fault` latch stuck at 1 fails `retrip_last_sample` |
 
-**Not shown by this record.** Formal equivalence proving between the RTL
-and the netlist, timing-annotated (SDF) simulation, and — at this netlist —
+**Not shown by this record.** Timing-annotated (SDF) simulation, and — at this netlist —
 the two bench cases that need a shorter liveness cutoff
 (`test_block_fault_acceptance_trace` and `test_raw_tap_is_never_gated`,
 which the RTL bench runs with its `C_LIVE = (1076, 639, 87)` override).
@@ -120,6 +119,8 @@ The gate-level run is the *functional* simulation the `RATE` row's test
 condition names, at the in-file defaults; the row's own count of accepted
 words over ≥ 10⁶ sample periods with `data_ready` high, at 8 MHz and
 40 MHz, is the next record.
+
+Formal equivalence is a separate record, below ("Equivalence to the RTL").
 
 **Sustained throughput: the `RATE` row's count (issue #47).**
 `python3 verification/throughput.py --record` compiles a second bench top
@@ -163,6 +164,60 @@ a simulation of the entropy source. **The `RATE` row is not met by this
 record**: the row also needs `f_s,max` from `RAW-TAP` to exceed 8.0 MHz for
 the floor and to cover 40 MHz for the stretch, and the parameter set is the
 in-file defaults (bench values, not ratified numbers).
+
+## Equivalence to the RTL: `klt equiv` (issue #81)
+
+`equiv-request.json` compares `trng_digital`, elaborated from the three RTL
+files at the in-file defaults, with `trng_digital_synth.v`, whose cells take
+their logic from the typical-corner Liberty of the synthesis record. It sets
+`"engine": "yosys-sequential"` (the default `yosys` engine is combinational
+only) with `induction_depth: 4`. One command, from the repository root (PDK
+`ihp-sg13g2` 0.3.0; `yosys` and `iverilog` on `PATH`; under a minute):
+
+```sh
+python3 verification/equivalence.py --write-record
+```
+
+It takes `klt` from the pin, refuses a netlist the synthesis record does not
+name, runs the request and both negative controls, and writes
+`equiv-report.json` (`klt`'s envelope as returned) and `equiv-record.json`.
+The envelope has one combined source hash and no list of what was compared,
+so the record adds each input file's SHA-256, the tool versions and the name
+of every compared bit, read from the Yosys log in the git-ignored
+`flow/.klt/`.
+
+**Verdict: equivalent** (2026-12-25; klt `0.10.6.dev12+g7e828bd94292`, Yosys
+`0.67+post` `b8e7da6f`, Liberty sha256 `7677a891…`, netlist sha256
+`6b840763…`; exit 0):
+
+| Reading | Value |
+|---|---|
+| `$equiv` cells | 308 proven, 0 unproven |
+| outputs | all 55 output bits of the top are among the compared bits |
+| registers | the Q nets of all 214 flip-flops are among the compared bits |
+| unproven | none |
+
+**Negative controls.** Neither planted netlist is reported equivalent. Both
+are `inconclusive` (exit 4), not `counterexample`: the bounded search found a
+trace which the `iverilog` replay did not reproduce
+(`counterexample_not_reproduced`), so no divergence is demonstrated.
+
+| Planted netlist fault | Left unproven |
+|---|---|
+| `sg13g2_nor2_1 _322_` becomes `sg13g2_nand2_1` | the 32 `data` bits and `data_valid` |
+| the set input of the `fault` latch (`sg13g2_o21ai_1 _736_`, pin B1) tied to 1 | `fault` |
+
+**What the proof covers.** It is an inductive proof on a two-valued,
+zero-delay model: if the paired bits agree over 4 cycles, they agree on the
+next, for every input, `rst_n` included. It does not cover unknown (`x`)
+power-up values, timing, or the routed netlist of `par/`. It holds at the
+in-file defaults only (`N = 3`, `K = 4`).
+
+**Freshness.** `verification/tests/test_equivalence_evidence.py` fails, with
+no tools, when any RTL file, the netlist, the request or the report no longer
+matches the record. `klt equiv flow/equiv-request.json --check
+flow/equiv-report.json` (with `PDK_ROOT` set) checks the same report with
+`klt`. Re-run the command above after any change to an input.
 
 ## Multi-corner STA: `klt sta` (issue #36)
 
