@@ -57,6 +57,12 @@ CIPHER_38A = [
 ]
 MESSAGE_38A = [f"{int(PLAIN_38A[0], 16) ^ int(IV_38A, 16):032x}", *PLAIN_38A[1:]]
 
+# Cycles from one tag to the next with BLOCKS = 4, samples offered on every
+# cycle and data_ready high: the rate figures of the study note (8 MHz x 128 /
+# spacing). FSM derivation: w8 is 4 x (128 gather + 236 encrypt) + 4 out; w32 is
+# input-limited at 4 x 128.
+SPACING = {"aes_cbcmac_w8": 1460, "aes_cbcmac_w32": 512}
+
 # Planted faults: (file, correct text, faulty text). The S-box entry is one the
 # FIPS 197 Appendix B vector is documented to look up in round 1 (0x19 -> 0xd4);
 # a corrupted entry that no vector reads would pass, and proves nothing.
@@ -107,6 +113,12 @@ def matches(work: Path, core: str, sources: list[Path], blocks: int, gate: bool 
         for mode in ([], ["+stall"], ["+flush_at=300"]):
             tags = [t for t, _ in simulate(binary, key, message, *mode)]
             results[name + "".join(mode)] = tags == expected
+    if blocks == 4:
+        # Three messages back to back: two intervals, both at the stated spacing.
+        cycles = [c for _, c in simulate(binary, KEY_38A, MESSAGE_38A * 3)]
+        spacing = [later - earlier for earlier, later in zip(cycles, cycles[1:])]
+        print(f"tag spacing {core}: {spacing} cycles, expected {SPACING[core]}")
+        results["tag_spacing"] = spacing == [SPACING[core]] * 2
     return results
 
 

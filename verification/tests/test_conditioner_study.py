@@ -71,6 +71,23 @@ class StudyEvidence(unittest.TestCase):
         ]
         self.assertEqual(stated, reported)
 
+    def test_note_matches_derived_areas(self) -> None:
+        """GE and placed-area shares follow from the reported cell areas."""
+        rows = [
+            [cell.strip() for cell in line.split("|")[2:-1]]
+            for line in (STUDY / "README.md").read_text(encoding="utf-8").splitlines()
+            if line.startswith("| `") and line.endswith("% |")
+        ]
+        stated = [row for row in rows if len(row) == 3]
+        areas = [load(STUDY / "reports" / f"{n}.synthesize.json")["area_um2"] for n in NAMES]
+        self.assertEqual(
+            stated,
+            [
+                [f"{a / 7.2576:,.0f}", *(f"{a / u / 40_000:.0%}".replace("%", " %") for u in (0.40, 0.60))]
+                for a in areas
+            ],
+        )
+
     def test_generated_sboxes_are_current(self) -> None:
         subprocess.run([sys.executable, str(STUDY / "gen_sbox.py"), "--check"], check=True)
 

@@ -4,26 +4,42 @@ A study, not part of the block: what a serialized AES-128 CBC-MAC conditioner
 costs in `sg13g2_stdcell`, set against the CRC-32 conditioner and the `AREA`
 target. Nothing here changes `trng_digital`, a spec row or the stretch goal.
 
-**All areas are post-synthesis standard-cell area**: the sum of cell areas,
-before utilization, clock tree and routing. The `AREA` row bounds the block's
-*bounding box*, which is larger than the cell area it holds, so every share
-below understates the cost.
+**All measured areas are post-synthesis standard-cell area**: the sum of cell
+areas, before utilization, clock tree and routing. The `AREA` row bounds the
+block's *bounding box*, which is larger than the cell area it holds. The shares
+below are therefore also restated as **placed area at 0.40 utilization** (cell
+area / 0.40), the `AREA-EFF` floor. That is arithmetic, not place and route: it
+is the largest area that floor allows for these cells, and a denser layout
+would be smaller.
 
 ## Answer
 
-- The smallest core built here takes **34,581 µm² (0.0346 mm²), 86 % of the
-  0.04 mm² `AREA` target**, and reaches 0.70 Mbit/s at 8 MHz, below the 2.0
-  Mbit/s `RATE` floor.
-- The core that meets the `RATE` floor takes **59,161 µm² (0.0592 mm²), 148 %
-  of the target**.
-- For comparison, `trng_conditioner` (CRC-32) takes 8,232 µm², 21 % of the
-  target.
+- The smallest core built here takes **34,581 µm² of cells (4,765 GE), placed
+  86,452 µm²: 216 % of the 0.04 mm² `AREA` target**. It reaches 0.70 Mbit/s at
+  8 MHz, below the 2.0 Mbit/s `RATE` floor.
+- The core that meets the `RATE` floor takes **59,161 µm² of cells (8,152 GE),
+  placed 147,903 µm²: 370 % of the target**.
+- For comparison, `trng_conditioner` (CRC-32) takes 8,232 µm² of cells (1,134
+  GE), placed 20,580 µm²: 51 % of the target.
 
-So neither AES core fits beside the rest of the block inside 0.04 mm². The
-present digital partition is 17,387 µm² with the CRC-32 conditioner in it.
-Swapping the areas, as arithmetic and not as a synthesis of the combination,
-gives about 43,700 µm² with the small core (109 %) and 68,300 µm² with the
-fast one (171 %), before the analog sources and before any layout overhead.
+So neither AES core fits inside 0.04 mm², even alone: in cell area before any
+utilization they are already 86 % and 148 % of it.
+
+The spec's sizing guide (not a row) is tighter still: it holds the digital
+section to 0.020 mm² placed. The small core alone is 4.3 times that. The
+present digital partition is 17,387 µm² of cells with the CRC-32 conditioner in
+it. Swapping the conditioner areas, as arithmetic and not as a synthesis of the
+combination, gives:
+
+| Digital partition | Cell area (µm²) | Placed at 0.40 (µm²) | Share of 0.04 mm² block target | Multiple of 0.020 mm² digital guide |
+|---|---|---|---|---|
+| present, with CRC-32 | 17,387 | 43,468 | 109 % | 2.2 |
+| with the small AES core | 43,736 | 109,340 | 273 % | 5.5 |
+| with the fast AES core | 68,316 | 170,790 | 427 % | 8.5 |
+
+These exclude the analog sources. Note the first row: at the 0.40 floor the
+present partition is already over both figures. At the 0.60 `AREA-EFF` stretch
+it would be 28,978 µm² (72 % of the block target, 1.4 times the digital guide).
 
 ## Which core, and why
 
@@ -55,6 +71,19 @@ form does not decide the answer.
 | `aes_cbcmac_w32`, composite | 59,161 | 0.0592 | 147.9 % | 3984 | 413 | 20,232 |
 | `aes_cbcmac_w32`, table | 62,053 | 0.0621 | 155.1 % | 4502 | 413 | 20,232 |
 
+The same configurations in gate equivalents (`sg13g2_nand2_1`, 7.2576 µm²)
+and as placed area. The 0.60 column is the basis of the gf180-trng figure that
+open item 7 names (DR-0008: AES-128 placed at 60 %, 88–124 % of a 0.05 mm²
+budget), so compare that figure with it and not with the cell-area shares.
+
+| Configuration | GE | Placed at 0.40, share of 0.04 mm² | Placed at 0.60, share of 0.04 mm² |
+|---|---|---|---|
+| `trng_conditioner` (CRC-32, K = 4) | 1,134 | 51 % | 34 % |
+| `aes_cbcmac_w8`, composite | 4,765 | 216 % | 144 % |
+| `aes_cbcmac_w8`, table | 4,859 | 220 % | 147 % |
+| `aes_cbcmac_w32`, composite | 8,152 | 370 % | 247 % |
+| `aes_cbcmac_w32`, table | 8,550 | 388 % | 259 % |
+
 What each area includes:
 
 - `trng_conditioner`: the CRC-32 LFSR, the block counter and handshake, and a
@@ -74,7 +103,13 @@ What each area includes:
 | `aes_cbcmac_w32` | 512 / 128 | 512 (input-limited; each AES block takes 51) | 2.0 Mbit/s |
 
 A "conditioned block" is one CBC-MAC message: 4 AES blocks in, one 128-bit tag
-out. The cycle counts are the spacing of successive tags in simulation.
+out. For the AES cores the cycle counts are the spacing of successive tags:
+`run_bench.py` prints it over three back-to-back messages (samples offered every
+cycle, `data_ready` high) and fails unless it is 1460 and 512, on the RTL and,
+with `--gate`, on the netlists. Both follow from the state machines: w8 takes no
+sample while encrypting, so 4 × (128 + 236) + 4; w32 encrypts a block in 51
+cycles, inside the 128 the next takes to arrive, so 4 × 128. The CRC-32 figure
+is not measured by this study.
 
 **The 512-in / 128-out ratio is an assumption**, chosen to match the CRC-32's
 4 : 1. It is not an entropy claim; how many raw bits a vetted conditioner
@@ -97,6 +132,9 @@ setup, hold, transition or capacitance violation.
 | `aes_cbcmac_w8`, table | 120.08 / 0.34 / 203.1 | 117.16 / 0.55 / 127.6 | 121.83 / 0.22 / 315.7 |
 | `aes_cbcmac_w32`, composite | 112.81 / 0.35 / 82.1 | 105.86 / 0.56 / 52.3 | 117.25 / 0.23 / 129.1 |
 | `aes_cbcmac_w32`, table | 118.63 / 0.35 / 156.9 | 114.89 / 0.56 / 98.9 | 120.88 / 0.23 / 242.6 |
+
+The `fmax` of the CRC-32 row (wire-load model `2k`) is not directly comparable
+with the AES rows (`10k`).
 
 The composite S-box is smaller but slower. Every report marks its constraint
 coverage `incomplete`, as the block's own STA record does: ports have no
@@ -146,7 +184,7 @@ Requests are in [`requests/`](requests), reports in [`reports/`](reports)
 (each synthesis report carries `netlist_sha256`) and netlists in
 [`netlists/`](netlists). `verification/tests/test_conditioner_study.py` checks
 on a cold checkout that the reports still describe these sources and netlists
-and that the area table above matches them.
+and that the area tables above match them.
 
 ## Limits
 
