@@ -1612,6 +1612,26 @@ class EndToEndTests(unittest.TestCase):
             all(r["a"]["lo"] <= r["a"]["mean"] <= r["a"]["hi"] for r in report["tuples"])
         )
 
+    def test_a_stalled_trial_aborts_with_the_reason_on_the_report(self):
+        # entropy.jitter_variance raises on the three edges of a stalled ring;
+        # the abort path must take it, not let it out of run_bench.
+        healthy = _fake_run_point(2e-12, sense_sigma=math.sqrt(S1 / (2 * NT)))
+
+        def stalled_trial(tb, pdk, point, workdir, **kwargs):
+            result = healthy(tb, pdk, point, workdir, **kwargs)
+            if tb.name.endswith("-trial"):
+                wave = _wave_text([0.0, 1.01e-9, 2.02e-9], 1.01e-9, point.vdd)
+                Path(result.deck_path).with_name(bench_mod.WAVE_FILE).write_text(wave)
+            return result
+
+        report = self._run(trials=2, run_point=stalled_trial)
+        self.assertEqual((report["status"], report["exit"]), ("fail", bench_mod.EXIT_FAIL))
+        self.assertIn("TraceError: need at least 9 edge times, got 3", report["reason"])
+        corners_dir = self.sim / bench_mod.EXPERIMENT / "corners"
+        marker = corners_dir / report["record_id"] / "INCOMPLETE"
+        self.assertIn(report["reason"], marker.read_text())
+        self.assertFalse((self.sim / bench_mod.EXPERIMENT / "records").exists())
+
     def test_a_failed_check_makes_the_record_fail(self):
         # A jittery "control" (the fake ignores na=0): the noise-off check fails.
         def jittery_control(tb, pdk, point, workdir, **kwargs):

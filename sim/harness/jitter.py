@@ -30,6 +30,8 @@ import math
 import statistics
 from collections.abc import Sequence
 
+from .entropy import TraceError, _finite
+
 #: Boltzmann constant, exact (SI 2019).
 K_B = 1.380649e-23
 
@@ -54,20 +56,6 @@ def student_t_975(df: int) -> float:
     if df <= 40:
         return T_975[-1] + (df - 30) * (T_975_40 - T_975[-1]) / 10.0
     return 1.96 + (T_975_40 - 1.96) * 40.0 / df
-
-
-class TraceError(ValueError):
-    """An exported waveform or table that cannot yield the requested estimate."""
-
-
-def _finite(values: Sequence[float], what: str) -> list[float]:
-    out = []
-    for value in values:
-        value = float(value)
-        if not math.isfinite(value):
-            raise TraceError(f"{what} contains a non-finite sample")
-        out.append(value)
-    return out
 
 
 def band_integral(x: Sequence[float], y: Sequence[float]) -> float:
