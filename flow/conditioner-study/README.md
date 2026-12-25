@@ -7,39 +7,72 @@ target. Nothing here changes `trng_digital`, a spec row or the stretch goal.
 **All measured areas are post-synthesis standard-cell area**: the sum of cell
 areas, before utilization, clock tree and routing. The `AREA` row bounds the
 block's *bounding box*, which is larger than the cell area it holds. The shares
-below are therefore also restated as **placed area at 0.40 utilization** (cell
-area / 0.40), the `AREA-EFF` floor. That is arithmetic, not place and route: it
-is the largest area that floor allows for these cells, and a denser layout
-would be smaller.
+below are therefore also restated as **placed area** (cell area / utilization)
+at **0.70**, the named floor for digital standard-cell rows in
+[`design-evidence-tiers.md`](https://github.com/2AMLogic/klayout-tools/blob/main/docs/design-evidence-tiers.md),
+with 0.85 (its typical value) beside it. The `AREA-EFF` row's 0.40 is not used:
+it is a floor for the whole mixed-signal block, and these are digital cells
+only, with the analog and integration area budgeted separately. This is
+arithmetic, not place and route, and neither utilization has been demonstrated
+here: the routed `trng_digital` in [`flow/README.md`](../README.md) was run at
+a 40 % utilization target, a setting and not a density limit.
 
 ## Answer
 
 - The smallest core built here takes **34,581 µm² of cells (4,765 GE), placed
-  86,452 µm²: 216 % of the 0.04 mm² `AREA` target**. It reaches 0.70 Mbit/s at
-  8 MHz, below the 2.0 Mbit/s `RATE` floor.
+  at 0.70 49,401 µm²: 124 % of the 0.04 mm² `AREA` target** (102 % at 0.85). It
+  reaches 0.70 Mbit/s at 8 MHz, below the 2.0 Mbit/s `RATE` floor.
 - The core that meets the `RATE` floor takes **59,161 µm² of cells (8,152 GE),
-  placed 147,903 µm²: 370 % of the target**.
+  placed 84,516 µm²: 211 % of the target** (174 % at 0.85).
 - For comparison, `trng_conditioner` (CRC-32) takes 8,232 µm² of cells (1,134
-  GE), placed 20,580 µm²: 51 % of the target.
+  GE), placed 11,760 µm²: 29 % of the target (24 % at 0.85).
 
-So neither AES core fits inside 0.04 mm², even alone: in cell area before any
-utilization they are already 86 % and 148 % of it.
+So neither of these AES cores fits inside 0.04 mm², even alone. This is a
+result about these two cores, not about AES: see the comparison with published
+sizes below.
 
 The spec's sizing guide (not a row) is tighter still: it holds the digital
-section to 0.020 mm² placed. The small core alone is 4.3 times that. The
-present digital partition is 17,387 µm² of cells with the CRC-32 conditioner in
-it. Swapping the conditioner areas, as arithmetic and not as a synthesis of the
-combination, gives:
+section to 0.020 mm² placed, and the small core alone is 2.5 times that at 0.70.
+The present digital partition is 17,387 µm² of cells with the CRC-32
+conditioner in it. Swapping the conditioner areas, as arithmetic and not as a
+synthesis of the combination, gives:
 
-| Digital partition | Cell area (µm²) | Placed at 0.40 (µm²) | Share of 0.04 mm² block target | Multiple of 0.020 mm² digital guide |
+| Digital partition | Cell area (µm²) | Placed at 0.70 (µm²) | Share of 0.04 mm² block target | Multiple of 0.020 mm² digital guide |
 |---|---|---|---|---|
-| present, with CRC-32 | 17,387 | 43,468 | 109 % | 2.2 |
-| with the small AES core | 43,736 | 109,340 | 273 % | 5.5 |
-| with the fast AES core | 68,316 | 170,790 | 427 % | 8.5 |
+| present, with CRC-32 | 17,387 | 24,839 | 62 % | 1.2 |
+| with the small AES core | 43,736 | 62,480 | 156 % | 3.1 |
+| with the fast AES core | 68,316 | 97,595 | 244 % | 4.9 |
 
-These exclude the analog sources. Note the first row: at the 0.40 floor the
-present partition is already over both figures. At the 0.60 `AREA-EFF` stretch
-it would be 28,978 µm² (72 % of the block target, 1.4 times the digital guide).
+These exclude the analog sources. At 0.85 the multiples of the digital guide
+are 1.0, 2.6 and 4.0.
+
+## Compared with published sizes
+
+Open item 7 names gf180-trng's figure (DR-0008), a literature value of
+2,400–3,400 GE for a serialized AES-128, with no synthesis run. The lower end
+matches Moradi et al. (EUROCRYPT 2011: 2,400 GE, 226 cycles per block). The
+small core here is 4,765 GE, **1.4 to 2 times** that.
+
+| AES-128 size | Cell area here (µm²) | Placed at 0.60 | Placed at 0.70 | Placed at 0.85 |
+|---|---|---|---|---|
+| 2,400 GE (published) | 17,418 | 73 % | 62 % | 51 % |
+| 3,400 GE (published) | 24,676 | 103 % | 88 % | 73 % |
+| 4,765 GE (`aes_cbcmac_w8`, measured) | 34,581 | 144 % | 124 % | 102 % |
+
+Shares are of 0.04 mm². So the difference in gate count, more than the change
+of library, decides whether an AES core alone fits the `AREA` target. A core of
+published size would fit it alone, but not the digital sizing guide: swapped
+into the present partition as above it gives 1.9 (2,400 GE) to 2.4 (3,400 GE)
+times 0.020 mm² at 0.70. It would also miss `RATE` as measured here, since a
+block that takes 226 cycles cannot keep up with one that arrives every 128.
+
+What is in the extra gates was only partly measured. The 284 flip-flops are
+1,917 GE; the other 2,848 GE is logic. The published figures are for
+hand-optimized AES, while this core adds a CBC-MAC wrapper (sample gathering,
+block counter, handshakes, `flush`), reloads its round key from a 128-bit `key`
+port, and leaves register sharing to synthesis: ordinary flip-flops with
+multiplexers in front, six data sources on `state` and five on `rk`. How much
+each of these contributes was not measured.
 
 ## Which core, and why
 
@@ -72,17 +105,17 @@ form does not decide the answer.
 | `aes_cbcmac_w32`, table | 62,053 | 0.0621 | 155.1 % | 4502 | 413 | 20,232 |
 
 The same configurations in gate equivalents (`sg13g2_nand2_1`, 7.2576 µm²)
-and as placed area. The 0.60 column is the basis of the gf180-trng figure that
-open item 7 names (DR-0008: AES-128 placed at 60 %, 88–124 % of a 0.05 mm²
-budget), so compare that figure with it and not with the cell-area shares.
+and as placed area, as shares of 0.04 mm². The 0.60 column is there only for
+comparison with gf180-trng DR-0008 (AES-128 placed at 60 %, 88–124 % of a
+0.05 mm² budget): it is gf180's basis, not this partition's.
 
-| Configuration | GE | Placed at 0.40, share of 0.04 mm² | Placed at 0.60, share of 0.04 mm² |
-|---|---|---|---|
-| `trng_conditioner` (CRC-32, K = 4) | 1,134 | 51 % | 34 % |
-| `aes_cbcmac_w8`, composite | 4,765 | 216 % | 144 % |
-| `aes_cbcmac_w8`, table | 4,859 | 220 % | 147 % |
-| `aes_cbcmac_w32`, composite | 8,152 | 370 % | 247 % |
-| `aes_cbcmac_w32`, table | 8,550 | 388 % | 259 % |
+| Configuration | GE | Placed at 0.70 | Placed at 0.85 | Placed at 0.60 (gf180 basis) |
+|---|---|---|---|---|
+| `trng_conditioner` (CRC-32, K = 4) | 1,134 | 29 % | 24 % | 34 % |
+| `aes_cbcmac_w8`, composite | 4,765 | 124 % | 102 % | 144 % |
+| `aes_cbcmac_w8`, table | 4,859 | 126 % | 104 % | 147 % |
+| `aes_cbcmac_w32`, composite | 8,152 | 211 % | 174 % | 247 % |
+| `aes_cbcmac_w32`, table | 8,550 | 222 % | 183 % | 259 % |
 
 What each area includes:
 

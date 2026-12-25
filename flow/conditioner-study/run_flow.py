@@ -41,7 +41,10 @@ CONFIGS = {
 }
 
 # Upper area bound (um^2) of each model, from wire_load_selection("4_metls_routing").
-WIRE_LOADS = ((12701, "2k"), (31752, "5k"), (63504, "10k"), (190512, "30k"))
+WIRE_LOADS = (
+    (635, "0_1k"), (3175, "0_5k"), (6350, "1k"), (12701, "2k"), 
+    (31752, "5k"), (63504, "10k"), (190512, "30k"),
+)
 
 
 def write_json(path: Path, value: object) -> None:

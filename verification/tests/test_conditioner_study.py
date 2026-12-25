@@ -78,13 +78,38 @@ class StudyEvidence(unittest.TestCase):
             for line in (STUDY / "README.md").read_text(encoding="utf-8").splitlines()
             if line.startswith("| `") and line.endswith("% |")
         ]
-        stated = [row for row in rows if len(row) == 3]
+        stated = [row for row in rows if len(row) == 4]
         areas = [load(STUDY / "reports" / f"{n}.synthesize.json")["area_um2"] for n in NAMES]
         self.assertEqual(
             stated,
             [
-                [f"{a / 7.2576:,.0f}", *(f"{a / u / 40_000:.0%}".replace("%", " %") for u in (0.40, 0.60))]
+                [f"{a / 7.2576:,.0f}", *(f"{a / u / 40_000:.0%}".replace("%", " %") for u in (0.70, 0.85, 0.60))]
                 for a in areas
+            ],
+        )
+
+    def test_note_matches_partition_swap(self) -> None:
+        """The swapped digital partitions follow from the reported cell areas."""
+        rows = [
+            [cell.strip() for cell in line.split("|")[2:-1]]
+            for line in (STUDY / "README.md").read_text(encoding="utf-8").splitlines()
+            if line.startswith(("| present,", "| with the "))
+        ]
+        present = load(REPO / "flow" / "synthesize-report.json")["area_um2"]
+        crc, w8, w32 = (
+            load(STUDY / "reports" / f"{NAMES[i]}.synthesize.json")["area_um2"]
+            for i in (0, 1, 3)
+        )
+        self.assertEqual(
+            rows,
+            [
+                [
+                    f"{a:,.0f}",
+                    f"{a / 0.70:,.0f}",
+                    f"{a / 0.70 / 40_000:.0%}".replace("%", " %"),
+                    f"{a / 0.70 / 20_000:.1f}",
+                ]
+                for a in (present, present - crc + w8, present - crc + w32)
             ],
         )
 
