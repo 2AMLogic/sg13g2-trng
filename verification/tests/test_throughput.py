@@ -33,6 +33,7 @@ from unittest import mock
 VERIFICATION_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = VERIFICATION_DIR.parent
 sys.path.insert(0, str(VERIFICATION_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from _netlist_pdk_fixtures import FOUND, copy_tree, fake_pdk, fake_run  # noqa: E402
 

@@ -30,6 +30,7 @@ from unittest import mock
 VERIFICATION_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = VERIFICATION_DIR.parent
 sys.path.insert(0, str(VERIFICATION_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(VERIFICATION_DIR / "digital"))
 
 from _netlist_pdk_fixtures import FOUND, copy_tree, fake_pdk, fake_run  # noqa: E402
@@ -95,6 +96,21 @@ def latest_record() -> tuple[Path, dict]:
     assert records, "verification/records holds no gate-level record"
     path = records[-1]
     return path, json.loads(path.read_text(encoding="utf-8"))
+
+
+class DirectSelectionTests(unittest.TestCase):
+    def test_suites_sharing_a_fixture_load_by_file_path_from_the_root(self):
+        # unittest turns a file path into a dotted name, which leaves
+        # tests/ off sys.path unless the suite adds it itself.
+        for name in ("test_gate_level", "test_throughput"):
+            with self.subTest(name=name):
+                run = subprocess.run(
+                    [sys.executable, "-E", "-c", f"import verification.tests.{name}"],
+                    cwd=REPO_ROOT,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(run.returncode, 0, run.stderr)
 
 
 class NetlistBindingTests(unittest.TestCase):
