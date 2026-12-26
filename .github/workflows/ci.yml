@@ -42,40 +42,7 @@ jobs:
         run: python3 verification/smoke.py --require-tools
 
       - name: Unit tests (sim/tests, verification/tests and views/tests, at any depth)
-        run: |
-          total=0
-          for dir in sim verification views; do
-            # Run discovery for every tests tree that exists. Discover
-            # standalone tests directly. Use the parent as the top for a
-            # package so discovery can call its root load_tests hook.
-            [ -d "$dir/tests" ] || continue
-            top=tests
-            if [ -f "$dir/tests/__init__.py" ]; then
-              top=.
-            fi
-            echo "== $dir/tests"
-            status=0
-            output="$(cd "$dir" && python3 -m unittest discover -s tests -t "$top" -v 2>&1)" || status=$?
-            printf '%s\n' "$output"
-            ran="$(printf '%s\n' "$output" | sed -n 's/^Ran \([0-9]*\) tests\? in .*/\1/p')"
-            # unittest exits 5 after reporting zero tests (Python 3.12): an
-            # empty tree. Any other nonzero status is a discovery error or a
-            # failing test.
-            if [ "$status" -ne 0 ] && { [ "$status" -ne 5 ] || [ "$ran" != 0 ]; }; then
-              exit "$status"
-            fi
-            # A run that exits before unittest prints its summary (a hook
-            # raising SystemExit(0), say) must not count as zero tests.
-            case "$ran" in
-              ''|*[!0-9]*)
-                echo "error: no single test count from $dir/tests" >&2
-                exit 1
-                ;;
-            esac
-            total=$((total + ran))
-          done
-          [ "$total" -gt 0 ] || { echo "error: no unit tests were discovered" >&2; exit 1; }
-          echo "ran $total tests"
+        run: python3 .github/scripts/run_unit_tests.py
 
       - name: Repo hygiene (README status fence, FILL markers, JSON syntax)
         working-directory: sim
