@@ -10,6 +10,33 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-26
+
+- **PR #101**: Extract the shared sampler fixtures so the mismatch tests load independently
+- **PR #99**: ci: let unittest discovery decide which test suites run
+- **PR #98**: Share the netlist and PDK fixtures in the gate-level and throughput tests
+- **PR #95**: fix(verification): read the klt_install pin through one strict reader
+- **Issue #100** (closed): Extract shared sampler fixtures so mismatch tests can load independently
+- **Issue #86** (closed): Remove the generic harness.cli experiment runner, which has no experiments to run
+- **Issue #96** (closed): Use unittest discovery directly instead of scanning test files in CI
+- **Issue #97** (closed): Share the netlist and PDK fixtures in the gate-level and throughput tests
+- **Issue #93** (closed): Read the klt_install pin through one strict reader: the functional-verification copy accepts duplicate keys
+
+### 2026-12-25
+
+- **PR #94**: design(ring): add three output-stage candidates for l050-3s and register them
+- **PR #87**: study: cost of a serialized AES-CBC-MAC conditioner in sg13g2_stdcell (#82)
+- **PR #92**: Prove the trng_digital netlist equivalent to its RTL and bind the proof to both hashes
+- **PR #91**: feat: place and route trng_digital with a power grid and record the three PDN checks
+- **PR #90**: test: share the duplicated helpers between the flow and signoff evidence tests
+- **PR #88**: fix(sim): share one TraceError so run_bench's abort path catches both
+- **Issue #79** (closed): Measure two output stages for the three-stage l050-3s ring with both cell benches
+- **Issue #82** (closed): Estimate the area of a serialized AES-CBC-MAC or SHA-3 conditioner in sg13g2_stdcell
+- **Issue #81** (closed): Prove the trng_digital netlist equivalent to its RTL and bind the proof to both hashes
+- **Issue #80** (closed): Place and route trng_digital with a power grid and record the three PDN checks
+- **Issue #89** (closed): Share the duplicated helpers between the flow and signoff evidence tests
+- **Issue #84** (closed): Merge the two TraceError classes in sim/harness so run_bench's abort path catches both
+
 ### 2026-12-24
 
 - **PR #77**: Measure the starved-ring re-sizing sweep and propose DR-0002 (#67)
