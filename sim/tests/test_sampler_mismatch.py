@@ -6,6 +6,9 @@ the campaign and its record) is exercised on synthetic waveforms with a
 window that moves with the seed, a fake PDK, an injected simulator that
 answers seeded decks with a seed acknowledgement and an expanded listing,
 and an injected fleet: no ngspice, no ``klt``, no PDK install, no network.
+
+The synthetic sampler, its waveforms and the fake fleet are the fixtures
+``_sampler_fixtures.py`` shares with the nominal suite.
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ sys.path.insert(0, str(SIM_DIR))
 sys.path.append(str(Path(__file__).resolve().parent))
 
 import _fake_pdk  # noqa: E402
-import test_sampler_aperture as base  # noqa: E402
+import _sampler_fixtures as fx  # noqa: E402
 
 import harness.runner as runner  # noqa: E402
 import harness.sampler_aperture as bench_mod  # noqa: E402
@@ -35,13 +38,13 @@ from harness.jitter_energy import BenchError  # noqa: E402
 import harness.sampler_mismatch as mm  # noqa: E402
 from harness import klt_request, report as report_mod  # noqa: E402
 
-PS = 1e-12
+PS = fx.PS
 BENCH_PATH = SIM_DIR / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
 #: The synthetic control record: the synthetic sampler's true windows as the
 #: nominal bench measures them (test_sampler_aperture).
 CONTROL_WINDOWS = {"up": (-41 * PS, -15 * PS), "down": (40 * PS, 56 * PS)}
 #: The synthetic sampler's true bounds (half a picosecond off the grid).
-TRUE_BOUNDS = {"up": (base.B_UP, base.H_UP), "down": (base.B_DOWN, base.H_DOWN)}
+TRUE_BOUNDS = {"up": (fx.B_UP, fx.H_UP), "down": (fx.B_DOWN, fx.H_DOWN)}
 BASE_SEED = 68000
 
 
@@ -138,7 +141,7 @@ def seeded_log(seed, s_mm, ring_mm, measures, values) -> str:
     if seed is not None:
         text += f"Seed value for random number generator is set to {seed}\n"
         text += "\n".join(expanded_listing(seed, s_mm, ring_mm)) + "\n"
-    return text + base.measure_lines(measures, values)
+    return text + fx.measure_lines(measures, values)
 
 
 def fake_run_point(lost_seed=None, wander=None):
@@ -158,19 +161,19 @@ def fake_run_point(lost_seed=None, wander=None):
             tb, pdk, point, workdir, num_threads=num_threads, extra_subckts=extra_subckts,
             seed=seed, freeze_fragment=freeze_fragment,
         )
-        kind = base.kind_of(tb)
+        kind = fx.kind_of(tb)
         direction = "up" if tb.params.get("old") == 0 else ("down" if "old" in tb.params else "")
-        t_data = base.data_edge(direction) if direction else None
+        t_data = fx.data_edge(direction) if direction else None
         s_mm, ring_mm = tb.params.get("s_mm", 1), tb.params.get("ring_mm", 1)
         bounds = None
         if kind == "sweep":
             b, h = true_bounds(seed, s_mm, direction)
             extra = wander(seed) if wander and s_mm else 0.0
             bounds = (b + extra, h + extra)
-        t, vectors, values = base.synthetic(
+        t, vectors, values = fx.synthetic(
             kind, tb.params, tb.analyses[0], point.vdd, direction, t_data, bounds
         )
-        (workdir / "wave.txt").write_text(base.wave_text(t, vectors))
+        (workdir / "wave.txt").write_text(fx.wave_text(t, vectors))
         report_seed = seed
         if (
             lost_seed is not None
@@ -201,7 +204,7 @@ def mm_run_set(seed, s_mm, ring_mm):
     )
 
 
-class SeededFleet(base.FakeFleet):
+class SeededFleet(fx.FakeFleet):
     """Answers like ``klt sim`` for seeded decks: each unit's stdout carries
     the seed acknowledgement and the expanded listing, and each sweep deck's
     window moves with its seed."""
@@ -225,10 +228,10 @@ class SeededFleet(base.FakeFleet):
             unit_dir.mkdir()
             text = (request_path.parent / deck["deck"]).read_text()
             seed = next((int(m) for m in re.findall(r"^\.options seed=(\d+)", text, re.M)), None)
-            kind, params, tran, measures, direction = base.parse_deck(text)
-            t_data = base.data_edge(direction) if direction else None
+            kind, params, tran, measures, direction = fx.parse_deck(text)
+            t_data = fx.data_edge(direction) if direction else None
             bounds = true_bounds(seed, params["s_mm"], direction) if kind == "sweep" else None
-            t, vectors, values = base.synthetic(
+            t, vectors, values = fx.synthetic(
                 kind, params, tran, params["vdd_val"], direction, t_data, bounds
             )
             (unit_dir / "stdout.bin").write_text(
@@ -236,7 +239,7 @@ class SeededFleet(base.FakeFleet):
             )
             (unit_dir / "stderr.bin").write_text("")
             for name in deck.get("outputs", []):
-                (unit_dir / name).write_text(base.wave_text(t, vectors))
+                (unit_dir / name).write_text(fx.wave_text(t, vectors))
             units.append(
                 {
                     "id": unit_id,
@@ -696,7 +699,7 @@ class CampaignTests(unittest.TestCase):
                         self.assertAlmostEqual(w["last_clean_capture_nominal_s"], true_window(draw["seed"], 1, d)[0])
                         self.assertAlmostEqual(w["first_clean_hold_nominal_s"], true_window(draw["seed"], 1, d)[1])
                     self.assertEqual(draw["digest"], mm.draw_digest(mm_run_set(draw["seed"], 1, 0)))
-                    self.assertAlmostEqual(draw["t0_loaded_s"], base.T_LOADED, places=18)
+                    self.assertAlmostEqual(draw["t0_loaded_s"], fx.T_LOADED, places=18)
                 # the negative control: the same seeds, no draw, no spread
                 neg = r["negative_control"]
                 self.assertEqual(neg["seeds"], self.seeds[:2])
@@ -901,7 +904,7 @@ class CampaignTests(unittest.TestCase):
 
         def one_bad_reference(tb, pdk, point, workdir, **kwargs):
             result = real(tb, pdk, point, workdir, **kwargs)
-            if base.kind_of(tb) == "ref" and f"seed{broken}" in point.corner_id and "mm0" not in point.corner_id:
+            if fx.kind_of(tb) == "ref" and f"seed{broken}" in point.corner_id and "mm0" not in point.corner_id:
                 # the deck's own mean supply current no longer agrees with its waveform
                 result.measurements["i_tracking_a"] = -1.0e-3
             return result
@@ -930,7 +933,7 @@ class CampaignTests(unittest.TestCase):
 
         def bad_control_reference(tb, pdk, point, workdir, **kwargs):
             result = real(tb, pdk, point, workdir, **kwargs)
-            if base.kind_of(tb) == "ref" and "seed" not in point.corner_id:
+            if fx.kind_of(tb) == "ref" and "seed" not in point.corner_id:
                 result.measurements["i_tracking_a"] = -1.0e-3
             return result
 
@@ -943,7 +946,7 @@ class CampaignTests(unittest.TestCase):
 
         def bad_control_probe(tb, pdk, point, workdir, **kwargs):
             result = real(tb, pdk, point, workdir, **kwargs)
-            if base.kind_of(tb) == "sweep" and "seed" not in point.corner_id:
+            if fx.kind_of(tb) == "sweep" and "seed" not in point.corner_id:
                 result.status = "failed"
                 result.message = "injected timeout"
             return result
@@ -956,7 +959,7 @@ class CampaignTests(unittest.TestCase):
 
         def bad_repeat_probe(tb, pdk, point, workdir, **kwargs):
             result = real(tb, pdk, point, workdir, **kwargs)
-            if base.kind_of(tb) == "sweep" and "mismatch-r-s" in point.corner_id and "seed68002" in point.corner_id:
+            if fx.kind_of(tb) == "sweep" and "mismatch-r-s" in point.corner_id and "seed68002" in point.corner_id:
                 result.status = "failed"
                 result.message = "injected timeout"
             return result
