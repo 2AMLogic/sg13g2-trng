@@ -203,6 +203,22 @@ class StagingTests(unittest.TestCase):
                 self.assertIn("klt_install", report["checks"][0]["detail"])
                 self.assertEqual(run.calls, [])
 
+    def test_pin_reader_uses_this_checkout_with_another_harness_on_pythonpath(self):
+        harness = self.root / "harness"
+        harness.mkdir()
+        (harness / "__init__.py").write_text('raise AssertionError("imported harness from PYTHONPATH")\n')
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "StagingTests.test_a_pin_file_the_signoff_grader_refuses_fails_before_anything_runs",
+            ],
+            env={**os.environ, "PYTHONPATH": str(self.root)},
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
 
 class VerdictTests(unittest.TestCase):
     def setUp(self):

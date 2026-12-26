@@ -55,8 +55,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent
-sys.path.insert(0, str(HERE))
-sys.path.append(str(REPO_ROOT / "sim"))
+sys.path[:0] = [str(HERE), str(REPO_ROOT / "sim")]
 
 import smoke  # noqa: E402
 from harness.signoff_check import SignoffCheckError, read_klt_install  # noqa: E402
