@@ -32,12 +32,13 @@ REPO_ROOT = VERIFICATION_DIR.parent
 sys.path.insert(0, str(VERIFICATION_DIR))
 sys.path.insert(0, str(VERIFICATION_DIR / "digital"))
 
+from _netlist_pdk_fixtures import FOUND, copy_tree, fake_pdk, fake_run  # noqa: E402
+
 import digital_cases as cases  # noqa: E402
 import digital_model as dgm  # noqa: E402
 import gate_level as gl  # noqa: E402
 import smoke  # noqa: E402
 
-FOUND = lambda name: f"/usr/bin/{name}"  # noqa: E731
 INAPPLICABLE_AT_DEFAULTS = frozenset(
     {"test_block_fault_acceptance_trace", "test_raw_tap_is_never_gated"}
 )
@@ -47,41 +48,6 @@ CHECKS = (
     "gate_level_bench",
     "gate_level_negative_control",
 )
-BOUND_TREE = (
-    "flow/synthesize-request.json",
-    "flow/synthesize-report.json",
-    "flow/trng_digital_synth.v",
-    "rtl/trng_digital.v",
-    "rtl/trng_conditioner.v",
-    "rtl/trng_health_test.v",
-)
-
-
-def copy_tree(tmp: Path) -> Path:
-    """A copy of the files the netlist binding reads, under ``tmp``."""
-    for rel in BOUND_TREE:
-        (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(REPO_ROOT / rel, tmp / rel)
-    return tmp
-
-
-def fake_run(argv, **kwargs) -> subprocess.CompletedProcess:
-    kind = "runtime " if Path(argv[0]).name == "vvp" else ""
-    line = f"Icarus Verilog {kind}version 13.0 (stable) (v13_0)\n" if argv[1] == "-V" else "klt 0.10.10\n"
-    return subprocess.CompletedProcess(argv, 0, stdout=line, stderr="")
-
-
-def fake_pdk(tmp: Path, release: str = "0.3.0") -> Path:
-    """A PDK root holding an ``ihp-sg13g2`` variant with the release marker
-    and the two cell-model files."""
-    variant = tmp / "pdk" / gl.PDK_VARIANT
-    models = variant / "libs.ref" / gl.CELL_LIBRARY / "verilog"
-    models.mkdir(parents=True)
-    for name in gl.CELL_MODELS:
-        (models / name).write_text(f"// {name}\n")
-    if release is not None:
-        (variant / gl.RELEASE_MARKER).write_text(release + "\n")
-    return tmp / "pdk"
 
 
 def clean_results(names) -> dict:
