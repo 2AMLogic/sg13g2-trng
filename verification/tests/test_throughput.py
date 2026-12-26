@@ -24,7 +24,6 @@ import hashlib
 import io
 import json
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -34,6 +33,9 @@ from unittest import mock
 VERIFICATION_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = VERIFICATION_DIR.parent
 sys.path.insert(0, str(VERIFICATION_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _netlist_pdk_fixtures import FOUND, copy_tree, fake_pdk, fake_run  # noqa: E402
 
 import conditioner_model as cm  # noqa: E402
 import digital_model as dgm  # noqa: E402
@@ -41,47 +43,11 @@ import gate_level as gl  # noqa: E402
 import smoke  # noqa: E402
 import throughput as tp  # noqa: E402
 
-FOUND = lambda name: f"/usr/bin/{name}"  # noqa: E731
 BLOCK = cm.WORD_BITS * dgm.DEFAULTS["k"]
 #: Blocks of the short plan the tests plan and replay; the record's is 7813.
 SMALL = 64
 CHECKS = ("netlist_bound_to_record", "pdk_pinned_release", "throughput_125ns", "throughput_25ns", "throughput_negative_control")
-BOUND_TREE = (
-    "flow/synthesize-request.json",
-    "flow/synthesize-report.json",
-    "flow/trng_digital_synth.v",
-    "rtl/trng_digital.v",
-    "rtl/trng_conditioner.v",
-    "rtl/trng_health_test.v",
-)
 PASSING = {"result": "pass", "message": "", "sim_time_ns": 1.0, "wall_time_s": 0.1}
-
-
-def copy_tree(tmp: Path) -> Path:
-    """A copy of the files the netlist binding reads, under ``tmp``."""
-    for rel in BOUND_TREE:
-        (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(REPO_ROOT / rel, tmp / rel)
-    return tmp
-
-
-def fake_run(argv, **kwargs) -> subprocess.CompletedProcess:
-    kind = "runtime " if Path(argv[0]).name == "vvp" else ""
-    line = f"Icarus Verilog {kind}version 13.0 (stable) (v13_0)\n" if argv[1] == "-V" else "klt 0.10.10\n"
-    return subprocess.CompletedProcess(argv, 0, stdout=line, stderr="")
-
-
-def fake_pdk(tmp: Path, release: str = "0.3.0") -> Path:
-    """A PDK root holding an ``ihp-sg13g2`` variant with the release marker
-    and the two cell-model files."""
-    variant = tmp / "pdk" / gl.PDK_VARIANT
-    models = variant / "libs.ref" / gl.CELL_LIBRARY / "verilog"
-    models.mkdir(parents=True)
-    for name in gl.CELL_MODELS:
-        (models / name).write_text(f"// {name}\n")
-    if release is not None:
-        (variant / gl.RELEASE_MARKER).write_text(release + "\n")
-    return tmp / "pdk"
 
 
 def small_plan() -> tp.Plan:
