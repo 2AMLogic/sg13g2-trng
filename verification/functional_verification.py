@@ -55,9 +55,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(REPO_ROOT / "sim")]
 
 import smoke  # noqa: E402
+from harness.signoff_check import SignoffCheckError, read_klt_install  # noqa: E402
 
 REQUEST = "flow/functional-verification-request.json"
 REPORT = "flow/functional-verification-report.json"
@@ -101,15 +102,20 @@ STDERR_TAIL = 2000
 
 
 def klt_install(root: Path = REPO_ROOT) -> str:
-    """The exact ``klt_install`` reference pinned in ``layout/toolchain.json``."""
+    """The exact ``klt_install`` reference pinned in ``layout/toolchain.json``.
+
+    Read through the signoff grader's own reader,
+    :func:`harness.signoff_check.read_klt_install`, so this runner and the
+    grader take the pin from one decoder: a file the grader refuses (one
+    that is not strictly decoded JSON, such as a duplicate object key or a
+    non-finite number) names no ``klt`` here either.  Raises ``ValueError``,
+    which :func:`run_functional_verification` records as a failed
+    ``pinned_klt`` check before anything runs.
+    """
     try:
-        pins = json.loads((root / LAYOUT_TOOLCHAIN).read_text(encoding="utf-8"))
-        pin = pins["klt_install"]
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise ValueError(f"{LAYOUT_TOOLCHAIN}: klt_install is unreadable: {exc}") from exc
-    if not isinstance(pin, str) or not pin.strip():
-        raise ValueError(f"{LAYOUT_TOOLCHAIN}: klt_install must be a non-empty string, got {pin!r}")
-    return pin
+        return read_klt_install(root / LAYOUT_TOOLCHAIN)
+    except SignoffCheckError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def klt_argv(pin: str, *arguments: str) -> list[str]:

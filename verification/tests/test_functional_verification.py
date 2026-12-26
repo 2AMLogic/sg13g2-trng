@@ -182,6 +182,43 @@ class StagingTests(unittest.TestCase):
         self.assertFalse(report["checks"][0]["pass"])
         self.assertIn("klt_install", report["checks"][0]["detail"])
 
+    def test_a_pin_file_the_signoff_grader_refuses_fails_before_anything_runs(self):
+        """One reader for the pin: what the grader's strict decoder refuses
+        names no ``klt`` here either, so the runners and the grader cannot
+        disagree on which install the pin file says."""
+        (self.root / "layout").mkdir()
+        refused = {
+            "a duplicate key": f'{{"klt_install": "{PIN}", "klt_install": "other"}}',
+            "a NaN pin": '{"klt_install": NaN}',
+            "an Infinity beside the pin": f'{{"klt_install": "{PIN}", "floor": Infinity}}',
+        }
+        for name, text in refused.items():
+            with self.subTest(name=name):
+                (self.root / "layout" / "toolchain.json").write_text(text)
+                run = FakeKlt(envelope(), caught_control())
+                report = fvr.run_functional_verification(root=self.root, run=run)
+                self.assertEqual((report["status"], report["exit"]), ("fail", 1))
+                self.assertEqual([check["name"] for check in report["checks"]], ["pinned_klt"])
+                self.assertFalse(report["checks"][0]["pass"], report["checks"][0])
+                self.assertIn("klt_install", report["checks"][0]["detail"])
+                self.assertEqual(run.calls, [])
+
+    def test_pin_reader_uses_this_checkout_with_another_harness_on_pythonpath(self):
+        harness = self.root / "harness"
+        harness.mkdir()
+        (harness / "__init__.py").write_text('raise AssertionError("imported harness from PYTHONPATH")\n')
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "StagingTests.test_a_pin_file_the_signoff_grader_refuses_fails_before_anything_runs",
+            ],
+            env={**os.environ, "PYTHONPATH": str(self.root)},
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
 
 class VerdictTests(unittest.TestCase):
     def setUp(self):
