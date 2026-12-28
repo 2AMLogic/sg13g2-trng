@@ -426,7 +426,7 @@ with this shape (`<corner-id>` is the unit id and the deck's file name):
   "backend": "batch",
   "models": {"pdk": "ihp-sg13g2"},
   "batch": {"capacity_wait_s": 600},
-  "options": {"timeout_s": 300},
+  "options": {"timeout_s": 300, "ngspice_init": ["set num_threads=1"]},
   "decks": [{"id": "tt_27c_1.20v", "deck": "tt_27c_1.20v.spice", "outputs": ["ro_out.txt"]}]
 }
 ```
@@ -434,7 +434,16 @@ with this shape (`<corner-id>` is the unit id and the deck's file name):
 `--wait-for-capacity 600` (and the request's own `batch.capacity_wait_s`,
 kept equal) makes a vCPU-budgeted launch wait with backoff instead of
 failing the step. `options.timeout_s` is the same per-point budget the local
-path gives one `ngspice -b`. Every unit runs `ngspice -b` verbatim in its
+path gives one `ngspice -b`. `options.ngspice_init` pins every worker's
+`ngspice` to one OpenMP thread: a fleet worker runs several decks at once,
+and an unpinned `ngspice` starts a thread per logical CPU of the whole
+instance, so four workers on a 16-vCPU host set 64 threads spinning on 8
+cores and every deck crawls. Measured on the fleet on 2026-12-28 (runner
+klt 0.10.0, which applies the line but is too old to record it, so the
+report's `worker_environment.ngspice_init` reads `null` and the request in
+the bundle is the evidence): the same 310 ns deck ran 100 s beside one
+neighbour and 6 ns in 400 s beside three; with the line, six 6 ns decks at
+six workers ran 3.6 s each. Every unit runs `ngspice -b` verbatim in its
 own directory on a worker; its captured stdout/stderr come back and are
 graded by the same `runner.result_from_output` as a local run, so a
 measurement means the same thing wherever it was taken. The report's

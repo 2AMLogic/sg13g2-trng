@@ -1444,7 +1444,11 @@ class EndToEndTests(unittest.TestCase):
         )
         self.assertTrue(all(d["outputs"] == ["wave.txt"] for c in fleet.calls for d in c["decks"]))
         self.assertTrue(
-            all(c["options"] == {"timeout_s": bench_mod.DEFAULT_TIMEOUT_S} for c in fleet.calls)
+            all(
+                c["options"] == {"timeout_s": bench_mod.DEFAULT_TIMEOUT_S,
+                                 "ngspice_init": ["set num_threads=1"]}
+                for c in fleet.calls
+            )
         )
         self.assertTrue(
             all(

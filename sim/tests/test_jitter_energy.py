@@ -1010,7 +1010,10 @@ class DeckTests(unittest.TestCase):
             which=lambda n: "/bin/klt",
             max_workers=10,
         )
-        self.assertEqual(fleet.calls[0]["options"], {"timeout_s": 7, "max_workers": 10})
+        self.assertEqual(
+            fleet.calls[0]["options"],
+            {"timeout_s": 7, "ngspice_init": ["set num_threads=1"], "max_workers": 10},
+        )
         self.assertEqual(dispatch["resolved"], "batch")
         self.assertTrue(all(o.result.status == "ok" for o in outcomes))
 
@@ -1112,7 +1115,9 @@ class DeckTests(unittest.TestCase):
         self.assertEqual(
             [d["id"] for d in fleet.calls[0]["decks"]], [j.point.corner_id for j in jobs]
         )
-        self.assertEqual(fleet.calls[0]["options"], {"timeout_s": 7})
+        self.assertEqual(
+            fleet.calls[0]["options"], {"timeout_s": 7, "ngspice_init": ["set num_threads=1"]}
+        )
         self.assertEqual(
             fleet.calls[0]["batch"], {"capacity_wait_s": klt_request.DEFAULT_CAPACITY_WAIT_S}
         )
