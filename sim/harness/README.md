@@ -557,6 +557,7 @@ and changes nothing in the core:
 | `jitter.py` | The jitter-energy arithmetic, simulator-free: the `.noise`-band-integral equivalent density, the `trnoise` amplitude and the delivered density of a recorded sense current, the random-walk rate `kappa**2`, `E_cycle`, the jitter-energy constant `a` with a Student-t interval, the noise-off control grade and the DR-0001 planning window. | None needed: pure arithmetic with closed-form known answers. |
 | `jitter_energy.py` | The jitter-energy bench (`sim/jitter-energy/`): calibrates one shunt-current `trnoise` source per ring node against the delay cell's `.noise` band integral, measures what the sources deliver on the deck that runs, runs the transient-noise trials with a noise-off control and writes an append-only characterization record. It also holds the run scaffold the characterization benches share (`BenchRun`, `cli_main`): tuple selection, the prerequisites and the toolchain pins, the scratch workspace and the reserved bundle, each phase's decks, stimulus, logs and `klt` request and report retained in the bundle, the worker-drift check on every phase, and the record's build, write and finalize. | `runner.compose_deck`'s `extra_subckts` hook inlines the design netlist after the OSDI prelude; `klt_request` carries a multi-deck phase to the fleet as one request; `report.build_record` / `write_record` keep the record append-only. |
 | `sampler_aperture.py` | The sampler-aperture bench (`sim/sampler-aperture/`): runs the starved ring bare and with the sampler cell attached, sweeps the data-to-clock offset of a rising and a falling ring edge at a coarse then a fine step, and extracts each direction's resolution window from the captured bit and clock-to-Q of every point; reads the cell's energy, data-pin load and leakage and writes an append-only characterization record. Its deck running and fleet routing are `jitter_energy`'s, and so is its run: both benches call `jitter_energy.BenchRun`, so a bundle retains the same files and a worker's toolchain is judged the same way in each. `--mismatch` hands the run to `sampler_mismatch.py`. | The same three extension points, through `jitter_energy`'s run scaffold. |
+| `supply_ripple.py` | The supply-ripple bench (`sim/supply-ripple/`, issue #105): the ring on a supply that carries a tone in series with VDD, at ratios `n:m` near `f`, `f/2`, `2f` and the in-band sub-harmonics; the beat-phase lock criterion with a noise-free and a random-walk-scaled noise-on bound; the lock range against amplitude; every 30 mV deck again at half the time step; the health tests' response to a modelled locked and free sampled stream; and the cost of the `INJ` row's sweep. Its deck running and fleet routing are `jitter_energy`'s, and so is its run (`BenchRun`). | `runner.compose_deck`'s `extra_subckts` hook inlines the design netlist; `klt_request` carries the tone decks to the fleet as one request; `report.build_record` / `write_record` keep the record append-only; `verification/health_model.py` is loaded by path for the health tests. |
 | `sampler_mismatch.py` | The sampler-aperture bench's mismatch mode (issue #68): seeded local-mismatch draws of the sampler's devices with the ring held at `mm_ok = 0`, each window found by a bracketing search (`WindowSearch`) instead of a sweep, a mismatch-off control search against the control record and an `mm_ok = 0` negative control; the draw-set digest (the sampler's device cards as `listing e` prints them) checked across every deck of a draw; the campaign, its record and its checks. | The bench's own decks (`reference_job`, `sweep_jobs`), waveform readers and resolution criterion; the seeding path (`runner.compose_deck(seed=)`, `listing e`); `jitter_energy.BenchRun`. |
 
 **SG13G2 specifics the core could not know.** The PDK's `sg13_lv` devices are
@@ -993,6 +994,99 @@ replayed, and a replayed round's dispatch line names the first run's job.
 The first run's bundle stays incomplete (diagnostics only) and is not
 committed.
 
+## The supply-ripple bench (`sim/supply-ripple/`)
+
+The first bench behind the `INJ` row (issue #105): a ring that locks to a
+ripple on its supply stops being random, so the bench asks whether the
+committed starved ring locks, and records locked or free at every point. It
+characterizes and accepts nothing; no spec row is edited or claimed met, and
+no entropy is claimed: a ring that reads free is not thereby random, and a
+health test that does not trip on a locked stream is recorded, not hidden.
+
+```
+python3 -m harness.supply_ripple --tuples nominal                      # recorded run, fleet
+python3 -m harness.supply_ripple --tuples nominal --max-units-per-job 8 --max-concurrent-jobs 8 \
+    --max-workers 8 --timeout-s 400 --capacity-wait-s 1800              # sized for ~310 ns decks
+python3 -m harness.supply_ripple --tuples nominal --halve-noise on --no-write
+python3 -m harness.supply_ripple --tuples nominal --ring ../design/starved-ring/candidates/l050-3s.sp --na 3e-7
+```
+
+**Stimulus.** `testbench/ripple.sp`: `Vvdd vddc 0 dc {vdd_val}` is the
+ideal supply at the block pin and `Vrip vdd vddc sin(0 {amp} {freq})` the
+spec's sinusoidal source in series with it and nothing else, present from
+time zero, so the tone's phase at time `t` is `2 pi freq t`. `amp = 0` is
+the same ring without ripple. A tone at `f` is named `n:m` for
+`f_osc,i = m f / n`: `n` tone cycles per `m` ring periods in one beat (1:1
+is `f`, 1:2 is `f/2`, 2:1 is `2f`, 1:5 is `f/5`), at an offset of the
+free-running frequency. Every frequency is labelled against the row's band,
+10 kHz to 200 MHz: `f`, `f/2` and `2f` of the committed ring lie above it,
+and its in-band sub-harmonics start at `f/5` (about 198 MHz).
+
+**Lock criterion** (stated numerically in every record). The rising edges
+of the ring output at `VDD/2` in the window, the first `periods` edges after
+`settle_s`, are `t_k`. The beat phase of edge `k` against the tone is
+`Psi_k = 2 pi m f (t_k - t_0)` wrapped to `(-pi, pi]`, constant under an
+`n:m` lock; the period's deterministic intra-beat pattern (each of the `m`
+edges of a beat sits at its own tone phase) is removed by taking each
+edge's deviation from the circular mean of its class `k mod m`. The ring is
+**locked** when the peak deviation over the window is at most a bound, else
+**free**: `criterion.quiet_bound_deg` (0.5) for a noise-free deck, whose
+only departure from a lock is drift, and `criterion.walk_fraction` (0.4) of
+the free ring's expected random-walk spread `360 sigma_1 sqrt(N) / T_0` for
+a noise-on deck, from the noise-on control's own `sigma_1` (a free random
+walk stays inside 0.4 of its rms spread with probability about 6e-4; a lock
+holds its phase). A noise-free deck resolves a detuning of
+`Phi_off / (360 N)`; a free ring closer than that to the tone reads locked
+in the noise-free deck, whose noise-on twin is then the verdict. The
+frequency error (the mean period against the locked period) and the peak and
+rms deviation are recorded beside every verdict, and every deck's edge times
+are in the bundle (`evidence/edges/`), so a reader recomputes each one.
+
+**The run.** Phase 1 is the no-ripple controls, noise-free (the
+free-running period `T_0` the tone grid is built on) and noise-on (the free
+ring's `sigma_1`, and the criterion's own negative control: it must read
+free). Phase 2 is every tone deck as one `klt sim` request: at the spec's
+30 mV each point of `ripple.ratios` runs noise-on (the verdict) and
+noise-free (the deterministic control beside it); `ripple.control` is the
+large-tone positive control (noise-on, it must lock); `ripple.amplitudes_v`
+at `ripple.range_ratios` is the lock range against amplitude, noise-free;
+and `ripple.halve` re-runs the 30 mV decks at half `tstep` and `tmax`, `nt`
+and `na` unchanged, so every verdict is held to the step (`trnoise` has no
+seed: the halved deck is another realization, compared by verdict). The
+lock range of a (ratio, amplitude, noise state) is the longest run of
+adjacent locked offsets on its grid, open at an end that reaches the grid's
+edge. The deck exports `v(out)` on the `tstep` grid (`.options interp`), so
+a 310 ns deck is about 4 MB where the jitter bench's is tens.
+
+**Health tests.** One locked and one free case feed
+`verification/health_model.py` (RCT and APT at the spec's `C_RCT = 87`,
+`C_APT = 828`, window 1024, `f_s` = 8 MHz) with `health.samples` sampled
+bits: an ideal sampler reading the ring output high between a rising edge
+and the midpoint to the next. One APT window is 128 us and a transient
+holds about 310 ns, so the stream is a **stated model built from the
+simulated phase**: the free case is white period jitter at the noise-on
+control's measured `sigma_1`; the locked case is the locked period's grid
+with the deck's measured class offsets and an AR(1) beat-phase residual
+fitted to its simulated window; the locked deck's noise-free twin is fed
+too, as the spec's balanced periodic control. The record states each case's
+model, sample count, sample rate, cutoffs and first-trip indices (or none),
+and the ideal pattern's period (the denominator of `f_lock / f_s`). Whether
+the tests trip is a result, not a check.
+
+**Cost.** The record gives the measured seconds per deck and what the
+`INJ` row's sweep would cost at that rate (`sweep`: the geometric points
+over the band's decades, the dense sets to order 16 around every in-band
+`f_osc/m`, `m f_osc` and `f_s/m`, eight noise-on runs per point), with the
+deck length a low tone needs: a deck must span ten tone periods, so below
+`10 / tstop` it grows as `10 / f`.
+
+**The ring as a parameter.** `--candidate NAME` takes a netlist of
+`bench.json`'s `candidates` table (the jitter-energy bench's) in place of
+the committed cell and `--ring PATH` any netlist defining `sro_ring`. The
+calibrated noise amplitude (`noise.amplitude_a`, the `amplitude used` of
+record `20261219-023203-028e888`) is the committed cell's own, so another
+ring needs `--na`, which the record marks unverified.
+
 ## Test entry points
 
 All commands from the repository root unless stated. Nothing here needs a
@@ -1001,7 +1095,7 @@ PDK except the analog smoke's SPICE stage.
 
 | Command | Needs | What it covers |
 |---|---|---|
-| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms, the seeding path (deck lines, acknowledgement, draw-set capture, the `run` seed guard and record) against a stand-in simulator, and the `klt sim` batch dispatch — routing, request composition, the portable deck, the submit command line, the fleet report read back, the record's backend block and the CLI's refusal paths — with the one subprocess call patched and an injected submitter (`test_klt_request.py`). The jitter-energy estimators and bench are covered the same way (`test_jitter_energy.py`): densities, the `a` interval, the noise-off control and the DR-0001 planning window against closed-form answers; deck composition, calibration, routing and the record on synthetic data with an injected simulator, fleet and fake PDK; worker drift in any phase, refused or recorded against that phase; and every retained deck's stimulus resolving inside the bundle. The sampler-aperture bench is too (`test_sampler_aperture.py`): a synthetic sampler with a known window, recovered at the sweep grid's resolution and refused when the sweep does not bracket it; the waveform readers against closed-form answers; deck composition, the two-pass sweep, routing and the record on synthetic waveforms with an injected simulator, fleet and fake PDK. Its mismatch mode is covered the same way (`test_sampler_mismatch.py`): the bracketing search against a monotone truth and the grids it refuses, the draw-set digests, the configuration, and the campaign with a window that moves with the seed -- an injected simulator and fleet that answer seeded decks with the acknowledgement and an expanded listing -- including the controls, a draw that leaves the grid, a probe with another draw set and the record's statements, and a round the fleet refuses resumed from the finished rounds' retained reports (only the refused round and the ones after it submitted again; another campaign's workspace refused; a report that lacks a deck not replayed). Tool-gated tests run the real deck against a fake level-1 PDK under the installed ngspice -- among them the same-seed replay of the mismatch point -- and skip, with a reason, without it. |
+| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms, the seeding path (deck lines, acknowledgement, draw-set capture, the `run` seed guard and record) against a stand-in simulator, and the `klt sim` batch dispatch — routing, request composition, the portable deck, the submit command line, the fleet report read back, the record's backend block and the CLI's refusal paths — with the one subprocess call patched and an injected submitter (`test_klt_request.py`). The jitter-energy estimators and bench are covered the same way (`test_jitter_energy.py`): densities, the `a` interval, the noise-off control and the DR-0001 planning window against closed-form answers; deck composition, calibration, routing and the record on synthetic data with an injected simulator, fleet and fake PDK; worker drift in any phase, refused or recorded against that phase; and every retained deck's stimulus resolving inside the bundle. The sampler-aperture bench is too (`test_sampler_aperture.py`): a synthetic sampler with a known window, recovered at the sweep grid's resolution and refused when the sweep does not bracket it; the waveform readers against closed-form answers; deck composition, the two-pass sweep, routing and the record on synthetic waveforms with an injected simulator, fleet and fake PDK. The supply-ripple bench is too (`test_supply_ripple.py`): the lock criterion, the AR(1) fit, the stream model and the health tests against closed-form answers, and the bench on synthetic waveforms with a known lock truth (an injected simulator and fleet): verdicts follow the truth at every tone, the controls read as the criterion's negative and positive controls, the halved decks keep every verdict, the lock range is bracketed as the truth sets it, the health cases state their model and cutoffs, and the record carries the criterion's numbers. Its mismatch mode is covered the same way (`test_sampler_mismatch.py`): the bracketing search against a monotone truth and the grids it refuses, the draw-set digests, the configuration, and the campaign with a window that moves with the seed -- an injected simulator and fleet that answer seeded decks with the acknowledgement and an expanded listing -- including the controls, a draw that leaves the grid, a probe with another draw set and the record's statements, and a round the fleet refuses resumed from the finished rounds' retained reports (only the refused round and the ones after it submitted again; another campaign's workspace refused; a report that lacks a deck not replayed). Tool-gated tests run the real deck against a fake level-1 PDK under the installed ngspice -- among them the same-seed replay of the mismatch point -- and skip, with a reason, without it. |
 | `python3 -m unittest discover -s verification/tests -t verification/tests` | Python only | Reference RCT / APT models, cutoff formulas, fixture streams, RTL default parameters, digital smoke's verdict paths. One tool-gated test runs the real cocotb + Icarus bench and skips, with a reason, without them. |
 | `python3 -m pytest sim/tests verification/tests` | pytest | The same tests. `verification/conftest.py` keeps pytest out of the cocotb bench directory, which only runs inside a simulator. |
 | `cd sim && python3 -m harness.smoke --backend local` | pinned PDK + OSDI-capable ngspice; no `klt` | Analog smoke: estimator self-check, then `ro-smoke` at `tt`, `ss` and `tt_mismatch`, one local `ngspice -b` per point (`--backend local` is the smoke's only backend and the default). `--require-pdk` fails a skip; `--allow-toolchain-drift` runs despite a pin drift; `--json` prints the full report. |
