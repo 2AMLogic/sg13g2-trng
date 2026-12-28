@@ -324,14 +324,16 @@ def ring_summary(
 
 
 def sample_point(
-    time_s, out_v, clk_v, sa_v, q_v, vdd: float, *, direction: str, t_data_s: float
+    time_s, out_v, clk_v, sa_v, q_v, vdd: float, *, direction: str, t_data_s: float,
+    max_edge_shift_s: float | None = None,
 ) -> dict:
     """What one sampling edge did, as :class:`Point` fields.
 
     ``t_data_s`` is the nominal time of the data edge of interest; the
     measured edge is the 50 % crossing of the right kind nearest to it, so a
     fast ring, whose previous edge also falls inside the export window,
-    cannot be misread.  ``clk_to_q_s`` is :func:`settle_time` on the slave
+    cannot be misread. When ``max_edge_shift_s`` is supplied the measured
+    crossing must also be within that distance of the reference. ``clk_to_q_s`` is :func:`settle_time` on the slave
     storage node from the clock pin's rising 50 % crossing; a node that
     ends between the rails captures no bit and has no clock-to-Q.
     For an internal hold, report the maximum deviation from the old rail
@@ -347,6 +349,11 @@ def sample_point(
     if not data:
         raise ApertureError("no data edge of the swept kind in the waveform")
     t_data = min(data, key=lambda t: abs(t - t_data_s))
+    if max_edge_shift_s is not None and abs(t_data - t_data_s) > max_edge_shift_s:
+        raise ApertureError(
+            f"nearest {direction} crossing at {_ps(t_data)} differs from the reference "
+            f"at {_ps(t_data_s)} by more than {_ps(max_edge_shift_s)}"
+        )
     bit = rail_bit(sa_v[-1], vdd)
     out = {
         "offset_s": t_data - tc,
@@ -1406,6 +1413,8 @@ def read_sweep(
     reference: dict,
     lead_s: float,
     observe_s: float,
+    *,
+    max_edge_shift_s: float | None = None,
 ) -> tuple[Point, dict]:
     """One sweep deck as a :class:`Point`, with the sampling energy.
 
@@ -1424,6 +1433,7 @@ def read_sweep(
         tup.vdd,
         direction=direction,
         t_data_s=outcome.job.t_data_s,
+        max_edge_shift_s=max_edge_shift_s,
     )
     # The energy window is the export window itself (the solver writes its first
     # interpolated sample one step after the requested start).
@@ -1804,6 +1814,7 @@ def run_bench(
     max_concurrent_jobs: int | None = None,
     capacity_wait_s: float | None = None,
     resume: Path | None = None,
+    compare_record: str | None = None,
 ) -> dict:
     """Run the three phases and return the bench report (see :func:`main`).
 
@@ -1816,8 +1827,10 @@ def run_bench(
     ``mismatch`` runs the bench's mismatch mode instead (issue #68,
     :mod:`harness.sampler_mismatch`), with ``draws`` draws per tuple in
     place of ``bench.json``'s ``mismatch.draws``, its fleet rounds split
-    into jobs of at most ``max_units_per_job`` decks, and -- ``resume``, the
-    scratch workspace of an earlier run -- its finished rounds replayed."""
+    into jobs of at most ``max_units_per_job`` decks, -- ``resume``, the
+    scratch workspace of an earlier run -- its finished rounds replayed, and
+    -- ``compare_record``, an earlier mismatch record's id -- its resolved
+    searches compared with that record's."""
     if capacity_wait_s is not None and (
         isinstance(capacity_wait_s, bool)
         or not isinstance(capacity_wait_s, (int, float))
@@ -1829,6 +1842,8 @@ def run_bench(
         )
     if resume is not None and not mismatch:
         raise BenchError("--resume requires --mismatch")
+    if compare_record is not None and not mismatch:
+        raise BenchError("--compare-record requires --mismatch")
     if mismatch:
         from . import sampler_mismatch
 
@@ -1853,6 +1868,7 @@ def run_bench(
             max_concurrent_jobs=max_concurrent_jobs,
             capacity_wait_s=capacity_wait_s,
             resume=resume,
+            compare=compare_record,
         )
 
     def tune(bench):
@@ -2440,6 +2456,15 @@ def main(argv: list[str] | None = None) -> int:
                     help="mismatch mode: the scratch workspace of an earlier run of this "
                     "campaign; each round that left a complete klt report there is replayed "
                     "from it and only the rest run",
+                ),
+            ),
+            (
+                "--compare-record",
+                dict(
+                    metavar="RECORD",
+                    help="compare against mismatch evidence in corners/RECORD for every "
+                    "selected tuple. Missing evidence stops the run before simulation. "
+                    "Reproduction requires a resolved search and matching windows and draw-set digests",
                 ),
             ),
         ),

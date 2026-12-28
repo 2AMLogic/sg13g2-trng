@@ -1734,6 +1734,7 @@ class BenchRun:
         tuples=None,
         no_write=False,
         tune: Callable | None = None,
+        validate: Callable | None = None,
         pdk_finder=sg13g2.find_sg13g2_pdk,
         osdi_support=None,
         ngspice_version=runner.ngspice_version,
@@ -1741,8 +1742,9 @@ class BenchRun:
         """Load the bench, check the prerequisites and the pins, then
         allocate the workspace and reserve the record.  ``designs`` names the
         loaded bench's design netlists and ``tune`` is the bench's own
-        adjustment of it; a malformed bench file or a refused option is a
-        usage error, an unknown tuple raises.  ``False`` ends the run here:
+        adjustment of it. ``validate`` checks the selected configuration
+        before the run acquires resources. An unknown tuple or a failed
+        validation raises. ``False`` ends the run here:
         the report carries the usage error, the skip or the pin drift."""
         report = self.report
         try:
@@ -1766,6 +1768,8 @@ class BenchRun:
                     f"{', '.join(x.name for x in bench.tuples)}"
                 )
             bench = replace(bench, tuples=tuple(x for x in bench.tuples if x.name in wanted))
+        if validate is not None:
+            validate(bench)
         self.bench = bench
         report["bench"] = str(bench.source)
         report["tuples"] = [t.name for t in bench.tuples]

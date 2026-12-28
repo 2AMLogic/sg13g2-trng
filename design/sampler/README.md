@@ -117,9 +117,24 @@ the three tuples, and the sizing law holds at each: `T₀ / (2 · A_s)` is
 did not bracket: their windows moved beyond the 40 ps the search reaches
 past the nominal record's boundaries (seeds 68013 and 68015 at more than one
 tuple), so the record's status is `fail` on `searches_resolved` and the
-reach of the shift is known only up to that grid. A first campaign of 20
-draws does not replace the 1000-draw Monte Carlo the `CORNERS` row requires,
-and how the draws that leave the grid are followed is not decided here.
+reach of the shift is known only up to that grid.
+
+How those draws are followed is now decided in the bench
+([issue #104](https://github.com/2AMLogic/sg13g2-trng/issues/104),
+[`sim/harness/README.md`](../../sim/harness/README.md)): a search whose grid
+holds no clean capture or no clean hold widens in that direction until it
+brackets or reaches the last admissible point. The limit leaves one
+opposite-edge slew between the clock and the nearer neighbouring crossing
+on the reference trace, and keeps the intended crossing inside the probe's
+export window. The record counts each search that reaches the limit. Only
+resolved windows contribute a centre and width to the fit and tail check.
+The re-run of the 20 recorded seeds and the
+200-draw campaign were launched on the batch fleet for #104, and the fleet's
+shared vCPU budget refused them repeatedly (`batch_no_capacity` after the
+600 s wait, 18 other launches waiting ahead), so **no record on `main` yet
+exercises the widened search**, and the reach of the shift is still known
+only up to the first campaign's grid. A campaign of 20 or 200 draws does not
+replace the 1000-draw Monte Carlo the `CORNERS` row requires.
 Also not decided: the layout, the comparison with the library flip-flop, the
 clock tree that fans `clk` out to N samplers, and `N` itself. The bench
 characterizes the cell; it accepts nothing.
