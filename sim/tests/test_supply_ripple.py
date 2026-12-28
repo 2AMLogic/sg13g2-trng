@@ -229,26 +229,28 @@ class ConfigTests(unittest.TestCase):
 # the bench on synthetic waveforms
 # ---------------------------------------------------------------------------
 
-def truth(tag: str) -> tuple[bool, float, int, int, float]:
+def truth(tag: str, min_amplitude_v: float = 0.0) -> tuple[bool, float, int, int, float]:
     """Whether the synthetic ring locks for the deck ``tag`` (its tone at
     the amplitude, ratio and offset the tag names): only a sub-harmonic tone
     locks (m > 1), inside a range of 1 % of f_0 at 30 mV that grows with the
-    amplitude."""
+    amplitude, and only above ``min_amplitude_v`` (the spec amplitude makes
+    every 30 mV deck free while the large-tone control still locks; a volt
+    makes nothing lock)."""
     amp = int(tag[1:4]) * 1e-3
     n, m = int(tag[5]), int(tag[7])
     offset = int(tag[10:13]) / 1000.0 * (1 if tag[9] == "p" else -1)
-    locked = amp > 0 and m > 1 and abs(offset) < 0.01 * amp / 0.03
+    locked = amp > min_amplitude_v and m > 1 and abs(offset) < 0.01 * amp / 0.03
     return locked, amp, n, m, offset
 
 
-def synthetic_wave(tag: str, params: dict, tran: str, vdd: float):
+def synthetic_wave(tag: str, params: dict, tran: str, vdd: float, min_amplitude_v: float = 0.0):
     """The synthetic output waveform of one deck on its ``tran`` grid: a
     ring at the locked period with a 4 degree intra-beat pattern and a small
     AR(1) residual when it locks, else a random walk at the free period; a
     deterministic period with the noise off.  Returns the wave text and the
     deck's measurements."""
     _, tstep, tstop, tstart, _ = (float(x) if i else x for i, x in enumerate(tran.split()))
-    locked, amp, n, m, offset = truth(tag)
+    locked, amp, n, m, offset = truth(tag, min_amplitude_v)
     noise = params["na"] > 0
     seed = int(hashlib.sha256(tag.encode()).hexdigest()[:8], 16)
     rng = random.Random(seed)
@@ -302,7 +304,7 @@ def deck_tag(text: str) -> str:
     return match.group(1)
 
 
-def fake_run_point(seconds=1.0):
+def fake_run_point(seconds=1.0, min_amplitude_v: float = 0.0):
     def run_point(tb, pdk, point, workdir, timeout_s=None, num_threads=None, extra_subckts=None,
                   seed=None, *, freeze_fragment=False):
         staged = runner.stage_point(
@@ -310,7 +312,9 @@ def fake_run_point(seconds=1.0):
             seed=seed, freeze_fragment=freeze_fragment,
         )
         text = staged.deck_path.read_text()
-        wave, values = synthetic_wave(deck_tag(text), tb.params, tb.analyses[0], point.vdd)
+        wave, values = synthetic_wave(
+            deck_tag(text), tb.params, tb.analyses[0], point.vdd, min_amplitude_v
+        )
         (staged.workdir / "wave.txt").write_text(wave)
         output = "".join(f"m_{n} = {values[n]:.10e}\n" for n in tb.measure)
         return runner.result_from_output(staged, output, 0, seconds)
@@ -319,8 +323,9 @@ def fake_run_point(seconds=1.0):
 
 
 class FakeFleet:
-    def __init__(self):
+    def __init__(self, min_amplitude_v: float = 0.0):
         self.calls, self.backends, self.outdirs = [], [], []
+        self.min_amplitude_v = min_amplitude_v
 
     def __call__(self, request_path, *, backend, outdir, capacity_wait_s, pdk_root=None):
         request_path, outdir = Path(request_path), Path(outdir)
@@ -341,7 +346,9 @@ class FakeFleet:
                     key, _, value = line[7:].partition("=")
                     params[key] = float(value)
             tran = next(l.strip() for l in text.splitlines() if l.strip().startswith("tran "))
-            wave, values = synthetic_wave(deck_tag(text), params, tran, params["vdd_val"])
+            wave, values = synthetic_wave(
+                deck_tag(text), params, tran, params["vdd_val"], self.min_amplitude_v
+            )
             (unit_dir / "stdout.bin").write_text(
                 "".join(f"m_i_supply_a = {values['i_supply_a']:.10e}\n"
                         f"m_vout_max_v = {values['vout_max_v']:.10e}\n"
@@ -462,6 +469,8 @@ class BenchRunTests(unittest.TestCase):
         self.assertEqual([h["case"] for h in r["health"]], ["locked", "locked-quiet", "free"])
         locked, quiet, free = r["health"]
         self.assertEqual(locked["source"], next(p["id"] for p in in_band if p["ratio"] == "1:5" and p["offset"] == 0))
+        self.assertEqual((locked["model"]["amplitude_v"], quiet["model"]["amplitude_v"]), (0.03, 0.03))
+        self.assertEqual(r["health_note"], f"the locked case is the 30 mV noise-on verdict point 1:5 +0.00% (`{locked['source']}`), its noise-free twin the balanced periodic control")
         self.assertEqual(locked["beat_denominator"], Fraction(1 / T_SYN / 8e6).limit_denominator(2048).denominator)
         self.assertEqual((locked["samples"], locked["fs_hz"], locked["c_rct"], locked["c_apt"], locked["window"]),
                          (2048, 8e6, 87, 828, 1024))
@@ -479,6 +488,8 @@ class BenchRunTests(unittest.TestCase):
         self.assertIn(f"| 1:2 | {p12['freq_hz'] / 1e6:.3f} MHz | +0.30% | outside | **locked**", text)
         self.assertIn("[-0.300%, +0.300%] of f_0", text)
         self.assertIn("**Health tests**", text)
+        self.assertIn("the locked case is the 30 mV noise-on verdict point 1:5 +0.00%", text)
+        self.assertIn("locked grid at 30 mV, AR(1)", text)
         self.assertIn("= 675 points, 5400 decks at 8 noise-on runs each", text)
         self.assertIn("inside | **locked**", text)
         self.assertIn("PASS `halving_preserves_verdicts`: 60 of 60", text)
@@ -506,6 +517,72 @@ class BenchRunTests(unittest.TestCase):
         self.assertEqual(report["status"], "pass")
         self.assertNotIn("record", report)
         self.assertEqual(sorted(p.name for p in records.glob("*.md")), before)
+
+    def test_health_locked_case_falls_back_to_the_large_tone_control(self):
+        """No 30 mV noise-on point locks: the record still carries a locked
+        case beside the free one, the large-tone control's, labelled with
+        its amplitude, and says so."""
+        report = self._run(
+            backend="batch", tuples="nominal", submitter=FakeFleet(min_amplitude_v=0.03),
+            run_point=fake_run_point(min_amplitude_v=0.03),
+        )
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        r = report["tuples"][0]
+        self.assertFalse(any(p["locked"] for p in r["points"] if p["group"] == "verdict" and p["noise"]))
+        self.assertEqual([h["case"] for h in r["health"]], ["locked-control", "free"])
+        case, free = r["health"]
+        control = next(p for p in r["points"] if p["group"] == "control" and p["offset"] == 0.0)
+        self.assertTrue(control["locked"])
+        self.assertEqual((case["source"], case["model"]["amplitude_v"]), (control["id"], 0.12))
+        self.assertTrue(case["model"]["kind"].endswith("fitted to the simulated window"))
+        self.assertEqual(
+            r["health_note"],
+            f"no 30 mV noise-on point locks, so the locked case is the large-tone control "
+            f"`{control['id']}` at 120 mV 1:2 +0.0%: a lock at that amplitude, not at the spec's",
+        )
+        self.assertFalse(free["trips"])
+        path = self.sim / bench_mod.EXPERIMENT / "records" / f"{report['record_id']}.md"
+        text = path.read_text()
+        self.assertIn("no 30 mV noise-on point locks, so the locked case is the large-tone control", text)
+        self.assertIn("a lock at that amplitude, not at the spec's:", text)
+        self.assertIn("locked grid at 120 mV, AR(1)", text)
+        self.assertNotIn("| locked |", text)
+        bundle = self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"]
+        self.assertEqual(sorted(p.name for p in (bundle / "evidence" / "bits").glob("*.txt")),
+                         ["free-nominal.txt", "locked-control-nominal.txt"])
+        payload = json.loads((bundle / "evidence" / "supply-ripple.json").read_text())
+        self.assertEqual([h["case"] for h in payload["tuples"][0]["health"]], ["locked-control", "free"])
+        self.assertEqual(payload["tuples"][0]["health"][0]["model"]["amplitude_v"], 0.12)
+
+    def test_health_with_no_locked_case_says_so(self):
+        """Nothing locks: the large-tone check fails, the record is still
+        written with a failing status, and it says no locked case was
+        available instead of presenting the free case as both."""
+        report = self._run(
+            backend="batch", tuples="nominal", submitter=FakeFleet(min_amplitude_v=1.0),
+            run_point=fake_run_point(min_amplitude_v=1.0),
+        )
+        self.assertEqual((report["status"], report["exit"]), ("fail", bench_mod.EXIT_FAIL))
+        self.assertEqual([c["name"] for c in report["checks"] if not c["pass"]], ["large_tone_locks"])
+        r = report["tuples"][0]
+        # the noise-free decks are the criterion's: a free ring within the
+        # quiet deck's resolution of the tone still reads locked there
+        self.assertFalse(any(p["locked"] for p in r["points"] if p["noise"]))
+        self.assertFalse(any(p["locked"] for p in r["points"] if p["group"] == "control"))
+        self.assertEqual([h["case"] for h in r["health"]], ["free"])
+        self.assertEqual(
+            r["health_note"],
+            "no 30 mV noise-on point and no large-tone control locks: no locked case was "
+            "available, and the health tests carry the free case alone",
+        )
+        path = self.sim / bench_mod.EXPERIMENT / "records" / f"{report['record_id']}.md"
+        self.assertTrue(path.is_file())
+        text = path.read_text()
+        self.assertIn("no locked case was available, and the health tests carry the free case alone", text)
+        self.assertIn("**FAIL** `large_tone_locks`", text)
+        self.assertNotIn("| locked", text)
+        bundle = self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"]
+        self.assertEqual([p.name for p in (bundle / "evidence" / "bits").glob("*.txt")], ["free-nominal.txt"])
 
     def test_another_ring_needs_its_own_noise_amplitude(self):
         refused = self._run(tuples="nominal", candidate="l050-3s")

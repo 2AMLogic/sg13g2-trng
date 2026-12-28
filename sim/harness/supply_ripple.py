@@ -53,8 +53,12 @@ sampled bits from a stated model built from the simulated phase, because
 one APT window at 8 MHz is 128 us and a transient holds a few hundred ns:
 the free case is a random walk of white period jitter at the measured
 ``sigma_1``, the locked case an AR(1) residual fitted to the simulated beat
-phase about its measured class means.  Whether the tests trip is recorded;
-a balanced periodic lock can pass (spec "Bounded claims", F7).
+phase about its measured class means.  The locked case is a spec-amplitude
+noise-on verdict point that locks; when none does, a locked deck of the
+large-tone control group stands in, labelled with its amplitude, and when
+nothing locks the record says no locked case was available.  Whether the
+tests trip is recorded; a balanced periodic lock can pass (spec "Bounded
+claims", F7).
 
 **Cost.**  The record gives the measured seconds per deck and what the
 ``INJ`` row's sweep would cost at that rate, with the deck length a low
@@ -1084,18 +1088,7 @@ def analyse_tuple(bench: Bench, tup: Tuple, decks: list[dict]) -> dict:
             }
         )
 
-    health = []
-    verdict_points = [p for p in points if p["group"] == "verdict"]
-    locked = [p for p in verdict_points if p["noise"] and p["locked"]]
-    locked.sort(key=lambda p: (not p["in_band"], abs(p["offset"]), p["ratio"]))
-    if locked:
-        case = locked[0]
-        twin = next(
-            p for p in verdict_points
-            if not p["noise"] and p["ratio"] == case["ratio"] and p["offset"] == case["offset"]
-        )
-        health += [health_case("locked", case, period0, bench), health_case("locked-quiet", twin, period0, bench)]
-    health.append(health_case("free", None, period0, bench, sigma1=sigma1, noisy=noisy))
+    health, health_note = health_cases(points, period0, bench, sigma1=sigma1, noisy=noisy)
 
     tone_seconds = [p["seconds"] for p in points]
     cost = sweep_cost(bench, f0, sum(tone_seconds) / len(tone_seconds), decks[0]["tstop_s"])
@@ -1181,9 +1174,53 @@ def analyse_tuple(bench: Bench, tup: Tuple, decks: list[dict]) -> dict:
         "lock_ranges": ranges,
         "halving": halving,
         "health": health,
+        "health_note": health_note,
         "cost": cost,
         "checks": checks,
     }
+
+
+def health_cases(points, period0_s: float, bench: Bench, *, sigma1, noisy) -> tuple[list[dict], str]:
+    """The cases fed to the health tests and the sentence that says which
+    locked case was available.  The locked case is a spec-amplitude noise-on
+    verdict point that locks (in-band first, nearest the free-running
+    frequency), with its noise-free twin as the balanced periodic control.
+    When none locks, a locked deck of the large-tone control group stands
+    in, labelled with its amplitude: a lock at that amplitude, not at the
+    spec's.  When nothing locks, the free case goes alone and the sentence
+    says no locked case was available."""
+    spec_mv = bench.spec_amplitude_v * 1e3
+    verdict_points = [p for p in points if p["group"] == "verdict"]
+    locked = [p for p in verdict_points if p["noise"] and p["locked"]]
+    locked.sort(key=lambda p: (not p["in_band"], abs(p["offset"]), p["ratio"]))
+    free = health_case("free", None, period0_s, bench, sigma1=sigma1, noisy=noisy)
+    if locked:
+        case = locked[0]
+        twin = next(
+            p for p in verdict_points
+            if not p["noise"] and p["ratio"] == case["ratio"] and p["offset"] == case["offset"]
+        )
+        return [health_case("locked", case, period0_s, bench),
+                health_case("locked-quiet", twin, period0_s, bench), free], (
+            f"the locked case is the {spec_mv:.0f} mV noise-on verdict point {case['ratio']} "
+            f"{case['offset']:+.2%} (`{case['id']}`), its noise-free twin the balanced "
+            "periodic control"
+        )
+    controls = sorted(
+        (p for p in points if p["group"] == "control" and p["noise"] and p["locked"]),
+        key=lambda p: abs(p["offset"]),
+    )
+    if controls:
+        case = controls[0]
+        return [health_case("locked-control", case, period0_s, bench), free], (
+            f"no {spec_mv:.0f} mV noise-on point locks, so the locked case is the large-tone "
+            f"control `{case['id']}` at {case['amplitude_v'] * 1e3:.0f} mV {case['ratio']} "
+            f"{case['offset']:+.1%}: a lock at that amplitude, not at the spec's"
+        )
+    return [free], (
+        f"no {spec_mv:.0f} mV noise-on point and no large-tone control locks: no locked case "
+        "was available, and the health tests carry the free case alone"
+    )
 
 
 def health_case(kind: str, point: dict | None, period0_s: float, bench: Bench, *, sigma1=None,
@@ -1207,6 +1244,7 @@ def health_case(kind: str, point: dict | None, period0_s: float, bench: Bench, *
         f_lock = None
         source = noisy["id"]
     else:
+        residual = kind != "locked-quiet"
         n = point["n"]
         locked_period = point["locked_period_s"]
         fit = point.get("ar1") or {"a": 0.0, "innovation_rad": 0.0}
@@ -1216,15 +1254,16 @@ def health_case(kind: str, point: dict | None, period0_s: float, bench: Bench, *
         edges_needed = int(span_s / locked_period) + 4
         edges = locked_edges(
             0.0, locked_period, n, classes, fit["a"], fit["innovation_rad"], edges_needed,
-            seed + (0 if kind == "locked" else 1),
+            seed + (0 if residual else 1),
         )
         model = {
             "kind": "locked grid at the tone's period, measured class offsets and an AR(1) "
             "beat-phase residual fitted to the simulated window"
-            if kind == "locked" else
+            if residual else
             "locked grid at the tone's period with the measured class offsets, no residual "
             "(the deterministic twin)",
             "period_s": locked_period,
+            "amplitude_v": point["amplitude_v"],
             "ar1_a": fit["a"],
             "ar1_innovation_rad": fit["innovation_rad"],
             "class_offsets_s": classes,
@@ -1589,7 +1628,7 @@ def render_evidence(record_id: str, design: dict, results, dispatches, bench: Be
             f"{bench.health['fs_hz'] / 1e6:g} MHz = {bench.health['samples'] / bench.health['fs_hz'] * 1e6:.0f} us, "
             f"{bench.health['samples'] // bench.health['window']} APT windows, from a stated model "
             "built from the simulated phase because one APT window is 128 us and a transient holds "
-            f"about {r['points'][0]['tstop_s'] * 1e9:.0f} ns):",
+            f"about {r['points'][0]['tstop_s'] * 1e9:.0f} ns). {r['health_note']}:",
             "",
             "| case | source deck | model | samples | first trip RCT / APT | longest run | ones | "
             "ideal pattern |",
@@ -1599,7 +1638,8 @@ def render_evidence(record_id: str, design: dict, results, dispatches, bench: Be
             model = (
                 f"white period jitter, sigma_1 {_sci(h['model']['sigma_1_s'])} s"
                 if h["case"] == "free" else
-                f"locked grid, AR(1) a = {h['model']['ar1_a']:.3f}, innovation "
+                f"locked grid at {h['model']['amplitude_v'] * 1e3:.0f} mV, AR(1) a = "
+                f"{h['model']['ar1_a']:.3f}, innovation "
                 f"{math.degrees(h['model']['ar1_innovation_rad']):.3f} deg"
             )
             pattern = (
