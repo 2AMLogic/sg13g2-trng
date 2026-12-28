@@ -1,7 +1,7 @@
 (DELAYFILE
  (SDFVERSION "3.0")
  (DESIGN "trng_digital")
- (DATE "Mon Dec 28 19:45:14 2026")
+ (DATE "Mon Dec 28 20:53:44 2026")
  (VENDOR "Parallax")
  (PROGRAM "STA")
  (VERSION "3.1.0")

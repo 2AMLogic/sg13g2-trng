@@ -99,7 +99,7 @@ partition's own cocotb bench run at gate level:
 the pinned IHP-Open-PDK 0.3.0 install — the path resolved as the Liberty
 decks above are — instead of the RTL, and only after the netlist's SHA-256
 is checked against this record's `netlist_sha256`. **Recorded result**
-(`verification/records/20261228-194229-6b840763.json`, 2026-12-28; netlist
+(`verification/records/20261228-204829-6b840763.json`, 2026-12-28; netlist
 sha256 `6b840763…`, cell models `sg13g2_stdcell.v` `9c91c531…` and
 `sg13g2_udp.v` `5491a3ed…`, Icarus Verilog 13.0, cocotb 1.9.2, zero delay):
 

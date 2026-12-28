@@ -23,9 +23,13 @@ The cases the netlist's parameter set cannot drive
 list and recorded with their reasons.  The bench's clock is 125 ns
 (``trng_digital_bench.v``, ``CLK_NS``).
 
-``--write-record`` writes, only after every check passed, the two SDF files
-under ``route/``, the STA response ``sdf-sta.json``, the two reports
-``sdf-sim-slow.json`` and ``sdf-sim-fast.json`` and ``sdf-record.json``.
+Without ``--write-record`` the runs read the fresh SDF files from ``.klt/``
+and nothing outside it is touched.  With it, the two SDF files under
+``route/`` are replaced before the runs (a report names the SDF it read), and
+after every check passed the STA response ``sdf-sta.json``, the two reports
+``sdf-sim-slow.json`` and ``sdf-sim-fast.json`` and ``sdf-record.json`` are
+written.  A failing ``--write-record`` run leaves the new SDF files in place,
+where the record's hashes refuse them.
 Exit 0 when every check passed, 1 otherwise.
 """
 
@@ -145,6 +149,17 @@ def klt_sim(pin: str, request: str, out: Path, *extra: str) -> tuple[int, dict |
     return fv.run_klt(argv, REPO_ROOT, fv.subprocess.run)
 
 
+def write_request(source: str, sdf: Path, out: Path) -> str:
+    """A copy of the committed request ``source`` in ``out`` that annotates
+    ``sdf``.  Run it with ``--base-dir`` at ``PAR``."""
+    request = json.loads((REPO_ROOT / source).read_text(encoding="utf-8"))
+    request["options"]["sdf"]["file"] = str(sdf)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / "request.json"
+    path.write_text(json.dumps(request, indent=2), encoding="utf-8")
+    return str(path)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--write-record", action="store_true", help="record a passing run")
@@ -160,59 +175,53 @@ def main(argv: list[str] | None = None) -> int:
     if code != 0 or not sta or sta.get("status") != "ok":
         print(f"FAIL  klt sta exit {code}: {stderr[-fv.STDERR_TAIL:]}")
         return 1
-    # The runs read the SDF files under route/; put back the committed ones
-    # unless this run is recorded.
-    saved = {corner: (REPO_ROOT / sdf_path(corner)) for corner, _ in CORNERS.values()}
-    saved = {corner: path.read_bytes() if path.is_file() else None for corner, path in saved.items()}
-    for corner in sta["corners"]:
-        shutil.copy(REPO_ROOT / corner["sdf"]["path"], REPO_ROOT / sdf_path(corner["corner"]))
+    written = {c["corner"]: REPO_ROOT / c["sdf"]["path"] for c in sta["corners"]}
+    expected = {corner for corner, _ in CORNERS.values()}
+    if set(written) != expected:
+        print(f"FAIL  klt sta wrote corners {sorted(written)}, expected {sorted(expected)}")
+        return 1
+    if args.write_record:
+        for corner, path in written.items():
+            shutil.copy(path, REPO_ROOT / sdf_path(corner))
 
     checks, reports = [], {}
-    recorded = False
-    try:
-        for name in CORNERS:
+    for name, (corner, _) in CORNERS.items():
+        if args.write_record:
             code, report, stderr = klt_sim(pin, sim_request(name), WORK / name)
-            reports[name] = report
-            checks.append(run_check(name, code, report, stderr))
+        else:
+            request = write_request(sim_request(name), written[corner], WORK / f"{name}-request")
+            code, report, stderr = klt_sim(pin, request, WORK / name, "--base-dir", str(PAR))
+        reports[name] = report
+        checks.append(run_check(name, code, report, stderr))
 
-        control = WORK.parent / "sdf-control"
-        shutil.rmtree(control, ignore_errors=True)
-        control.mkdir(parents=True)
-        text, entries = corrupt_delays((REPO_ROOT / sdf_path(CORNERS["slow"][0])).read_text(encoding="utf-8"))
-        (control / "corrupt.sdf").write_text(text, encoding="utf-8")
-        request = json.loads((REPO_ROOT / sim_request("slow")).read_text(encoding="utf-8"))
-        request["options"]["sdf"]["file"] = str(control / "corrupt.sdf")
-        (control / "request.json").write_text(json.dumps(request, indent=2), encoding="utf-8")
-        code, report, stderr = klt_sim(
-            pin, str(control / "request.json"), control / "out", "--base-dir", str(PAR)
-        )
-        checks.append(control_check(code, report, entries, stderr))
+    control = WORK.parent / "sdf-control"
+    shutil.rmtree(control, ignore_errors=True)
+    control.mkdir(parents=True)
+    text, entries = corrupt_delays(written[CORNERS["slow"][0]].read_text(encoding="utf-8"))
+    (control / "corrupt.sdf").write_text(text, encoding="utf-8")
+    request = write_request(sim_request("slow"), control / "corrupt.sdf", control)
+    code, report, stderr = klt_sim(pin, request, control / "out", "--base-dir", str(PAR))
+    checks.append(control_check(code, report, entries, stderr))
 
-        for check in checks:
-            print(f"  {'PASS' if check['pass'] else 'FAIL'}  {check['name']}: {check['detail']}")
-        ok = all(check["pass"] for check in checks)
-        if ok and args.write_record:
-            fv.write_envelope(sta, REPO_ROOT / STA_REPORT)
-            for name, report in reports.items():
-                fv.write_envelope(report, REPO_ROOT / report_path(name))
-            bound = [NETLIST, STA_REQUEST, STA_REPORT, *DESIGN_INPUTS, *BENCH_INPUTS]
-            bound += [sim_request(name) for name in CORNERS] + [report_path(name) for name in CORNERS]
-            bound += [sdf_path(corner) for corner, _ in CORNERS.values()]
-            record = {
-                "schema": SCHEMA,
-                "klt_install": pin,
-                "bound_files": {rel: sha256(REPO_ROOT / rel) for rel in sorted(bound)},
-                "cases": applicable_cases()[0],
-                "not_applicable": applicable_cases()[1],
-                "checks": checks,
-            }
-            fv.write_envelope(record, REPO_ROOT / RECORD)
-            recorded = True
-    finally:
-        if not recorded:
-            for corner, data in saved.items():
-                path = REPO_ROOT / sdf_path(corner)
-                path.unlink() if data is None else path.write_bytes(data)
+    for check in checks:
+        print(f"  {'PASS' if check['pass'] else 'FAIL'}  {check['name']}: {check['detail']}")
+    ok = all(check["pass"] for check in checks)
+    if ok and args.write_record:
+        fv.write_envelope(sta, REPO_ROOT / STA_REPORT)
+        for name, report in reports.items():
+            fv.write_envelope(report, REPO_ROOT / report_path(name))
+        bound = [NETLIST, STA_REQUEST, STA_REPORT, *DESIGN_INPUTS, *BENCH_INPUTS]
+        bound += [sim_request(name) for name in CORNERS] + [report_path(name) for name in CORNERS]
+        bound += [sdf_path(corner) for corner, _ in CORNERS.values()]
+        record = {
+            "schema": SCHEMA,
+            "klt_install": pin,
+            "bound_files": {rel: sha256(REPO_ROOT / rel) for rel in sorted(bound)},
+            "cases": applicable_cases()[0],
+            "not_applicable": applicable_cases()[1],
+            "checks": checks,
+        }
+        fv.write_envelope(record, REPO_ROOT / RECORD)
     print(f"RESULT: {'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1
 

@@ -290,11 +290,13 @@ paths with an injected result.
 | `restart_trip_input_stuck_at_0` | in `sg13g2_or4_1 _501_` (the restart OR), `.C(_184_)` → `.C(1'b0)`: a first trip no longer restarts the block | `test_first_trip_on_a_ready_edge_transfers_nothing` at `trip_edge_data_valid`: the first-trip edge presents the stale queued word and transfers it |
 | `fault_latch_set_input_stuck_at_1` | in `sg13g2_o21ai_1 _736_` (the `fault` latch's next state), `.B1(_279_)` → `.B1(1'b1)`: a retrip no longer sets `fault` | `test_retrip_on_the_last_rerun_sample_latches_fault` at `retrip_last_sample`: `fault_src` reads `100` but `fault` stays 0 |
 
-**Recorded result** (`records/20261228-194229-6b840763.json`, 2026-12-28,
+**Recorded result** (`records/20261228-204829-6b840763.json`, 2026-12-28,
 issue #113): `pass`, on the bench top with its 125 ns clock and falling-edge
 feed: 11 of 11 applicable cases, 2 not applicable, both planted faults
-caught. It is the current record; the one below was made with the earlier
-bench sources.
+caught. It is the current record. It supersedes
+`records/20261228-194229-6b840763.json`, the same run before a correction to
+a comment in the bench top changed that file's hash. The one below was made
+with the earlier bench sources.
 
 **Earlier result** (`records/20261220-221732-6b840763.json`, 2026-12-20;
 netlist sha256 `6b840763…`; cell models `sg13g2_stdcell.v` `9c91c531…` and

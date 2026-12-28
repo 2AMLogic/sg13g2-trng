@@ -22,7 +22,11 @@
 //            after the edge that takes the last word, and stays low.
 //   stall    while high, the consumer's data_ready is withdrawn on every
 //            eighth clock (cycle count 4, 12, ...), where ``cycle`` counts
-//            rising edges since rst_n was released, from zero.
+//            falling edges since rst_n was released, from zero. With rst_n
+//            released while clk is low (the cocotb bench releases it at a
+//            falling edge, which is not counted), the count the DUT sees at
+//            a rising edge is the number of rising edges before it since the
+//            release. Released while clk is high, it would be one higher.
 //   close_log
 //            a rising edge closes the transfer log. The log, named by
 //            ``+transfers=PATH``, opens when feed rises and holds one line

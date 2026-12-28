@@ -194,7 +194,7 @@ of one configuration. `N = 3`, `K = 4`, `W = 1024`, `C_RCT = 87` and
 
 | Citation | What was run | `C_LIVE` | Where it is recorded |
 |---|---|---|---|
-| `flow/sta-report.json` | three-corner timing of the netlist `flow/trng_digital_synth.v`, synthesized at the in-file defaults | `(1076, 1076, 1076)` | `parameters: {}` in `flow/synthesize-report.json`, and `parameters.C_LIVE` of that netlist's gate-level record `verification/records/20261228-194229-6b840763.json` |
+| `flow/sta-report.json` | three-corner timing of the netlist `flow/trng_digital_synth.v`, synthesized at the in-file defaults | `(1076, 1076, 1076)` | `parameters: {}` in `flow/synthesize-report.json`, and `parameters.C_LIVE` of that netlist's gate-level record `verification/records/20261228-204829-6b840763.json` |
 | `flow/functional-verification-report.json` | the bench's 13 cases on the RTL, elaborated with the smoke bench's `digital` overrides | `(1076, 639, 87)` | the report's `environment.env.TRNG_DIGITAL_C_LIVE` and its packed `environment.parameters.C_LIVE` |
 
 The qualification length is `L = 1076` in both. Two of the 13 cases,

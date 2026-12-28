@@ -13,79 +13,79 @@
       "name": "test_block_fault_acceptance_trace",
       "status": "passed",
       "sim_time_ns": 342125.0,
-      "real_time_s": 0.538
+      "real_time_s": 0.571
     },
     {
       "name": "test_first_trip_on_a_ready_edge_transfers_nothing",
       "status": "passed",
       "sim_time_ns": 329249.999,
-      "real_time_s": 0.353
+      "real_time_s": 0.35
     },
     {
       "name": "test_retrip_on_the_last_rerun_sample_latches_fault",
       "status": "passed",
       "sim_time_ns": 561999.999,
-      "real_time_s": 0.556
+      "real_time_s": 0.535
     },
     {
       "name": "test_single_transient_trip_recovers_into_a_fresh_word",
       "status": "passed",
       "sim_time_ns": 312999.99900000007,
-      "real_time_s": 0.286
+      "real_time_s": 0.322
     },
     {
       "name": "test_raw_tap_is_never_gated",
       "status": "passed",
       "sim_time_ns": 169874.99900000007,
-      "real_time_s": 0.226
+      "real_time_s": 0.275
     },
     {
       "name": "test_test_req_on_a_ready_edge_transfers_nothing",
       "status": "passed",
       "sim_time_ns": 302374.99900000007,
-      "real_time_s": 0.294
+      "real_time_s": 0.328
     },
     {
       "name": "test_enabled_clear_fault_on_a_ready_edge_transfers_nothing",
       "status": "passed",
       "sim_time_ns": 302374.99900000007,
-      "real_time_s": 0.292
+      "real_time_s": 0.326
     },
     {
       "name": "test_each_ring_liveness_rct_trips_at_its_own_cutoff",
       "status": "passed",
       "sim_time_ns": 630249.9989999998,
-      "real_time_s": 0.576
+      "real_time_s": 0.618
     },
     {
       "name": "test_rct_and_apt_trip_at_their_cutoffs",
       "status": "passed",
       "sim_time_ns": 131749.99899999984,
-      "real_time_s": 0.124
+      "real_time_s": 0.131
     },
     {
       "name": "test_test_req_acceptance_rules",
       "status": "passed",
       "sim_time_ns": 631499.9989999998,
-      "real_time_s": 0.585
+      "real_time_s": 0.67
     },
     {
       "name": "test_a_trip_takes_priority_over_a_coincident_clear",
       "status": "passed",
       "sim_time_ns": 191499.99899999984,
-      "real_time_s": 0.196
+      "real_time_s": 0.236
     },
     {
       "name": "test_random_stimulus_matches_the_model_cycle_by_cycle",
       "status": "passed",
       "sim_time_ns": 3750624.999,
-      "real_time_s": 5.612
+      "real_time_s": 5.373
     },
     {
       "name": "test_long_random_stream_matches_the_model",
       "status": "passed",
       "sim_time_ns": 12646624.999,
-      "real_time_s": 6.773
+      "real_time_s": 3.182
     }
   ],
   "coverage": null,
@@ -98,12 +98,12 @@
     "results_xml": {
       "path": "flow/.klt/functional-verification/results_icarus.xml",
       "scope": "repo",
-      "sha256": "sha256:a318000148d61d76ba5988fd39f278edbd052b13df148732d205b9b731177a23"
+      "sha256": "sha256:8bc4bf46a248c370ddd79ec0fd4356ece201fe9da5987868e6e0e47b91a768b5"
     },
     "test_log": {
       "path": "flow/.klt/functional-verification/test_icarus.log",
       "scope": "repo",
-      "sha256": "sha256:1f946bcd1d785664431c95c9f70a33816491c524135d2323cb4ce6561c732e6a"
+      "sha256": "sha256:1900632d3a211215b376f0df5c13e029656ab75ccf6a29a08bae038a60407875"
     },
     "build_log": {
       "path": "flow/.klt/functional-verification/build_icarus.log",
@@ -138,7 +138,7 @@
       {
         "path": "verification/digital/trng_digital_bench.v",
         "scope": "repo",
-        "sha256": "dea94b2ff8dc1eef11402b94776e3d490b3fc6e0f40658568d4e1a3423b2d199"
+        "sha256": "2cbe09dd575da5b7cef31aa9c4e0c765569a3defd592372add1ff48e5c3f2167"
       },
       {
         "path": "rtl/trng_digital.v",
@@ -161,7 +161,7 @@
     "deck": null,
     "input": {
       "role": "source",
-      "content_hash": "sha256:874f6f07e036abee0ad80338750f21342270859f9b8617868fbd1ef1dde00e97"
+      "content_hash": "sha256:57ba2211871773d55d6feccbb34ae2f6e73f2bedc6c561e861d611f2f848a62f"
     },
     "request_sha256": "38c3bc7aa2a46d99ad01762b05bb195863c7c246cc7bb9d8966830632e3217da"
   }
