@@ -520,6 +520,167 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(search.status, "coarse")
         self.assertEqual(search.limit_s, None)
 
+    def followed(self, lo, hi, limit_ps, wander=None):
+        """A search with limits ``+/- limit`` answered against a monotone
+        truth at ``[lo, hi)`` (optionally overridden per offset by
+        ``wander``); every round asserted within the round cap."""
+        search = mm.WindowSearch(
+            new_bit=1, control_lo_s=24.035 * PS, control_hi_s=25.04 * PS, prior_s=40 * PS,
+            coarse_step_s=10 * PS, search_step_s=1 * PS,
+            limit_lo_s=-limit_ps * PS, limit_hi_s=limit_ps * PS,
+        )
+        rounds = 0
+        while True:
+            offsets = search.next_offsets()
+            if not offsets:
+                return search, rounds
+            rounds += 1
+            for off in offsets:
+                cls = true_class(off, lo, hi, 1) if wander is None else wander(off)
+                search.add(probe(off, cls, 1))
+            self.assertLessEqual(rounds, mm.search_round_cap(10 * PS, 1 * PS, search.max_widen_rounds()))
+            self.assertTrue(min(search.probes) >= -limit_ps * PS - 1e-15, sorted(search.probes)[:1])
+            self.assertTrue(max(search.probes) <= limit_ps * PS + 1e-15, sorted(search.probes)[-1:])
+
+    def test_a_window_below_the_grid_is_followed_downward(self):
+        search, rounds = self.followed(-44.5 * PS, -42.5 * PS, 250)
+        r = search.result()
+        self.assertTrue(r["resolved"], r["failure"])
+        self.assertEqual((r["widening_rounds"], r["at_limit"]), (1, False))
+        self.assertEqual(r["widened_s"], [[-56 * PS, -46 * PS, -36 * PS, -26 * PS]])
+        self.assertAlmostEqual(r["last_clean_capture_nominal_s"], -45 * PS)
+        self.assertAlmostEqual(r["first_clean_hold_nominal_s"], -42 * PS)
+        self.assertAlmostEqual(r["aperture_s"], 3 * PS)
+        self.assertEqual(r["grid_lo_s"], -56 * PS)
+        self.assertEqual((r["limit_lo_s"], r["limit_hi_s"]), (-250 * PS, 250 * PS))
+        self.assertEqual(rounds, 6)
+
+    def test_a_window_above_the_grid_is_followed_upward_in_two_rounds(self):
+        search, rounds = self.followed(108.4 * PS, 123.6 * PS, 250)
+        r = search.result()
+        self.assertTrue(r["resolved"], r["failure"])
+        self.assertEqual(r["widening_rounds"], 2)
+        self.assertEqual(r["widened_s"][0], [84 * PS, 94 * PS, 104 * PS, 114 * PS])
+        self.assertEqual(len(r["widened_s"][1]), 8)
+        self.assertAlmostEqual(r["last_clean_capture_nominal_s"], 108 * PS)
+        self.assertAlmostEqual(r["first_clean_hold_nominal_s"], 124 * PS)
+        self.assertEqual(r["grid_hi_s"], 194 * PS)
+
+    def test_a_window_beyond_the_limit_ends_at_the_limit_counted(self):
+        for lo, hi, edge, sign, reached in (
+            (-400 * PS, -390 * PS, "setup", -1, -246),
+            (300 * PS, 310 * PS, "hold", 1, 244),
+        ):
+            with self.subTest(edge=edge):
+                search, rounds = self.followed(lo, hi, 250)
+                r = search.result()
+                self.assertFalse(r["resolved"])
+                self.assertTrue(r["at_limit"])
+                self.assertEqual(r["status"], "at_limit")
+                self.assertIn(f"the {edge} edge lies {'below' if sign < 0 else 'above'} the stated limit", r["failure"])
+                self.assertIn(f"({250 * sign} ps)", r["failure"])
+                self.assertEqual(search.next_offsets(), [])
+                # the grid reached the limit's lattice point nearest inside it
+                self.assertEqual(r["grid_lo_s"] if sign < 0 else r["grid_hi_s"], reached * PS)
+                self.assertEqual(r["widening_rounds"], 3)
+                self.assertEqual(rounds, 4)
+                self.assertEqual(search.max_widen_rounds(), 3)
+
+    def test_the_reach_doubles_each_round_and_stops_on_the_limit_lattice(self):
+        search, _ = self.followed(-1000 * PS, -999 * PS, 213)
+        r = search.result()
+        self.assertTrue(r["at_limit"])
+        # 4, 8 then 16 coarse steps a round: -16 -> -56 -> -136 -> -296, the
+        # last clipped to the limit's lattice point -206
+        self.assertEqual([len(x) for x in r["widened_s"]], [4, 8, 7])
+        self.assertEqual(r["widened_s"][-1][0], -206 * PS)
+        self.assertEqual(r["grid_lo_s"], -206 * PS)
+
+    def test_without_limits_the_grid_never_widens(self):
+        search, _, _ = self.search()
+        self.answer(search, -44.5 * PS, -42.5 * PS)
+        self.assertFalse(search.resolved)
+        self.assertEqual(search.status, "not bracketed")
+        self.assertIn("the setup edge lies below the grid", search.result()["failure"])
+        self.assertEqual(search.result()["widening_rounds"], 0)
+        self.assertEqual(search.max_widen_rounds(), 0)
+
+    def test_the_limit_never_lets_the_search_near_the_neighbouring_edge(self):
+        """A spurious plateau near the neighbouring ring edge (beyond the
+        limit) is never probed, so it cannot pass for the window."""
+        def truth(off):
+            if off <= -245 * PS:
+                return "old"  # the next falling edge, 250 ps below the data edge
+            return true_class(off, 24.5 * PS, 25 * PS, 1)
+
+        search, _ = self.followed(24.5 * PS, 25 * PS, 250, wander=truth)
+        r = search.result()
+        self.assertTrue(r["resolved"], r["failure"])
+        self.assertEqual(r["widening_rounds"], 0)
+        self.assertAlmostEqual(r["aperture_s"], 1 * PS)
+
+    def test_the_limits_come_together(self):
+        with self.assertRaises(ValueError):
+            mm.WindowSearch(
+                new_bit=1, control_lo_s=24.035 * PS, control_hi_s=25.04 * PS, prior_s=40 * PS,
+                coarse_step_s=10 * PS, search_step_s=1 * PS, limit_lo_s=-250 * PS,
+            )
+
+    def test_the_round_cap_accounts_for_the_widening_rounds(self):
+        self.assertEqual(mm.search_round_cap(10 * PS, 1 * PS), 6)
+        self.assertEqual(mm.search_round_cap(10 * PS, 1 * PS, 3), 9)
+        self.assertEqual(mm.search_round_cap(10 * PS, 1 * PS, -2), 6)
+
+
+class FitTests(unittest.TestCase):
+    def test_the_quantiles_match_the_tables(self):
+        for df, ref in ((1, 12.706), (2, 4.303), (5, 2.571), (10, 2.228), (19, 2.093), (199, 1.972)):
+            self.assertAlmostEqual(mm.t_quantile(0.975, df), ref, places=2, msg=df)
+        for df, p, ref in ((1, 0.975, 5.024), (10, 0.975, 20.483), (19, 0.975, 32.852), (100, 0.975, 129.561),
+                           (1, 0.025, 0.000982), (10, 0.025, 3.247), (19, 0.025, 8.907), (100, 0.025, 74.222),
+                           (199, 0.5, 198.334)):
+            self.assertAlmostEqual(mm.chi2_quantile(p, df), ref, places=3, msg=(df, p))
+        with self.assertRaises(ValueError):
+            mm.t_quantile(0.4, 3)
+        with self.assertRaises(ValueError):
+            mm.chi2_quantile(1.0, 3)
+
+    def test_a_normal_sample_is_fitted_with_intervals_that_cover_the_truth(self):
+        rng = random.Random(104)
+        covered = {"mean": 0, "sigma": 0, "flagged": 0}
+        for _ in range(40):
+            f = mm.normal_fit([rng.gauss(24.0, 12.0) for _ in range(200)])
+            self.assertEqual(f["n"], 200)
+            covered["flagged"] += not f["tail_normal_at_5pct"]
+            covered["mean"] += f["mean_ci"][0] <= 24.0 <= f["mean_ci"][1]
+            covered["sigma"] += f["sigma_ci"][0] <= 12.0 <= f["sigma_ci"][1]
+            self.assertLess(f["sigma_ci"][0], f["sigma"])
+            self.assertGreater(f["sigma_ci"][1], f["sigma"])
+            self.assertLess(abs(f["mean_ci"][1] - f["mean_ci"][0]), 4.0)  # 2 t s / sqrt(n) ~ 3.4 ps
+        self.assertGreaterEqual(covered["mean"], 36)
+        self.assertGreaterEqual(covered["sigma"], 36)
+        self.assertLessEqual(covered["flagged"], 3)  # a 5 % test on 40 normal samples
+        f = mm.normal_fit([random.Random(7).gauss(0, 1) for _ in range(20)])
+        self.assertAlmostEqual(f["mean_ci"][1] - f["mean"], mm.t_quantile(0.975, 19) * f["sigma"] / math.sqrt(20))
+
+    def test_a_heavy_tail_is_flagged_and_a_censored_draw_raises_sigma(self):
+        rng = random.Random(11)
+        heavy = [rng.gauss(0, 1) for _ in range(199)] + [25.0]
+        f = mm.normal_fit(heavy)
+        self.assertFalse(f["tail_normal_at_5pct"])
+        self.assertGreaterEqual(f["beyond"][3], 1)
+        self.assertGreater(f["kurtosis"], 10)
+        plain = mm.normal_fit([rng.gauss(0, 1) for _ in range(199)])
+        bound = mm.normal_fit([rng.gauss(0, 1) for _ in range(199)], censored=[-5.0, 5.0])
+        self.assertEqual((bound["n"], bound["n_censored"]), (199, 2))
+        self.assertGreater(bound["sigma_lower_bound_with_censored"], bound["sigma"])
+        self.assertNotIn("sigma_lower_bound_with_censored", plain)
+        self.assertEqual(mm.normal_fit([5 * PS] * 4)["degenerate"], True)
+        self.assertEqual(mm.normal_fit([5 * PS])["n"], 1)
+        self.assertAlmostEqual(mm.search_limit_s(1131 * PS, 414 * PS), 151.5 * PS)
+        self.assertAlmostEqual(mm.search_limit_s(1131 * PS, 166 * PS), 399.5 * PS)
+        self.assertEqual(mm.search_limit_s(100 * PS, 400 * PS), 0.0)
+
 
 class DrawSetTests(unittest.TestCase):
     def test_the_digest_covers_the_sampler_cards_only(self):
@@ -771,7 +932,16 @@ class CampaignTests(unittest.TestCase):
             "2 x that",
             "placed by that draw's own reference deck's data edge",
             "Retention",
-            "Not bracketed** (counted, not dropped): none",
+            "A search that does not bracket follows the window (issue #104)",
+            "Fit and tail check**",
+            "Not resolved** (counted, not dropped): none",
+            "At the search limit** (counted, not dropped; no window): none",
+            "Search limit**: the loaded half-period less the slew of the neighbouring ring edge of the other kind",
+            "Followed past the coarse grid**: 0 search(es)",
+            "the smallest margin is seed",
+            "do not cover them",
+            "- **Fit `up`**: position mean",
+            "- **Tail `up`** (position): largest |z|",
             "Negative control** (`mm_ok = 0`, seeds 68001, 68002): 1 draw-set digest",
             "Recorded repeat**: the first 2 seeds are drawn a second time, each from a second "
             "reference deck of the same seed and section",
@@ -852,33 +1022,140 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(first["status"], "pass", first.get("reason"))
         self.assertEqual(first["tuples"], second["tuples"])
 
-    def test_a_draw_outside_the_grid_is_counted_and_listed_not_dropped(self):
+    def test_a_draw_outside_the_grid_is_followed_and_one_past_the_limit_is_counted(self):
+        """Issue #104: a window 150 ps up is beyond the coarse grid; `up`
+        (true [-40.5, -15.5] ps) lands at [109.5, 134.5] ps, inside the
+        synthetic ring's search limit of 151.5 ps, and is followed in two
+        widening rounds; `down` (true [40.5, 55.5] ps) lands at [190.5,
+        205.5] ps, beyond it, and is reported at the limit."""
         far = self.seeds[1]
         report = self._run(
             no_write=True, tuples="nominal",
             run_point=fake_run_point(wander=lambda s: 150 * PS if s == far else 0.0),
         )
-        self.assertEqual(report["status"], "fail")
-        failed = [c["name"] for c in report["checks"] if not c["pass"]]
-        # the lost seed is a repeated one: its repeat leaves the grid with it
-        self.assertEqual(failed, ["repeat_reproduces_window_nominal", "searches_resolved_nominal"])
+        self.assertEqual(report["status"], "pass", report.get("reason"))
+        self.assertEqual([c["name"] for c in report["checks"] if not c["pass"]], [])
         r = report["tuples"][0]
-        self.assertEqual(r["summary"]["per_direction"]["up"]["n_unresolved"], 1)
-        self.assertEqual(r["summary"]["per_direction"]["up"]["n_resolved"], 2)
-        self.assertEqual(len(r["draws"]), 3)
-        repeat = next(c for c in r["checks"] if c["name"] == "repeat_reproduces_window_nominal")
-        self.assertIn("a repeat differs from its draw", repeat["detail"])
-        self.assertIn(f"seed {far}", repeat["detail"])
-        self.assertNotIn(f"seed {self.seeds[0]}", repeat["detail"])
         gone = next(d for d in r["draws"] if d["seed"] == far)
-        for d in ("up", "down"):
-            self.assertFalse(gone[d]["resolved"])
-            self.assertIn("no clean hold", gone[d]["failure"])
+        up, down = gone["up"], gone["down"]
+        self.assertTrue(up["resolved"], up["failure"])
+        self.assertEqual(up["widening_rounds"], 2)
+        self.assertAlmostEqual(up["last_clean_capture_nominal_s"], 109 * PS)
+        self.assertAlmostEqual(up["first_clean_hold_nominal_s"], 135 * PS)
+        self.assertAlmostEqual(up["grid_hi_s"], 25 * PS + 120 * PS)
+        self.assertEqual([len(x) for x in up["widened_s"]], [4, 8])
+        self.assertFalse(down["resolved"])
+        self.assertTrue(down["at_limit"])
+        self.assertEqual(down["status"], "at_limit")
+        self.assertIn("the hold edge lies above the stated limit", down["failure"])
+        self.assertAlmostEqual(down["limit_hi_s"], (fx.T_LOADED / 2 - fx.RISE))
+        self.assertAlmostEqual(up["limit_hi_s"], (fx.T_LOADED / 2 - fx.FALL))
+        self.assertAlmostEqual(down["grid_hi_s"], 150 * PS)  # the limit's lattice point
+        self.assertIsNone(gone["union"])
+        s = r["summary"]
+        self.assertEqual((s["per_direction"]["up"]["n_resolved"], s["per_direction"]["up"]["n_at_limit"]), (3, 0))
+        self.assertEqual((s["per_direction"]["down"]["n_resolved"], s["per_direction"]["down"]["n_at_limit"]), (2, 1))
+        self.assertEqual(s["n_without_window"], 1)
+        self.assertEqual([x["seed"] for x in s["without_window"]], [far])
+        self.assertEqual(s["smallest_margin"]["seed"], s["worst_union"]["seed"])
+        # the position fit states the limit draw as a censored lower bound on sigma
+        fit = s["per_direction"]["down"]["position_fit"]
+        self.assertEqual((fit["n"], fit["n_censored"]), (2, 1))
+        self.assertGreater(fit["sigma_lower_bound_with_censored"], fit["sigma"])
+        # the search limit is the ring's half-period less the neighbouring edge's
+        # slew (the ring's rising edge for `down`, its falling edge for `up`)
+        for d in r["draws"]:
+            self.assertAlmostEqual(d["search_limit_s"]["down"], fx.T_LOADED / 2 - fx.RISE)
+            self.assertAlmostEqual(d["search_limit_s"]["up"], fx.T_LOADED / 2 - fx.FALL)
+        self.assertAlmostEqual(s["per_direction"]["up"]["search_limit_s"], fx.T_LOADED / 2 - fx.FALL)
+        self.assertAlmostEqual(s["per_direction"]["down"]["search_limit_s"], fx.T_LOADED / 2 - fx.RISE)
+        # the repeat of the same seed follows the window to the same ends
+        repeat = next(c for c in r["checks"] if c["name"] == "repeat_reproduces_window_nominal")
+        self.assertTrue(repeat["pass"], repeat["detail"])
         detail = next(c["detail"] for c in r["checks"] if c["name"] == "searches_resolved_nominal")
-        self.assertIn("4 of 6 draw searches resolved", detail)
-        self.assertIn(f"seed {far} up not resolved: no clean hold", detail)
-        # the worst-window comparison still runs on the draws that resolved
-        self.assertTrue(next(c for c in r["checks"] if c["name"].startswith("worst_window"))["pass"])
+        self.assertEqual(detail, "5 of 6 draw searches resolved, 1 reached the stated limit")
+        self.assertEqual(report["campaign"]["round_cap"], mm.search_round_cap(10 * PS, 1 * PS, 4))  # `up` can widen 4 rounds to 400 ps
+        # the record says all of it
+        report = self._run(tuples="nominal", run_point=fake_run_point(wander=lambda s: 150 * PS if s == far else 0.0))
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        text = self._text(report)
+        pd = report["tuples"][0]["summary"]["per_direction"]
+        self.assertIn(
+            f"`up` window positions searched within {pd['up']['search_limit_s'] * 1e12:.0f} ps of the data edge, "
+            f"`down` window positions searched within {pd['down']['search_limit_s'] * 1e12:.0f} ps", text)
+        self.assertIn("**At the search limit** (counted, not dropped; no window): seed 68002 down: no clean hold "
+                      "of the old value within the resolution limit at any probed offset: the hold edge lies above "
+                      "the stated limit (152 ps)", text)
+        self.assertIn("**Followed past the coarse grid**: 2 search(es): seed 68002 up by 120 ps; seed 68002 down by 50 ps", text)
+        self.assertIn("1 draw(s) have no window (68002): the widest window and the smallest margin do not cover them", text)
+        self.assertIn("with the 1 draw(s) at the limit placed at the limit, sigma is at least", text)
+        self.assertIn("| 68002 |", text)
+        self.assertIn("at limit (hold edge beyond 152 ps) |", text)
+        self.assertIn("**Not resolved** (counted, not dropped): none", text)
+        self.assertNotIn("**FAIL**", text)
+
+    def test_a_failed_draw_probe_still_fails_the_record(self):
+        real = fake_run_point()
+
+        def bad_draw_probe(tb, pdk, point, workdir, **kwargs):
+            result = real(tb, pdk, point, workdir, **kwargs)
+            if fx.kind_of(tb) == "sweep" and "mismatch-d" not in point.corner_id and "mismatch-s" in point.corner_id \
+                    and "seed68003" in point.corner_id and "up" in point.corner_id:
+                result.status = "failed"
+                result.message = "injected timeout"
+            return result
+
+        report = self._run(tuples="nominal", run_point=bad_draw_probe)
+        self.assertEqual(report["status"], "fail", report.get("reason"))
+        checks = {c["name"]: c for c in report["checks"]}
+        self.assertFalse(checks["searches_resolved_nominal"]["pass"])
+        self.assertIn("seed 68003 up not resolved: a probe deck failed", checks["searches_resolved_nominal"]["detail"])
+        self.assertIn("injected timeout", checks["searches_resolved_nominal"]["detail"])
+        gone = next(d for d in report["tuples"][0]["draws"] if d["seed"] == self.seeds[2])
+        self.assertFalse(gone["up"]["at_limit"])
+        self.assertEqual(report["tuples"][0]["summary"]["per_direction"]["up"]["n_unresolved"], 1)
+        text = self._text(report)
+        self.assertIn("**FAIL** `searches_resolved_nominal`", text)
+        self.assertIn("**Not resolved** (counted, not dropped): seed 68003 up: a probe deck failed", text)
+
+    def test_an_earlier_record_is_compared_search_by_search(self):
+        first = self._run(tuples="nominal")
+        self.assertEqual(first["status"], "characterized", first.get("reason"))
+        again = self._run(tuples="nominal", compare_record=first["record_id"])
+        self.assertEqual(again["status"], "characterized", again.get("reason"))
+        r = again["tuples"][0]
+        cmp = r["comparison"]
+        self.assertEqual((cmp["n_earlier_resolved"], cmp["n_same"]), (6, 6))
+        self.assertEqual((cmp["differing"], cmp["digests_differ"], cmp["now_unresolved"], cmp["now_resolved"]), ([], [], [], []))
+        check = next(c for c in r["checks"] if c["name"] == f"reproduces_{first['record_id']}_nominal")
+        self.assertTrue(check["pass"], check["detail"])
+        self.assertEqual(check["detail"], "6 searches resolved in `" + first["record_id"] + "`: 6 give the same window within 1.0 ps and the same draw-set digest")
+        self.assertEqual(again["campaign"]["compared_with"], first["record_id"])
+        text = self._text(again)
+        self.assertIn(f"- **Compared with**: `{first['record_id']}`", text)
+        self.assertIn(f"- **Against the earlier record**: of 6 searches it resolved here, 6 give the same window within 1.0 ps and the same digest; none differ; every digest agrees; every search resolved there resolves here", text)
+        # a second tuple's evidence is absent from the earlier record: nothing to compare
+        self.assertIsNone(mm.load_earlier(self.sim / bench_mod.EXPERIMENT, "nowhere"))
+        # an earlier record with one window moved and one digest changed: both listed, the check fails
+        path = self.sim / bench_mod.EXPERIMENT / "corners" / first["record_id"] / "evidence" / mm.EVIDENCE_NAME
+        evidence = json.loads(path.read_text())
+        draw = evidence["tuples"][0]["draws"][0]
+        draw["up"]["last_clean_capture_offset_s"] += 3 * PS
+        evidence["tuples"][0]["draws"][1]["digest"] = "0" * 64
+        evidence["tuples"][0]["draws"][2]["down"]["resolved"] = False
+        path.write_text(json.dumps(evidence))
+        third = self._run(no_write=True, tuples="nominal", compare_record=first["record_id"])
+        self.assertEqual(third["status"], "fail")
+        cmp = third["tuples"][0]["comparison"]
+        self.assertEqual(cmp["n_earlier_resolved"], 5)
+        self.assertEqual([x["seed"] for x in cmp["differing"]], [self.seeds[0]])
+        self.assertEqual(cmp["digests_differ"], [(self.seeds[1], "up"), (self.seeds[1], "down")])
+        self.assertEqual(cmp["now_resolved"], [(self.seeds[2], "down")])
+        check = next(c for c in third["tuples"][0]["checks"] if c["name"] == f"reproduces_{first['record_id']}_nominal")
+        self.assertFalse(check["pass"])
+        for needle in ("1 differ: seed 68001 up", "digests differ: seed 68002 up; seed 68002 down",
+                       "1 not resolved there resolve here: seed 68003 down"):
+            self.assertIn(needle, check["detail"])
 
     def test_a_probe_with_another_draw_set_fails_the_consistency_check(self):
         report = self._run(no_write=True, tuples="nominal", run_point=fake_run_point(lost_seed=self.seeds[0]))
@@ -1415,6 +1692,17 @@ class CliTests(unittest.TestCase):
             )
         self.assertEqual(code, 0)
         self.assertEqual(run.call_args.kwargs["resume"], Path("/scratch/bench-x"))
+
+    def test_the_comparison_record_reaches_the_bench(self):
+        with (
+            mock.patch.object(bench_mod, "run_bench", return_value={"exit": 0}) as run,
+            mock.patch("builtins.print"),
+        ):
+            code = bench_mod.main(["--mismatch", "--compare-record", "20261224-195437-57690b9", "--json"])
+        self.assertEqual(code, 0)
+        self.assertEqual(run.call_args.kwargs["compare_record"], "20261224-195437-57690b9")
+        with self.assertRaises(BenchError):
+            bench_mod.run_bench(sim_dir=None, workdir=None, compare_record="x")
 
     def test_the_mismatch_report_is_formatted_for_the_mode(self):
         report = {"experiment": "sampler-aperture", "mode": "mismatch", "status": "pass", "exit": 0,

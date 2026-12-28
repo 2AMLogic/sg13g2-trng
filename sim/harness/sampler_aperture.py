@@ -1781,6 +1781,7 @@ def run_bench(
     max_units_per_job: int | None = None,
     max_concurrent_jobs: int | None = None,
     resume: Path | None = None,
+    compare_record: str = "",
 ) -> dict:
     """Run the three phases and return the bench report (see :func:`main`).
 
@@ -1790,10 +1791,14 @@ def run_bench(
     ``mismatch`` runs the bench's mismatch mode instead (issue #68,
     :mod:`harness.sampler_mismatch`), with ``draws`` draws per tuple in
     place of ``bench.json``'s ``mismatch.draws``, its fleet rounds split
-    into jobs of at most ``max_units_per_job`` decks, and -- ``resume``, the
-    scratch workspace of an earlier run -- its finished rounds replayed."""
+    into jobs of at most ``max_units_per_job`` decks, -- ``resume``, the
+    scratch workspace of an earlier run -- its finished rounds replayed, and
+    -- ``compare``, an earlier mismatch record's id -- its resolved searches
+    compared with that record's."""
     if resume is not None and not mismatch:
         raise BenchError("--resume requires --mismatch")
+    if compare_record and not mismatch:
+        raise BenchError("--compare-record requires --mismatch")
     if mismatch:
         from . import sampler_mismatch
 
@@ -1817,6 +1822,7 @@ def run_bench(
             max_units_per_job=max_units_per_job,
             max_concurrent_jobs=max_concurrent_jobs,
             resume=resume,
+            compare=compare_record,
         )
 
     def tune(bench):
@@ -2393,6 +2399,16 @@ def main(argv: list[str] | None = None) -> int:
                     help="mismatch mode: the scratch workspace of an earlier run of this "
                     "campaign; each round that left a complete klt report there is replayed "
                     "from it and only the rest run",
+                ),
+            ),
+            (
+                "--compare-record",
+                dict(
+                    metavar="RECORD",
+                    help="mismatch mode: an earlier mismatch record (issue #104) whose "
+                    "evidence sits under corners/; every search both records resolved is "
+                    "compared (the same window within the search step, the same draw-set "
+                    "digest) and every difference listed",
                 ),
             ),
         ),

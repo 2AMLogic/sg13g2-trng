@@ -557,7 +557,7 @@ and changes nothing in the core:
 | `jitter.py` | The jitter-energy arithmetic, simulator-free: the `.noise`-band-integral equivalent density, the `trnoise` amplitude and the delivered density of a recorded sense current, the random-walk rate `kappa**2`, `E_cycle`, the jitter-energy constant `a` with a Student-t interval, the noise-off control grade and the DR-0001 planning window. | None needed: pure arithmetic with closed-form known answers. |
 | `jitter_energy.py` | The jitter-energy bench (`sim/jitter-energy/`): calibrates one shunt-current `trnoise` source per ring node against the delay cell's `.noise` band integral, measures what the sources deliver on the deck that runs, runs the transient-noise trials with a noise-off control and writes an append-only characterization record. It also holds the run scaffold the characterization benches share (`BenchRun`, `cli_main`): tuple selection, the prerequisites and the toolchain pins, the scratch workspace and the reserved bundle, each phase's decks, stimulus, logs and `klt` request and report retained in the bundle, the worker-drift check on every phase, and the record's build, write and finalize. | `runner.compose_deck`'s `extra_subckts` hook inlines the design netlist after the OSDI prelude; `klt_request` carries a multi-deck phase to the fleet as one request; `report.build_record` / `write_record` keep the record append-only. |
 | `sampler_aperture.py` | The sampler-aperture bench (`sim/sampler-aperture/`): runs the starved ring bare and with the sampler cell attached, sweeps the data-to-clock offset of a rising and a falling ring edge at a coarse then a fine step, and extracts each direction's resolution window from the captured bit and clock-to-Q of every point; reads the cell's energy, data-pin load and leakage and writes an append-only characterization record. Its deck running and fleet routing are `jitter_energy`'s, and so is its run: both benches call `jitter_energy.BenchRun`, so a bundle retains the same files and a worker's toolchain is judged the same way in each. `--mismatch` hands the run to `sampler_mismatch.py`. | The same three extension points, through `jitter_energy`'s run scaffold. |
-| `sampler_mismatch.py` | The sampler-aperture bench's mismatch mode (issue #68): seeded local-mismatch draws of the sampler's devices with the ring held at `mm_ok = 0`, each window found by a bracketing search (`WindowSearch`) instead of a sweep, a mismatch-off control search against the control record and an `mm_ok = 0` negative control; the draw-set digest (the sampler's device cards as `listing e` prints them) checked across every deck of a draw; the campaign, its record and its checks. | The bench's own decks (`reference_job`, `sweep_jobs`), waveform readers and resolution criterion; the seeding path (`runner.compose_deck(seed=)`, `listing e`); `jitter_energy.BenchRun`. |
+| `sampler_mismatch.py` | The sampler-aperture bench's mismatch mode (issue #68): seeded local-mismatch draws of the sampler's devices with the ring held at `mm_ok = 0`, each window found by a bracketing search (`WindowSearch`) instead of a sweep, a mismatch-off control search against the control record and an `mm_ok = 0` negative control; the search follows a window past its grid up to a stated limit (issue #104); the normal fit of position and width with confidence intervals and the tail check (`normal_fit`, `t_quantile`, `chi2_quantile`); the draw-set digest (the sampler's device cards as `listing e` prints them) checked across every deck of a draw; the comparison with an earlier record; the campaign, its record and its checks. | The bench's own decks (`reference_job`, `sweep_jobs`), waveform readers and resolution criterion; the seeding path (`runner.compose_deck(seed=)`, `listing e`); `jitter_energy.BenchRun`. |
 
 **SG13G2 specifics the core could not know.** The PDK's `sg13_lv` devices are
 subcircuits called with the `X` prefix, and their PSP 103.6 models are
@@ -895,6 +895,7 @@ python3 -m harness.sampler_aperture --mismatch --tuples nominal --no-write
 python3 -m harness.sampler_aperture --mismatch --draws 200 --max-units-per-job 300 --max-concurrent-jobs 4
 python3 -m harness.sampler_aperture --mismatch --draws 200 --timeout-s 30 --max-units-per-job 100 \
     --max-concurrent-jobs 6 --resume sim/sampler-aperture/_build/bench-<id>   # finish a refused campaign
+python3 -m harness.sampler_aperture --mismatch --draws 20 --compare-record 20261224-195437-57690b9   # against an earlier record
 ```
 
 The nominal bench measures one cell. The mismatch mode measures how the
@@ -931,26 +932,65 @@ both are `search_step_s` wide. The per-draw nominal clock-to-Q is the
 fastest new-value capture of the coarse round that is verified at Q, and the
 limit is twice it. One round is one `klt sim` request for every stream, so
 the searches advance together and a campaign needs one submission for the
-references, one for the coarse grid and one per halving (each split into
-fleet jobs by `--max-units-per-job` when a round would outlive one job; see
-"Sizing a campaign" below). A search that finds
-no clean capture or no clean hold in its grid, a non-monotone grid, a failed
-deck or the round cap ends with that reason: the draw is counted and listed
-under "Not bracketed", never dropped, and fails the `searches_resolved`
-check.
+references, one for the coarse grid and one per widening or halving (each
+split into fleet jobs by `--max-units-per-job` when a round would outlive
+one job; see "Sizing a campaign" below).
+
+**The search follows the window** (issue #104). The first campaign found 9
+of its 120 draw searches with a window beyond the coarse grid, so a search
+whose grid holds no clean capture (the setup edge lies below it) or no clean
+hold (the hold edge lies above it) no longer ends there: each widening round
+extends the grid at the coarse step in that direction, by `prior_s` the
+first time and twice as far each round after, up to a **stated limit** per
+draw: the loaded half-period less the slew of the neighbouring ring edge of
+the other kind (`search_limit_s`; about 150 ps for `down` and 400 ps for
+`up` at the nominal tuple, 310 and 710 ps slow hot, 80 and 250 ps fast
+cold), beyond which that edge meets the sampling clock and a capture is no
+longer attributable to the intended edge. The limit is symmetric about the
+data edge and the round cap accounts for the widening rounds a search could
+need. A search still without an edge at the limit ends `at_limit`: it is
+counted under "At the search limit", has no window, and passes
+`searches_resolved`; a search that ends any other way (a non-monotone grid,
+a failed deck, the round cap) is listed under "Not resolved" and fails it.
+Without limits the grid never widens, as before.
+
+**The fit.** Per tuple and direction the record fits a normal to the
+resolved draws' window positions (the centre, measured) and widths: mean and
+sigma with 95 % confidence intervals (Student's t for the mean, the
+chi-square interval for sigma; `t_quantile` and `chi2_quantile` are the
+harness's own, stdlib-only), and checks the tail: the largest |z| with the
+probability that a normal sample of that size goes that far, the draws
+beyond the fitted 2 and 3 sigma against the normal's expectation, the excess
+kurtosis against its large-sample standard error, and Lilliefors'
+Kolmogorov-Smirnov statistic against its 5 % critical value. A draw at the
+limit has no measured window; its position is known only to lie beyond the
+limit, so it enters the fit as that limit value and the sigma over both is
+reported as a lower bound on the population's sigma (dropping the draw
+would bias sigma low); its width enters nothing. The record also states the
+smallest sizing margin, the minimum over draws of `T_0` / (2 `A_s`) each at
+its own loaded period, and says that it and the widest window do not cover
+the draws with no window.
+
+**Against an earlier record.** `--compare-record ID` names an earlier
+mismatch record whose evidence sits under `corners/<id>/`: every search both
+records resolved is compared (the same window within the search step, the
+same draw-set digest) and every difference, every changed digest and every
+search resolved on one side only is listed, in a `reproduces_<id>_<tuple>`
+check that fails on any difference.
 
 The record states the draw count and seeds, the section loaded per tuple,
-which devices carry mismatch, the search step and the clock-to-Q rule, the
-spread of each direction's window width and centre over the resolved draws
-with the widest draw, each recorded repeat beside its draw, the worst draw's
-union window against the sizing law
-at that draw's own loaded period, and that it is characterization which does
-not replace the 1000-draw campaign the `CORNERS` row requires. The bundle
-keeps each reference deck with a trimmed log (the listing's per-instance
-`.model` cards, which carry no draw, dropped) and each round's request and
-report, not the probe decks: every probe's measured values and digest are in
-`evidence/sampler-aperture-mismatch.json`, and each report names every probe
-deck's sha256.
+which devices carry mismatch, the search step, the clock-to-Q rule and the
+search limit, the spread of each direction's window width and centre over
+the resolved draws with the widest draw, the fit and its tail check, each
+recorded repeat beside its draw, the worst draw's union window and the
+smallest margin against the sizing law at each draw's own loaded period,
+and that it is characterization which does not replace the 1000-draw
+campaign the `CORNERS` row requires. The bundle keeps each reference deck
+with a trimmed log (the listing's per-instance `.model` cards, which carry
+no draw, and its repeated truncation warnings dropped) and each round's
+request and report, not the probe decks: every probe's measured values and
+digest are in `evidence/sampler-aperture-mismatch.json`, and each report
+names every probe deck's sha256.
 
 **Sizing a campaign.** Every round is one `klt sim` request, so the fleet's
 whole-job ceiling (`sim`: 3600 s) bounds the decks of one round's job at the
@@ -1001,7 +1041,7 @@ PDK except the analog smoke's SPICE stage.
 
 | Command | Needs | What it covers |
 |---|---|---|
-| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms, the seeding path (deck lines, acknowledgement, draw-set capture, the `run` seed guard and record) against a stand-in simulator, and the `klt sim` batch dispatch — routing, request composition, the portable deck, the submit command line, the fleet report read back, the record's backend block and the CLI's refusal paths — with the one subprocess call patched and an injected submitter (`test_klt_request.py`). The jitter-energy estimators and bench are covered the same way (`test_jitter_energy.py`): densities, the `a` interval, the noise-off control and the DR-0001 planning window against closed-form answers; deck composition, calibration, routing and the record on synthetic data with an injected simulator, fleet and fake PDK; worker drift in any phase, refused or recorded against that phase; and every retained deck's stimulus resolving inside the bundle. The sampler-aperture bench is too (`test_sampler_aperture.py`): a synthetic sampler with a known window, recovered at the sweep grid's resolution and refused when the sweep does not bracket it; the waveform readers against closed-form answers; deck composition, the two-pass sweep, routing and the record on synthetic waveforms with an injected simulator, fleet and fake PDK. Its mismatch mode is covered the same way (`test_sampler_mismatch.py`): the bracketing search against a monotone truth and the grids it refuses, the draw-set digests, the configuration, and the campaign with a window that moves with the seed -- an injected simulator and fleet that answer seeded decks with the acknowledgement and an expanded listing -- including the controls, a draw that leaves the grid, a probe with another draw set and the record's statements, and a round the fleet refuses resumed from the finished rounds' retained reports (only the refused round and the ones after it submitted again; another campaign's workspace refused; a report that lacks a deck not replayed). Tool-gated tests run the real deck against a fake level-1 PDK under the installed ngspice -- among them the same-seed replay of the mismatch point -- and skip, with a reason, without it. |
+| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms, the seeding path (deck lines, acknowledgement, draw-set capture, the `run` seed guard and record) against a stand-in simulator, and the `klt sim` batch dispatch — routing, request composition, the portable deck, the submit command line, the fleet report read back, the record's backend block and the CLI's refusal paths — with the one subprocess call patched and an injected submitter (`test_klt_request.py`). The jitter-energy estimators and bench are covered the same way (`test_jitter_energy.py`): densities, the `a` interval, the noise-off control and the DR-0001 planning window against closed-form answers; deck composition, calibration, routing and the record on synthetic data with an injected simulator, fleet and fake PDK; worker drift in any phase, refused or recorded against that phase; and every retained deck's stimulus resolving inside the bundle. The sampler-aperture bench is too (`test_sampler_aperture.py`): a synthetic sampler with a known window, recovered at the sweep grid's resolution and refused when the sweep does not bracket it; the waveform readers against closed-form answers; deck composition, the two-pass sweep, routing and the record on synthetic waveforms with an injected simulator, fleet and fake PDK. Its mismatch mode is covered the same way (`test_sampler_mismatch.py`): the bracketing search against a monotone truth, the grids it refuses, and the search that follows a window past its grid -- widening upward and downward, the reach doubling each round and stopping at the limit's lattice point, a window past the limit ending at the limit, no widening without limits, the round cap -- the Student's t and chi-square quantiles against the tables, the normal fit on a synthetic sample (intervals that cover the truth, a heavy tail flagged, a censored draw raising sigma), the draw-set digests, the configuration, and the campaign with a window that moves with the seed -- an injected simulator and fleet that answer seeded decks with the acknowledgement and an expanded listing -- including the controls, a draw followed past the grid and one past the limit, a failed probe deck, a probe with another draw set, the comparison with an earlier record and the record's statements, and a round the fleet refuses resumed from the finished rounds' retained reports (only the refused round and the ones after it submitted again; another campaign's workspace refused; a report that lacks a deck not replayed). Tool-gated tests run the real deck against a fake level-1 PDK under the installed ngspice -- among them the same-seed replay of the mismatch point -- and skip, with a reason, without it. |
 | `python3 -m unittest discover -s verification/tests -t verification/tests` | Python only | Reference RCT / APT models, cutoff formulas, fixture streams, RTL default parameters, digital smoke's verdict paths. One tool-gated test runs the real cocotb + Icarus bench and skips, with a reason, without them. |
 | `python3 -m pytest sim/tests verification/tests` | pytest | The same tests. `verification/conftest.py` keeps pytest out of the cocotb bench directory, which only runs inside a simulator. |
 | `cd sim && python3 -m harness.smoke --backend local` | pinned PDK + OSDI-capable ngspice; no `klt` | Analog smoke: estimator self-check, then `ro-smoke` at `tt`, `ss` and `tt_mismatch`, one local `ngspice -b` per point (`--backend local` is the smoke's only backend and the default). `--require-pdk` fails a skip; `--allow-toolchain-drift` runs despite a pin drift; `--json` prints the full report. |
