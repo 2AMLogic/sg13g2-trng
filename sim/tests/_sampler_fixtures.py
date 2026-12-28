@@ -293,14 +293,13 @@ def synthetic(kind, params, tran, vdd, direction="", t_data_s=None, bounds=None)
 
 
 def wave_text(t, vectors) -> str:
-    names = list(vectors)
+    columns = list(vectors.values())
     out = []
     for k, x in enumerate(t):
         # wrdata layout: a scale column before every vector, the first included.
-        row = []
-        for name in names:
-            row += [f"{x:.9e}", f"{vectors[name][k]:.9e}"]
-        out.append(" ".join(row) + "\n")
+        scale = f"{x:.9e}"
+        row = " ".join(f"{scale} {values[k]:.9e}" for values in columns)
+        out.append(row + "\n")
     return "".join(out)
 
 

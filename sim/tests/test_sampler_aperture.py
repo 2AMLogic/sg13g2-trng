@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
@@ -635,45 +636,15 @@ class ExtractorTests(unittest.TestCase):
 FAST_PERIOD, FAST_SLEW = 400 * PS, 40 * PS
 
 
-def synthetic_point(direction, offset):
-    """A sweep deck of the fixture's synthetic sampler at ``offset``, read
-    back as the bench reads it."""
-    t_data = data_edge(direction)
-    t_clk = t_data - offset
-    tran = f"tran 2e-12 {t_clk + 3e-9:g} {t_clk - 7e-10:g} 2e-12"
-    t, vectors, _ = synthetic(
-        "sweep", {"t_half": 0.5e-9, "t_high": 0.2e-9, "t_clk": t_clk}, tran, 1.2, direction, t_data
-    )
-    res = bench_mod.sample_point(
-        t,
-        vectors["v(out)"],
-        vectors["v(clk)"],
-        vectors["v(xs.sa)"],
-        vectors["v(q)"],
-        1.2,
-        direction=direction,
-        t_data_s=t_data,
-    )
-    return bench_mod.Point(
-        offset_s=res["offset_s"],
-        captured_bit=res["captured_bit"],
-        clk_to_q_s=res["clk_to_q_s"],
-        nominal_offset_s=offset,
-        q_valid=res["q_valid"],
-    )
-
-
-def synthetic_sweep_points(direction, offsets):
-    return [synthetic_point(direction, o) for o in offsets]
-
-
+@contextmanager
 def fast_ring():
-    """Patches the fixture into a fast ring: 400 ps periods, 40 ps edges."""
-    return (
+    """Patches the fixture into a fast ring with 400 ps periods and 40 ps edges."""
+    with (
         mock.patch.object(_sampler_fixtures, "T_LOADED", FAST_PERIOD),
         mock.patch.object(_sampler_fixtures, "RISE", FAST_SLEW),
         mock.patch.object(_sampler_fixtures, "FALL", FAST_SLEW),
-    )
+    ):
+        yield
 
 
 class SweepLimitTests(unittest.TestCase):
@@ -800,44 +771,6 @@ class SweepLimitTests(unittest.TestCase):
         unsearched = bench_mod.unsearched_direction("up", lim["reason"])
         self.assertEqual([c["name"] for c in unsearched["checks"]], ["window_bracketed_up"])
         self.assertEqual(unsearched["points"], [])
-
-    def test_the_fixed_extent_catches_the_wrong_edge_of_a_fast_ring(self):
-        # With half-periods of 200 ps the bench's +-200 ps extent holds the
-        # ring's other edges: at the lowest rising-edge offsets the next
-        # falling edge has already taken the latch back (the slave never
-        # moves), and at the highest falling-edge ones the previous rising
-        # edge came too late to be taken (the output toggles as if the
-        # earlier falling edge were the data), each cleanly, so the sweep
-        # fails at an end.
-        extent = coarse(10 * PS, -200 * PS, 200 * PS)
-        with fast_ring()[0], fast_ring()[1], fast_ring()[2]:
-            for direction, new, error, end_bit, end_clk in (
-                ("up", 1, "window not bracketed below", 0, 0.0),
-                ("down", 0, "window not bracketed above", 0, T_SETTLE),
-            ):
-                with self.subTest(direction):
-                    pts = synthetic_sweep_points(direction, extent)
-                    end = pts[0] if direction == "up" else pts[-1]
-                    self.assertEqual(end.captured_bit, end_bit)
-                    self.assertAlmostEqual(end.clk_to_q_s, end_clk, places=14)
-                    with self.assertRaisesRegex(bench_mod.ApertureError, error):
-                        bench_mod.extract_aperture(pts, new)
-                    # The limits the probes derive keep both windows.
-                    halves = {"t_high_s": FAST_PERIOD / 2, "t_low_s": FAST_PERIOD / 2}
-                    delays = {"up": T_CB - T_DB_UP, "down": T_CB - T_DB_DOWN}
-                    lim = self.limits(halves, delays, direction)
-                    pts = synthetic_sweep_points(
-                        direction, coarse(10 * PS, lim["lo_s"], lim["hi_s"])
-                    )
-                    ap = bench_mod.extract_aperture(pts, new)
-                    first = -50 * PS if direction == "up" else 40 * PS
-                    self.assertAlmostEqual(ap["last_clean_capture_offset_s"], first, places=18)
-                    self.assertEqual(ap["n_points"], lim["n_points"])
-            up = self.limits(halves, delays, "up")
-            down = self.limits(halves, delays, "down")
-            self.assertEqual((up["lo_s"], up["hi_s"]), (-70 * PS, 200 * PS))
-            self.assertEqual((down["lo_s"], down["hi_s"]), (-140 * PS, 170 * PS))
-
 
 # ---------------------------------------------------------------------------
 # configuration and decks
@@ -1144,10 +1077,8 @@ class EndToEndTests(unittest.TestCase):
             SIM_DIR / bench_mod.EXPERIMENT / "testbench", sim / bench_mod.EXPERIMENT / "testbench"
         )
         shutil.copytree(SIM_DIR.parent / "design", self.root / "design")
-        bench_path = sim / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
-        raw = json.loads(bench_path.read_text())
-        raw["sweep"].update(lo_s=-6.0e-11, hi_s=6.0e-11)
-        bench_path.write_text(json.dumps(raw))
+        self.bench_path = sim / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
+        self._set_sweep(lo_s=-60 * PS, hi_s=60 * PS)
         shutil.copy(SIM_DIR / "pdk.json", sim / "pdk.json")
         shutil.copy(SIM_DIR / "toolchain.json", sim / "toolchain.json")
         self.variant = _fake_pdk.write_fake_pdk(self.root)
@@ -1158,6 +1089,11 @@ class EndToEndTests(unittest.TestCase):
     def tearDown(self):
         self.env.__exit__()
         self.tmp.cleanup()
+
+    def _set_sweep(self, **settings):
+        raw = json.loads(self.bench_path.read_text())
+        raw["sweep"].update(settings)
+        self.bench_path.write_text(json.dumps(raw))
 
     def _run(self, backend="local", **kwargs):
         injections = dict(
@@ -1268,11 +1204,8 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(self._record_text(report).count("10-90 % slew at the latch unavailable"), 2)
 
     def test_a_load_measurement_and_probes_do_not_count_as_offset_sweeps(self):
-        bench_path = self.sim / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
-        raw = json.loads(bench_path.read_text())
-        raw["sweep"].update(lo_s=-200 * PS, hi_s=200 * PS, coarse_step_s=200 * PS)
-        bench_path.write_text(json.dumps(raw))
-        with fast_ring()[0], fast_ring()[1], fast_ring()[2]:
+        self._set_sweep(lo_s=-200 * PS, hi_s=200 * PS, coarse_step_s=200 * PS)
+        with fast_ring():
             report = self._run(tuples="nominal")
 
         self.assertEqual(report["status"], "fail", report.get("reason"))
@@ -1393,92 +1326,106 @@ class EndToEndTests(unittest.TestCase):
         )
 
     def test_a_fast_ring_is_swept_only_where_its_own_edges_are_clear(self):
-        # Half-periods of 200 ps: over the whole +-200 ps extent the sweeps
-        # would hold the ring's other edges (the extractor test above), so
-        # each direction takes the limits its probe deck derives and both
-        # windows resolve where the fixed extent missed them.
-        bench_path = self.sim / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
-        raw = json.loads(bench_path.read_text())
-        raw["sweep"].update(lo_s=-2e-10, hi_s=2e-10)  # the committed extent
-        bench_path.write_text(json.dumps(raw))
-        with fast_ring()[0], fast_ring()[1], fast_ring()[2]:
-            report = self._run(no_write=True)
-            self.assertEqual(report["status"], "pass", report.get("reason"))
-            self.assertEqual(
-                [d["phase"] for d in report["_dispatches"]],
-                ["ring", "probe"]
-                + [
-                    f"{p}-{t}"
-                    for t in ("nominal", "slow_hot_low", "fast_cold_high")
-                    for p in ("coarse", "fine")
-                ],
-            )
-            self.assertEqual(len(report["_outcomes"]), 3 * (2 + 28 + 32 + 18 + 18))
-            for r in report["tuples"]:
-                path, halves = r["clock_path"], r["ring"]["half_periods"]
-                self.assertAlmostEqual(halves["t_high_s"], FAST_PERIOD / 2, places=18)
-                self.assertAlmostEqual(halves["t_low_s"], FAST_PERIOD / 2, places=18)
-                self.assertAlmostEqual(path["up"]["clock_delay_s"], T_CB - T_DB_UP, places=14)
-                self.assertAlmostEqual(path["down"]["clock_delay_s"], T_CB - T_DB_DOWN, places=14)
-                self.assertAlmostEqual(path["up"]["clock_buffer_delay_s"], T_CB, places=15)
-                self.assertAlmostEqual(path["down"]["data_buffer_delay_s"], T_DB_DOWN, places=14)
-                up, down = (r["directions"][d]["limits"] for d in ("up", "down"))
-                self.assertEqual((up["lo_s"], up["hi_s"]), (-70 * PS, 200 * PS))
-                self.assertEqual((up["capped_lo"], up["capped_hi"]), (False, True))
-                self.assertEqual((down["lo_s"], down["hi_s"]), (-140 * PS, 170 * PS))
-                self.assertEqual((down["capped_lo"], down["capped_hi"]), (False, False))
-                self.assertEqual((up["n_points"], down["n_points"]), (28, 32))
-                for d, first, hold, width in (("up", -41, -15, 26), ("down", 40, 56, 16)):
-                    ap = r["directions"][d]["aperture"]
-                    self.assertAlmostEqual(ap["last_clean_capture_offset_s"], first * PS, places=19)
-                    self.assertAlmostEqual(ap["first_clean_hold_offset_s"], hold * PS, places=19)
-                    self.assertAlmostEqual(ap["aperture_s"], width * PS, places=19)
+        # Use one recorded sweep to check both the measured windows and their evidence.
+        self._set_sweep(lo_s=-200 * PS, hi_s=200 * PS)
+        with fast_ring():
             report = self._run()
-            self.assertEqual(report["status"], "characterized", report.get("reason"))
-            text = self._record_text(report)
-            for needle in (
-                "probe: local `ngspice -b` on the submitting host; coarse-nominal:",
-                "- `tt-p-up-p0000_25c_1.20v` ok:",
-                "- `ff-p-down-p0000_-40c_1.32v` ok:",
-                "- **Sweep limits**: loaded half-periods high 200.0 ps, low 200.0 ps; clock delay at the latch",
-                "`up` 22.0 ps (clock buffer 125.0 ps after the pin, data buffer 103.0 ps after the ring node",
-                "`down` 98.0 ps (clock buffer 125.0 ps after the pin, data buffer 27.0 ps after the ring node",
-                "`up` sweeps -70 ps to 200 ps (derived -72.0 ps to 248.0 ps; the next `down` edge "
-                "reaches the latch 30 ps after the clock at the lower limit, the previous one 50 ps "
-                "before it at the upper); the configured extent bounds it above; `down` sweeps "
-                "-140 ps to 170 ps (derived -148.0 ps to 172.0 ps;",
-                "never beyond -200 ps to 200 ps",
-            ):
-                self.assertIn(needle, text)
-            evidence = self._record_evidence(report)
-            self.assertIn("NEXT_EDGE_CLEARANCE_S", evidence["sweep_limits"])
-            nominal = evidence["tuples"][0]
-            self.assertAlmostEqual(nominal["ring"]["half_periods"]["t_high_s"], FAST_PERIOD / 2, places=18)
-            self.assertEqual(nominal["directions"]["down"]["limits"]["lo_s"], -140 * PS)
-            self.assertEqual(nominal["directions"]["up"]["limits"]["hi_s"], 200 * PS)
-            self.assertEqual(nominal["clock_path"]["up"]["corner_id"], "tt-p-up-p0000_25c_1.20v")
 
-            # Forced back over the whole extent, the same ring's sweeps catch
-            # the other edges again and no window is resolved.
-            derived = bench_mod.sweep_limits
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(
+            [d["phase"] for d in report["_dispatches"]],
+            ["ring", "probe"]
+            + [
+                f"{p}-{t}"
+                for t in ("nominal", "slow_hot_low", "fast_cold_high")
+                for p in ("coarse", "fine")
+            ],
+        )
+        self.assertEqual(len(report["_outcomes"]), 3 * (2 + 28 + 32 + 18 + 18))
+        for r in report["tuples"]:
+            path, halves = r["clock_path"], r["ring"]["half_periods"]
+            self.assertAlmostEqual(halves["t_high_s"], FAST_PERIOD / 2, places=18)
+            self.assertAlmostEqual(halves["t_low_s"], FAST_PERIOD / 2, places=18)
+            self.assertAlmostEqual(path["up"]["clock_delay_s"], T_CB - T_DB_UP, places=14)
+            self.assertAlmostEqual(path["down"]["clock_delay_s"], T_CB - T_DB_DOWN, places=14)
+            self.assertAlmostEqual(path["up"]["clock_buffer_delay_s"], T_CB, places=15)
+            self.assertAlmostEqual(path["down"]["data_buffer_delay_s"], T_DB_DOWN, places=14)
+            up, down = (r["directions"][d]["limits"] for d in ("up", "down"))
+            self.assertEqual((up["lo_s"], up["hi_s"]), (-70 * PS, 200 * PS))
+            self.assertEqual((up["capped_lo"], up["capped_hi"]), (False, True))
+            self.assertEqual((down["lo_s"], down["hi_s"]), (-140 * PS, 170 * PS))
+            self.assertEqual((down["capped_lo"], down["capped_hi"]), (False, False))
+            self.assertEqual((up["n_points"], down["n_points"]), (28, 32))
+            for d, first, hold, width in (("up", -41, -15, 26), ("down", 40, 56, 16)):
+                ap = r["directions"][d]["aperture"]
+                self.assertAlmostEqual(ap["last_clean_capture_offset_s"], first * PS, places=19)
+                self.assertAlmostEqual(ap["first_clean_hold_offset_s"], hold * PS, places=19)
+                self.assertAlmostEqual(ap["aperture_s"], width * PS, places=19)
 
-            def whole_extent(halves, delays, direction, *, lo_cap_s, hi_cap_s, step_s):
-                lim = derived(
-                    halves, delays, direction, lo_cap_s=lo_cap_s, hi_cap_s=hi_cap_s, step_s=step_s
-                )
-                return {**lim, "lo_s": lo_cap_s, "hi_s": hi_cap_s, "usable": True}
+        text = self._record_text(report)
+        for needle in (
+            "probe: local `ngspice -b` on the submitting host; coarse-nominal:",
+            "- `tt-p-up-p0000_25c_1.20v` ok:",
+            "- `ff-p-down-p0000_-40c_1.32v` ok:",
+            "- **Sweep limits**: loaded half-periods high 200.0 ps, low 200.0 ps; clock delay at the latch",
+            "`up` 22.0 ps (clock buffer 125.0 ps after the pin, data buffer 103.0 ps after the ring node",
+            "`down` 98.0 ps (clock buffer 125.0 ps after the pin, data buffer 27.0 ps after the ring node",
+            "`up` sweeps -70 ps to 200 ps (derived -72.0 ps to 248.0 ps; the next `down` edge "
+            "reaches the latch 30 ps after the clock at the lower limit, the previous one 50 ps "
+            "before it at the upper); the configured extent bounds it above; `down` sweeps "
+            "-140 ps to 170 ps (derived -148.0 ps to 172.0 ps;",
+            "never beyond -200 ps to 200 ps",
+        ):
+            self.assertIn(needle, text)
+        evidence = self._record_evidence(report)
+        self.assertIn("NEXT_EDGE_CLEARANCE_S", evidence["sweep_limits"])
+        nominal = evidence["tuples"][0]
+        self.assertAlmostEqual(nominal["ring"]["half_periods"]["t_high_s"], FAST_PERIOD / 2, places=18)
+        self.assertEqual(nominal["directions"]["down"]["limits"]["lo_s"], -140 * PS)
+        self.assertEqual(nominal["directions"]["up"]["limits"]["hi_s"], 200 * PS)
+        self.assertEqual(nominal["clock_path"]["up"]["corner_id"], "tt-p-up-p0000_25c_1.20v")
 
-            with mock.patch.object(bench_mod, "sweep_limits", whole_extent):
-                report = self._run(no_write=True)
-            self.assertEqual(report["status"], "fail")
-            self.assertEqual(
-                [c["name"] for c in report["checks"] if not c["pass"]],
-                ["window_bracketed_up", "window_bracketed_down"] * 3,
+    def test_the_fixed_extent_catches_the_wrong_edge_of_a_fast_ring(self):
+        # One tuple and a sparse grid still exercise the wrong-edge capture
+        # at both extremes and have clean captures on the setup plateau.
+        self._set_sweep(lo_s=-200 * PS, hi_s=200 * PS, coarse_step_s=40 * PS)
+        derived = bench_mod.sweep_limits
+
+        def whole_extent(halves, delays, direction, *, lo_cap_s, hi_cap_s, step_s):
+            limits = derived(
+                halves, delays, direction, lo_cap_s=lo_cap_s, hi_cap_s=hi_cap_s, step_s=step_s
             )
-            for r in report["tuples"]:
-                self.assertIn("window not bracketed below", r["directions"]["up"]["error"])
-                self.assertIn("window not bracketed above", r["directions"]["down"]["error"])
-                self.assertFalse(r["fine_pass"])
+            return {
+                **limits,
+                "lo_s": lo_cap_s,
+                "hi_s": hi_cap_s,
+                "n_points": len(bench_mod.coarse_offsets(lo_cap_s, hi_cap_s, step_s)),
+                "usable": True,
+            }
+
+        with fast_ring(), mock.patch.object(bench_mod, "sweep_limits", whole_extent):
+            report = self._run(no_write=True, tuples="nominal")
+
+        self.assertEqual(report["status"], "fail", report.get("reason"))
+        self.assertEqual(
+            [c["name"] for c in report["checks"] if not c["pass"]],
+            ["window_bracketed_up", "window_bracketed_down"],
+        )
+        result, = report["tuples"]
+        self.assertFalse(result["fine_pass"])
+        self.assertIsNone(result["union"])
+        for direction, index, offset, boundary, clean, delay in (
+            ("up", 0, -200, "below", "old", 0.0),
+            ("down", -1, 200, "above", "new", T_SETTLE),
+        ):
+            with self.subTest(direction=direction):
+                sweep = result["directions"][direction]
+                self.assertIn(f"window not bracketed {boundary}", sweep["error"])
+                end = sweep["points"][index]
+                self.assertEqual(end["nominal_offset_s"], offset * PS)
+                self.assertEqual(end["captured_bit"], 0)
+                self.assertEqual(end["clean"], clean)
+                self.assertAlmostEqual(end["clk_to_q_s"], delay, places=14)
 
     def test_recorded_run_writes_an_append_only_record(self):
         report = self._run()
