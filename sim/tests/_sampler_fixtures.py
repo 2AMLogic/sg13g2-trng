@@ -277,6 +277,7 @@ class FakeFleet:
         self.backends = []
         self.pdk_roots = []
         self.outdirs = []
+        self.capacity_waits = []
 
     def __call__(self, request_path, *, backend, outdir, capacity_wait_s, pdk_root=None):
         request_path, outdir = Path(request_path), Path(outdir)
@@ -286,6 +287,7 @@ class FakeFleet:
         self.backends.append(backend)
         self.pdk_roots.append(pdk_root)
         self.outdirs.append(outdir)
+        self.capacity_waits.append(capacity_wait_s)
         units = []
         for deck in request["decks"]:
             unit_id = deck["id"]

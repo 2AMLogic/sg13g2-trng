@@ -1,0 +1,50 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 1500.0
+  },
+  "options": {
+    "timeout_s": 900,
+    "max_workers": 2
+  },
+  "decks": [
+    {
+      "id": "tt-bare_25c_1.20v",
+      "deck": "tt-bare_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-ref-up_25c_1.20v",
+      "deck": "tt-ref-up_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-ref-down_25c_1.20v",
+      "deck": "tt-ref-down_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-static0_25c_1.20v",
+      "deck": "tt-static0_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-static1_25c_1.20v",
+      "deck": "tt-static1_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    }
+  ]
+}

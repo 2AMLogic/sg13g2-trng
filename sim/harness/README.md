@@ -762,11 +762,25 @@ python3 -m harness.sampler_aperture --backend local     # every deck on this hos
 python3 -m harness.sampler_aperture --backend local-parallel  # klt on this host
 python3 -m harness.sampler_aperture --tuples nominal --no-write
 python3 -m harness.sampler_aperture --ring ../design/starved-ring/candidates/l050-3s.sp
+python3 -m harness.sampler_aperture --backend batch --max-workers 2 --ring ../design/starved-ring/candidates/l050-3s-ob.sp
+python3 -m harness.sampler_aperture --backend batch --max-workers 2 --capacity-wait-s 2700 --ring ../design/starved-ring/candidates/l050-3s-ob.sp
 ```
 
 `--ring` names a starved-ring netlist to drive the sampler in place of the
 one `bench.json` lists first (issue #67: a re-sizing candidate); the record
 names it.
+
+`--max-workers N` stages a worker limit on every klt request, the fleet's
+as well as a `local-parallel` one (a `local` run has no pool and is refused
+it). State it on a fleet run: a fleet worker resolves its own pool when the
+request stages none, and the same ring requests that ran two-wide on
+2026-12-24 (at most 14 s per deck, record `20261224-221853-2f74c8c`) ran
+eight-wide on 2026-12-28, 127 to 900 s per deck, into the per-deck
+timeout: tens of times slower each. The limit rides the retained request
+(`units/<phase>-klt-request.json`). `--capacity-wait-s N` is how long each
+fleet launch waits out a capacity refusal before the run fails (the
+jitter-energy bench's flag, `klt_request`'s 600 s default); the request,
+the `--wait-for-capacity` flag and the record's backend line all carry it.
 
 A ring that cannot drive the sampler is recorded, not searched: when the
 loaded ring's output does not reach both rails on every edge (the bench's

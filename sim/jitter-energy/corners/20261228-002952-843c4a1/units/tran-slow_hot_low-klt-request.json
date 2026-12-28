@@ -1,0 +1,85 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 2700.0
+  },
+  "options": {
+    "timeout_s": 1800,
+    "max_workers": 2
+  },
+  "decks": [
+    {
+      "id": "ss-control_125c_1.08v",
+      "deck": "ss-control_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed1",
+      "deck": "ss_125c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed2",
+      "deck": "ss_125c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed3",
+      "deck": "ss_125c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed4",
+      "deck": "ss_125c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed5",
+      "deck": "ss_125c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed6",
+      "deck": "ss_125c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed7",
+      "deck": "ss_125c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed8",
+      "deck": "ss_125c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-b_125c_1.08v",
+      "deck": "ss-sense-b_125c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    }
+  ]
+}
