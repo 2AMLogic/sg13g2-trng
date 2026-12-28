@@ -989,7 +989,7 @@ def run_campaign(
     max_units_per_job: int | None = None,
     max_concurrent_jobs: int | None = None,
     resume: Path | None = None,
-    compare: str = "",
+    compare: str | None = None,
 ) -> dict:
     """Run the mismatch campaign and return its report (see
     :func:`format_campaign`).  ``max_units_per_job`` caps the decks of one
@@ -1057,12 +1057,19 @@ def run_campaign(
         submitter=submitter,
         resume=resume,
     )
+    earlier = None
+
+    def read_comparison(bench):
+        nonlocal earlier
+        earlier = load_earlier(run.experiment_dir, compare, [t.name for t in bench.tuples])
+
     if not run.resolve(
         load=bench_mod.load_bench,
         designs=lambda bench: bench.design_netlists,
         tuples=tuples,
         no_write=no_write,
         tune=tune,
+        validate=read_comparison if compare is not None else None,
         pdk_finder=pdk_finder,
         osdi_support=osdi_support,
         ngspice_version=ngspice_version,
@@ -1186,13 +1193,12 @@ def run_campaign(
         return run.report
     campaign["probe_decks"] = len(probe_decks)
     campaign["replayed_phases"] = list(run.replayed)
-    earlier = load_earlier(run.experiment_dir, compare) if compare else None
-    if compare:
+    if earlier is not None:
         campaign["compared_with"] = compare
     results = [
         tuple_result(
             bench, cfg, tup, [s for s in streams if s.tup == tup], refs[tup.name], ref_failures[tup.name],
-            probe_decks, seeds, earlier.get(tup.name) if earlier else None, compare,
+            probe_decks, seeds, earlier[tup.name] if earlier is not None else None, compare,
         )
         for tup in bench.tuples
     ]
@@ -1248,7 +1254,7 @@ def run_campaign(
 
 def tuple_result(
     bench, cfg: MismatchConfig, tup: Tuple, streams, refs, ref_failures, probe_decks, seeds,
-    earlier=None, compare: str = "",
+    earlier=None, compare: str | None = None,
 ) -> dict:
     """Everything the record states for one tuple, with its checks (and, when
     ``earlier`` is an earlier record's evidence for this tuple, against it)."""
@@ -1409,37 +1415,18 @@ def tuple_result(
             ),
         }
     )
+    cmp = None
     if earlier is not None:
         cmp = compare_earlier(earlier, draws, refs, cfg.search_step_s)
         checks.append(
             {
                 "name": f"reproduces_{compare}_{tup.name}",
-                "pass": not cmp["differing"] and not cmp["digests_differ"] and not cmp["now_unresolved"],
-                "detail": (
-                    f"{cmp['n_earlier_resolved']} searches resolved in `{compare}`: {cmp['n_same']} give the same "
-                    f"window within {_ps(cfg.search_step_s)} and the same draw-set digest"
-                    + (
-                        f"; {len(cmp['differing'])} differ: " + "; ".join(
-                            f"seed {x['seed']} {x['direction']} [{_ps(x['earlier'][0], 2)}, {_ps(x['earlier'][1], 2)}] "
-                            f"then [{_ps(x['now'][0], 2)}, {_ps(x['now'][1], 2)}]" for x in cmp["differing"][:8]
-                        )
-                        if cmp["differing"] else ""
-                    )
-                    + (
-                        "; digests differ: " + "; ".join(f"seed {s} {d}" for s, d in cmp["digests_differ"][:8])
-                        if cmp["digests_differ"] else ""
-                    )
-                    + (
-                        f"; {len(cmp['now_unresolved'])} resolved there, not here: "
-                        + "; ".join(f"seed {s} {d}" for s, d in cmp["now_unresolved"][:8])
-                        if cmp["now_unresolved"] else ""
-                    )
-                    + (
-                        f"; {len(cmp['now_resolved'])} not resolved there resolve here: "
-                        + "; ".join(f"seed {s} {d}" for s, d in cmp["now_resolved"][:8])
-                        if cmp["now_resolved"] else ""
-                    )
+                "pass": (
+                    cmp["n_earlier_resolved"] > 0
+                    and cmp["n_same"] == cmp["n_earlier_resolved"]
+                    and not cmp["digests_differ"]
                 ),
+                "detail": _comparison_detail(cmp, cfg.search_step_s, f"`{compare}`", limit=8),
             }
         )
 
@@ -1559,7 +1546,7 @@ def tuple_result(
             "windows": [_stream_record(st) for st in negative],
         },
         "repeats": repeats,
-        "comparison": cmp if earlier is not None else None,
+        "comparison": cmp,
         "summary": {
             "per_direction": per_direction,
             "worst_union": worst,
@@ -1583,19 +1570,72 @@ def _short_outcome(r) -> dict:
     return {k: v for k, v in r.items() if k not in ("probes", "coarse_grid_s")}
 
 
-def load_earlier(experiment_dir: Path, record_id: str):
-    """An earlier mismatch campaign's evidence, by tuple, or ``None`` when
-    its bundle is not under ``corners/``."""
-    path = Path(experiment_dir) / "corners" / record_id / "evidence" / EVIDENCE_NAME
-    if not path.is_file():
-        return None
+def load_earlier(experiment_dir: Path, record_id: str, tuples: list[str]) -> dict:
+    """Read the comparison inputs for every selected tuple before running any decks."""
+    if not record_id or Path(record_id).name != record_id or record_id == "..":
+        raise BenchError(f"--compare-record: expected a record id, got {record_id!r}")
+    path = experiment_dir / "corners" / record_id / "evidence" / EVIDENCE_NAME
+    source = f"--compare-record {record_id}: {path}"
     try:
-        evidence = json.loads(path.read_text())
-    except ValueError:
-        return None
-    if evidence.get("mode") != MODE:
-        return None
-    return {r["tuple"]: r for r in evidence.get("tuples", []) if "draws" in r}
+        evidence = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise BenchError(f"{source}: evidence file not found") from exc
+    except OSError as exc:
+        raise BenchError(f"{source}: cannot read evidence: {exc}") from exc
+    except ValueError as exc:
+        raise BenchError(f"{source}: invalid JSON: {exc}") from exc
+    if not isinstance(evidence, dict) or evidence.get("mode") != MODE:
+        raise BenchError(f"{source}: not a mismatch record")
+    if evidence.get("record_id") != record_id:
+        raise BenchError(f"{source}: evidence names a different record id: {evidence.get('record_id')!r}")
+    if not isinstance(evidence.get("tuples"), list):
+        raise BenchError(f"{source}: expected an array of tuples")
+
+    selected = {}
+    for row in evidence["tuples"]:
+        name = row.get("tuple") if isinstance(row, dict) else None
+        if not isinstance(name, str):
+            raise BenchError(f"{source}: expected a named tuple")
+        if name in tuples:
+            if name in selected:
+                raise BenchError(f"{source}: duplicate tuple {name}")
+            selected[name] = _earlier_searches(row.get("draws"), f"{source}: {name}")
+    missing = [name for name in tuples if name not in selected]
+    if missing:
+        raise BenchError(f"{source}: missing tuple evidence for {', '.join(missing)}")
+    return selected
+
+
+def _earlier_searches(draws, source: str) -> dict:
+    """Index just the digest and measured window that a comparison consumes."""
+    if not isinstance(draws, list):
+        raise BenchError(f"{source}: expected an array of draws")
+    searches = {}
+    for draw in draws:
+        seed = draw.get("seed") if isinstance(draw, dict) else None
+        if type(seed) is not int:
+            raise BenchError(f"{source}: expected a draw with an integer seed")
+        digest = draw.get("digest")
+        for direction in DIRECTIONS:
+            key = (seed, direction)
+            where = f"{source}: seed {seed} {direction}"
+            if key in searches:
+                raise BenchError(f"{where}: duplicate draw")
+            if direction not in draw:
+                raise BenchError(f"{where}: missing search outcome")
+            result = draw[direction]
+            window = None
+            if result is not None:
+                if not isinstance(result, dict) or not isinstance(result.get("resolved"), bool):
+                    raise BenchError(f"{where}: invalid search outcome")
+                if result["resolved"]:
+                    window = [result.get("last_clean_capture_offset_s"), result.get("first_clean_hold_offset_s")]
+                    if not all(type(v) in (int, float) and math.isfinite(v) for v in window):
+                        raise BenchError(f"{where}: resolved search lacks finite window bounds")
+                    if not isinstance(digest, str) or not digest:
+                        raise BenchError(f"{where}: resolved search lacks a draw-set digest")
+            searches[key] = (digest, window)
+    return searches
 
 
 def compare_earlier(earlier: dict, draws, refs: dict, step_s: float) -> dict:
@@ -1603,34 +1643,27 @@ def compare_earlier(earlier: dict, draws, refs: dict, step_s: float) -> dict:
     window of each search both resolved (within ``step_s``), the digest of
     each draw both listed, the searches resolved there but not here, and the
     ones not resolved there that resolve here."""
-    before = {}
-    for d in earlier["draws"]:
-        for direction in DIRECTIONS:
-            r = d.get(direction)
-            before[(d["seed"], direction)] = (d.get("digest"), r)
     same, differing, digests_differ, now_unresolved, now_resolved = 0, [], [], [], []
     n_earlier = 0
     for st in draws:
-        digest, r = before.get((st.seed, st.direction), (None, None))
-        if digest:
-            now = refs.get(reference_group(DRAW, st.seed), {}).get("digest")
-            if now and now != digest:
-                digests_differ.append((st.seed, st.direction))
-        if not (r and r.get("resolved")):
+        digest, was = earlier.get((st.seed, st.direction), (None, None))
+        now = refs.get(reference_group(DRAW, st.seed), {}).get("digest")
+        if digest and digest != now:
+            digests_differ.append((st.seed, st.direction))
+        if was is None:
             if st.search.resolved:
                 now_resolved.append((st.seed, st.direction))
             continue
         n_earlier += 1
-        was = [r["last_clean_capture_offset_s"], r["first_clean_hold_offset_s"]]
         if not st.search.resolved:
             now_unresolved.append((st.seed, st.direction))
             continue
         s = st.search.result()
         is_now = [s["last_clean_capture_offset_s"], s["first_clean_hold_offset_s"]]
-        if all(within_step(a, b, step_s) for a, b in zip(was, is_now)):
-            same += 1
-        else:
+        if not all(within_step(a, b, step_s) for a, b in zip(was, is_now)):
             differing.append({"seed": st.seed, "direction": st.direction, "earlier": was, "now": is_now})
+        elif digest == now:
+            same += 1
     return {
         "n_earlier_resolved": n_earlier,
         "n_same": same,
@@ -1639,6 +1672,33 @@ def compare_earlier(earlier: dict, draws, refs: dict, step_s: float) -> dict:
         "now_unresolved": now_unresolved,
         "now_resolved": now_resolved,
     }
+
+
+def _comparison_detail(cmp: dict, step_s: float, baseline: str, limit: int | None = None) -> str:
+    n = cmp["n_earlier_resolved"]
+    if n:
+        summary = (
+            f"{n} searches resolved in {baseline}: {cmp['n_same']} give the same "
+            f"window within {_ps(step_s)} and the same draw-set digest"
+        )
+    else:
+        summary = f"no resolved search in {baseline} for the selected seeds"
+    parts = [summary]
+    if cmp["differing"]:
+        windows = (
+            f"seed {x['seed']} {x['direction']} [{_ps(x['earlier'][0], 2)}, {_ps(x['earlier'][1], 2)}] "
+            f"then [{_ps(x['now'][0], 2)}, {_ps(x['now'][1], 2)}]" for x in cmp["differing"][:limit]
+        )
+        parts.append(f"{len(cmp['differing'])} differ: " + "; ".join(windows))
+    for pairs, label in (
+        (cmp["digests_differ"], "digests differ"),
+        (cmp["now_unresolved"], "resolved there, not here"),
+        (cmp["now_resolved"], "not resolved there resolve here"),
+    ):
+        if pairs:
+            searches = "; ".join(f"seed {seed} {direction}" for seed, direction in pairs[:limit])
+            parts.append(f"{len(pairs)} {label}: {searches}")
+    return "; ".join(parts)
 
 
 def _control_text(r: dict, cfg: MismatchConfig, tup: Tuple, direction: str) -> str:
@@ -1850,9 +1910,9 @@ def render_campaign(
         )
     if campaign.get("compared_with"):
         lines.append(
-            f"- **Compared with**: `{campaign['compared_with']}`, the earlier mismatch "
-            "record of the same seeds; per tuple below, every search both resolved "
-            "side by side"
+            f"- **Compared with**: `{campaign['compared_with']}` for "
+            + ", ".join(f"`{r['tuple']}`" for r in results)
+            + ". Searches are matched by seed and direction."
         )
     lines += [
         f"- **Noise**: {bench_mod.NOISE_NOTE}",
@@ -2114,35 +2174,9 @@ def _tuple_lines(r: dict, cfg: MismatchConfig) -> list[str]:
         )
     )
     cmp = r.get("comparison")
-    if cmp:
-        out.append(
-            f"- **Against the earlier record**: of {cmp['n_earlier_resolved']} searches it resolved here, "
-            f"{cmp['n_same']} give the same window within {_ps(cfg.search_step_s)} and the same digest; "
-            + (
-                f"{len(cmp['differing'])} differ: "
-                + "; ".join(
-                    f"seed {x['seed']} {x['direction']} [{_ps(x['earlier'][0], 2)}, {_ps(x['earlier'][1], 2)}] "
-                    f"then [{_ps(x['now'][0], 2)}, {_ps(x['now'][1], 2)}]" for x in cmp["differing"]
-                )
-                if cmp["differing"] else "none differ"
-            )
-            + "; "
-            + (
-                f"{len(cmp['digests_differ'])} digests differ (" + "; ".join(f"seed {a} {b}" for a, b in cmp["digests_differ"]) + ")"
-                if cmp["digests_differ"] else "every digest agrees"
-            )
-            + "; "
-            + (
-                f"{len(cmp['now_unresolved'])} resolved there are not resolved here ("
-                + "; ".join(f"seed {a} {b}" for a, b in cmp["now_unresolved"]) + ")"
-                if cmp["now_unresolved"] else "every search resolved there resolves here"
-            )
-            + (
-                f"; {len(cmp['now_resolved'])} not resolved there resolve here: "
-                + "; ".join(f"seed {a} {b}" for a, b in cmp["now_resolved"])
-                if cmp["now_resolved"] else ""
-            )
-        )
+    if cmp is not None:
+        detail = _comparison_detail(cmp, cfg.search_step_s, "the earlier record")
+        out.append(f"- **Against the earlier record**: {detail}")
     out += [
         "",
         "| seed | draw-set digest | loaded `T_0` (ps) | window `up` (ps) | `A_s` `up` | "

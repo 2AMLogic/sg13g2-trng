@@ -1781,7 +1781,7 @@ def run_bench(
     max_units_per_job: int | None = None,
     max_concurrent_jobs: int | None = None,
     resume: Path | None = None,
-    compare_record: str = "",
+    compare_record: str | None = None,
 ) -> dict:
     """Run the three phases and return the bench report (see :func:`main`).
 
@@ -1797,7 +1797,7 @@ def run_bench(
     compared with that record's."""
     if resume is not None and not mismatch:
         raise BenchError("--resume requires --mismatch")
-    if compare_record and not mismatch:
+    if compare_record is not None and not mismatch:
         raise BenchError("--compare-record requires --mismatch")
     if mismatch:
         from . import sampler_mismatch
@@ -2405,10 +2405,9 @@ def main(argv: list[str] | None = None) -> int:
                 "--compare-record",
                 dict(
                     metavar="RECORD",
-                    help="mismatch mode: an earlier mismatch record (issue #104) whose "
-                    "evidence sits under corners/; every search both records resolved is "
-                    "compared (the same window within the search step, the same draw-set "
-                    "digest) and every difference listed",
+                    help="compare against mismatch evidence in corners/RECORD for every "
+                    "selected tuple. Missing evidence stops the run before simulation. "
+                    "Reproduction requires a resolved search and matching windows and draw-set digests",
                 ),
             ),
         ),

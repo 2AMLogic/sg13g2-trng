@@ -971,12 +971,15 @@ smallest sizing margin, the minimum over draws of `T_0` / (2 `A_s`) each at
 its own loaded period, and says that it and the widest window do not cover
 the draws with no window.
 
-**Against an earlier record.** `--compare-record ID` names an earlier
-mismatch record whose evidence sits under `corners/<id>/`: every search both
-records resolved is compared (the same window within the search step, the
-same draw-set digest) and every difference, every changed digest and every
-search resolved on one side only is listed, in a `reproduces_<id>_<tuple>`
-check that fails on any difference.
+**Against an earlier record.** With `--compare-record ID`, the harness
+reads the mismatch evidence under `corners/<id>/` for every selected tuple
+before reserving a record or submitting decks. An unreadable bundle or
+missing tuple stops the run with a diagnostic. For each tuple, the
+`reproduces_<id>_<tuple>` check requires at least one earlier resolved
+search among the selected seeds. Each such search must resolve again with
+both window edges within one search step and the same draw-set digest.
+The record lists changed windows and digests, searches that lost resolution,
+and newly resolved searches.
 
 The record states the draw count and seeds, the section loaded per tuple,
 which devices carry mismatch, the search step, the clock-to-Q rule and the

@@ -1139,10 +1139,9 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(check["detail"], "6 searches resolved in `" + first["record_id"] + "`: 6 give the same window within 1.0 ps and the same draw-set digest")
         self.assertEqual(again["campaign"]["compared_with"], first["record_id"])
         text = self._text(again)
-        self.assertIn(f"- **Compared with**: `{first['record_id']}`", text)
-        self.assertIn(f"- **Against the earlier record**: of 6 searches it resolved here, 6 give the same window within 1.0 ps and the same digest; none differ; every digest agrees; every search resolved there resolves here", text)
-        # a second tuple's evidence is absent from the earlier record: nothing to compare
-        self.assertIsNone(mm.load_earlier(self.sim / bench_mod.EXPERIMENT, "nowhere"))
+        self.assertIn(f"- **Compared with**: `{first['record_id']}` for `nominal`.", text)
+        self.assertIn("- **Against the earlier record**: 6 searches resolved in the earlier record: "
+                      "6 give the same window within 1.0 ps and the same draw-set digest", text)
         # an earlier record with one window moved and one digest changed: both listed, the check fails
         path = self.sim / bench_mod.EXPERIMENT / "corners" / first["record_id"] / "evidence" / mm.EVIDENCE_NAME
         evidence = json.loads(path.read_text())
@@ -1155,6 +1154,7 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(third["status"], "fail")
         cmp = third["tuples"][0]["comparison"]
         self.assertEqual(cmp["n_earlier_resolved"], 5)
+        self.assertEqual(cmp["n_same"], 2)
         self.assertEqual([x["seed"] for x in cmp["differing"]], [self.seeds[0]])
         self.assertEqual(cmp["digests_differ"], [(self.seeds[1], "up"), (self.seeds[1], "down")])
         self.assertEqual(cmp["now_resolved"], [(self.seeds[2], "down")])
@@ -1163,6 +1163,66 @@ class CampaignTests(unittest.TestCase):
         for needle in ("1 differ: seed 68001 up", "digests differ: seed 68002 up; seed 68002 down",
                        "1 not resolved there resolve here: seed 68003 down"):
             self.assertIn(needle, check["detail"])
+
+    def test_unusable_comparison_stops_before_simulation_or_record_reservation(self):
+        experiment = self.sim / bench_mod.EXPERIMENT
+        record_id = "20261224-195437-57690b9"
+        bundle = experiment / "corners" / record_id
+        path = bundle / "evidence" / mm.EVIDENCE_NAME
+        path.parent.mkdir(parents=True)
+        nominal = {"tuple": "nominal", "draws": []}
+        evidence = {"record_id": record_id, "mode": mm.MODE, "tuples": [nominal]}
+        up = {"resolved": True, "last_clean_capture_offset_s": 0.0, "first_clean_hold_offset_s": PS}
+        draw = {"seed": self.seeds[0], "up": up, "down": None}
+
+        def with_draws(draws):
+            return dict(evidence, tuples=[dict(nominal, draws=draws)])
+
+        cases = [
+            (None, "not found"),
+            ("{", "invalid JSON"),
+            (dict(evidence, mode="nominal"), "not a mismatch record"),
+            (dict(evidence, tuples=None), "tuples"),
+            (dict(evidence, record_id="another-record"), "different record id"),
+            (dict(evidence, tuples=[nominal, nominal]), "duplicate tuple"),
+            (with_draws(None), "array of draws"),
+            (with_draws([draw]), "draw-set digest"),
+            (with_draws([dict(draw, up={"resolved": True})]), "window bounds"),
+            (evidence, "slow_hot_low"),
+        ]
+        for contents, reason in cases:
+            with self.subTest(reason=reason):
+                if contents is not None:
+                    path.write_text(contents if isinstance(contents, str) else json.dumps(contents))
+                with mock.patch.object(mm.BenchRun, "phase") as phase:
+                    with self.assertRaises(BenchError) as raised:
+                        self._run(tuples="nominal,slow_hot_low", compare_record=record_id)
+                    phase.assert_not_called()
+                self.assertIn(record_id, str(raised.exception))
+                self.assertIn(reason, str(raised.exception))
+                self.assertEqual(list(bundle.parent.iterdir()), [bundle])
+                self.assertFalse((experiment / "records").exists())
+
+    def test_no_earlier_resolved_search_fails_reproduction(self):
+        record_id = "20261224-195437-57690b9"
+        experiment = self.sim / bench_mod.EXPERIMENT
+        path = experiment / "corners" / record_id / "evidence" / mm.EVIDENCE_NAME
+        path.parent.mkdir(parents=True)
+        draws = [
+            {"seed": seed, "up": {"resolved": False}, "down": {"resolved": False}, "digest": None}
+            for seed in self.seeds
+        ]
+        path.write_text(json.dumps({
+            "record_id": record_id, "mode": mm.MODE, "tuples": [{"tuple": "nominal", "draws": draws}]
+        }))
+        report = self._run(tuples="nominal", compare_record=record_id)
+        self.assertEqual(report["status"], "fail")
+        check = next(c for c in report["checks"] if c["name"] == f"reproduces_{record_id}_nominal")
+        self.assertFalse(check["pass"])
+        self.assertIn("no resolved search", check["detail"])
+        text = self._text(report)
+        self.assertIn(f"**FAIL** `reproduces_{record_id}_nominal`", text)
+        self.assertIn("**Against the earlier record**: no resolved search in the earlier record", text)
 
     def test_a_probe_with_another_draw_set_fails_the_consistency_check(self):
         report = self._run(no_write=True, tuples="nominal", run_point=fake_run_point(lost_seed=self.seeds[0]))
