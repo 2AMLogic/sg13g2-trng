@@ -35,8 +35,15 @@ netlists inlined through the ``extra_subckts`` hook and stimulus staged
 under ``frozen/``. By default a multi-deck phase goes to the batch fleet
 as one ``klt sim`` request. On this host, ``--backend local`` runs ngspice
 directly and ``--backend local-parallel`` runs a klt request per phase.
-The record is append-only under
-``sim/sampler-aperture/records/`` with its bundle under ``corners/<id>/``.
+``--max-workers N`` stages a worker limit on every klt request, the fleet's
+included. A fleet worker given no limit runs one ``ngspice`` per physical
+core, and in that pool this bench's ring decks ran tens of times slower
+each than two-wide (record 20261224-221853-2f74c8c: at most 14 s per deck),
+into the per-deck timeout; so a fleet run states its limit.
+``--capacity-wait-s N`` is how long each fleet launch waits out a capacity
+refusal before the run fails (``klt_request``'s 600 s default). The record
+is append-only under ``sim/sampler-aperture/records/`` with its bundle
+under ``corners/<id>/``.
 The run itself, from the resolved toolchain to the written record, is
 ``jitter_energy.BenchRun``, which the jitter-energy bench runs on too.
 
@@ -1768,6 +1775,21 @@ def tuple_result(
     }
 
 
+def check_max_workers(backend, max_workers) -> None:
+    """Refuse a ``--max-workers`` that no klt request could carry; both of
+    the bench's modes stage it on the fleet's pool or a local-parallel one."""
+    if max_workers is not None and (
+        backend == klt_request.LOCAL
+        or isinstance(max_workers, bool)
+        or not isinstance(max_workers, int)
+        or max_workers < 1
+    ):
+        raise BenchError(
+            "--max-workers stages a worker limit on a klt request: it needs "
+            "--backend batch or local-parallel, and a positive integer"
+        )
+
+
 def run_bench(
     sim_dir: Path | None = None,
     workdir: Path | None = None,
@@ -1790,6 +1812,7 @@ def run_bench(
     draws: int | None = None,
     max_units_per_job: int | None = None,
     max_concurrent_jobs: int | None = None,
+    capacity_wait_s: float | None = None,
     resume: Path | None = None,
     compare_record: str | None = None,
 ) -> dict:
@@ -1797,14 +1820,26 @@ def run_bench(
 
     ``ring`` is a starved-ring netlist to drive the sampler in place of the
     one ``bench.json`` names (issue #67: a re-sizing candidate).
+    ``max_workers`` is staged on every klt request and ``capacity_wait_s``
+    is how long each fleet launch waits out a capacity refusal before the
+    run fails (``klt_request``'s default when ``None``).
 
     ``mismatch`` runs the bench's mismatch mode instead (issue #68,
     :mod:`harness.sampler_mismatch`), with ``draws`` draws per tuple in
     place of ``bench.json``'s ``mismatch.draws``, its fleet rounds split
     into jobs of at most ``max_units_per_job`` decks, -- ``resume``, the
     scratch workspace of an earlier run -- its finished rounds replayed, and
-    -- ``compare``, an earlier mismatch record's id -- its resolved searches
-    compared with that record's."""
+    -- ``compare_record``, an earlier mismatch record's id -- its resolved
+    searches compared with that record's."""
+    if capacity_wait_s is not None and (
+        isinstance(capacity_wait_s, bool)
+        or not isinstance(capacity_wait_s, (int, float))
+        or not math.isfinite(capacity_wait_s)
+        or capacity_wait_s < 0
+    ):
+        raise BenchError(
+            f"capacity_wait_s must be a non-negative number of seconds, got {capacity_wait_s!r}"
+        )
     if resume is not None and not mismatch:
         raise BenchError("--resume requires --mismatch")
     if compare_record is not None and not mismatch:
@@ -1831,18 +1866,13 @@ def run_bench(
             draws=draws,
             max_units_per_job=max_units_per_job,
             max_concurrent_jobs=max_concurrent_jobs,
+            capacity_wait_s=capacity_wait_s,
             resume=resume,
             compare=compare_record,
         )
 
     def tune(bench):
-        if max_workers is not None and (
-            backend != klt_request.LOCAL_PARALLEL
-            or isinstance(max_workers, bool)
-            or not isinstance(max_workers, int)
-            or max_workers < 1
-        ):
-            raise BenchError("--max-workers requires --backend local-parallel and a positive integer")
+        check_max_workers(backend, max_workers)
         if ring is not None:
             netlist = Path(ring).resolve()
             if not netlist.is_file():
@@ -1873,6 +1903,7 @@ def run_bench(
         max_workers=max_workers,
         max_units_per_job=max_units_per_job,
         max_concurrent_jobs=max_concurrent_jobs,
+        capacity_wait_s=capacity_wait_s,
         supersedes=supersedes,
         allow_toolchain_drift=allow_toolchain_drift,
         which=which,
@@ -2363,7 +2394,23 @@ def main(argv: list[str] | None = None) -> int:
         timeout_s=DEFAULT_TIMEOUT_S,
         backends=("auto", "local", klt_request.LOCAL_PARALLEL, "batch"),
         options=(
-            ("--max-workers", dict(type=int, help="worker limit for local-parallel")),
+            (
+                "--max-workers",
+                dict(
+                    type=int,
+                    help="worker limit staged on every klt request: the fleet's batch pool "
+                    "or the local-parallel one",
+                ),
+            ),
+            (
+                "--capacity-wait-s",
+                dict(
+                    type=float,
+                    default=None,
+                    help="seconds each fleet launch waits out a capacity refusal "
+                    "(default 600)",
+                ),
+            ),
             (
                 "--ring",
                 dict(default=None, help="a starved-ring netlist to drive the sampler in place "

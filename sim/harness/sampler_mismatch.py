@@ -925,6 +925,7 @@ def run_campaign(
     draws: int | None = None,
     max_units_per_job: int | None = None,
     max_concurrent_jobs: int | None = None,
+    capacity_wait_s: float | None = None,
     resume: Path | None = None,
     compare: str | None = None,
 ) -> dict:
@@ -942,13 +943,7 @@ def run_campaign(
     requested = draws
 
     def tune(bench):
-        if max_workers is not None and (
-            backend != klt_request.LOCAL_PARALLEL
-            or isinstance(max_workers, bool)
-            or not isinstance(max_workers, int)
-            or max_workers < 1
-        ):
-            raise BenchError("--max-workers requires --backend local-parallel and a positive integer")
+        bench_mod.check_max_workers(backend, max_workers)
         for name, value in (
             ("--max-units-per-job", max_units_per_job),
             ("--max-concurrent-jobs", max_concurrent_jobs),
@@ -987,6 +982,7 @@ def run_campaign(
         max_workers=max_workers,
         max_units_per_job=max_units_per_job,
         max_concurrent_jobs=max_concurrent_jobs,
+        capacity_wait_s=capacity_wait_s,
         supersedes=supersedes,
         allow_toolchain_drift=allow_toolchain_drift,
         which=which,
