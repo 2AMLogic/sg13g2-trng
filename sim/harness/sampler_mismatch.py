@@ -42,9 +42,9 @@ submission for every stream, so the searches advance together.
 
 Per tuple and direction the resolved draws' window positions and widths are
 fitted with a normal (:func:`normal_fit`): mean and sigma with confidence
-intervals and a check of the tail, with the draws at the limit entering as a
-lower bound on sigma.  With ``--compare-record`` every search both this
-campaign and an earlier record resolved is compared (:func:`compare_earlier`).
+intervals and a check of the tail. Draws at the limit are counted separately.
+With ``--compare-record`` every search both campaigns resolved is compared
+(:func:`compare_earlier`).
 
 Draws whose output never settles or whose search ends any other way are
 counted and listed in the record, never dropped.  The record says it is
@@ -139,38 +139,30 @@ SUBSET_REASON = (
     "or rate claim are out of scope"
 )
 RESOLUTION_RULE = (
-    "per draw and direction: the nominal clock-to-Q is the fastest new-value "
-    "capture of the draw's coarse round that is verified at Q, and the resolution "
+    "per draw and direction: the nominal clock-to-Q is the fastest verified new-value "
+    "capture in the first round that has one, and the resolution "
     f"limit is {CLK_TO_Q_DEGRADATION:g} x that; a capture is resolved when the "
     "slave storage node has entered and stays within 0.1 of VDD of its final rail "
     "within the limit and the loaded Q pin toggled to the new rail or stayed in "
     "the old rail's band. Anything else at a probed offset is inside the window."
 )
 SEARCH_LIMIT_NOTE = (
-    "a search whose coarse grid holds no clean capture (the setup edge lies below "
-    "it) or no clean hold (the hold edge lies above it) follows the window: each "
-    "widening round extends the grid at the coarse step in that direction by twice "
-    "the previous reach, starting at `prior_s`, up to a stated limit of the loaded "
-    "half-period less the slew of the neighbouring ring edge of the other kind "
-    "(`T_0` / 2 - slew; about 150 ps for `down` and 400 ps for `up` nominal, 310 "
-    "and 710 ps slow hot, 80 and 250 ps fast cold), beyond which that edge meets "
-    "the sampling clock and a capture is no longer attributable to the intended "
-    "edge; the limit is symmetric about the data edge. A search still without an "
-    "edge at the limit is reported as having reached the limit and counted, never "
-    "dropped"
+    "each widening round extends the missing plateau's side by twice the previous reach, "
+    "starting at `prior_s`. The symmetric limit is the shorter distance from the selected "
+    "reference crossing to its previous or next opposite crossing, less the opposite edge's "
+    "10–90 % slew. The export window also caps the reach, allowing for the permitted edge "
+    "shift, the export timing tolerance and a sample step. Every probe, including the "
+    "initial grid, lies inside the limit. A search still missing a plateau at the last "
+    "admissible fine-grid point is counted at the limit"
 )
 FIT_NOTE = (
-    "The fit is a normal to the resolved draws' window positions (centre, measured) "
-    "and widths: mean and sigma with 95 % confidence intervals (Student's t for the "
-    "mean, chi-square for sigma). Tail check: the largest |z| and the probability "
-    "that a normal sample of this size goes that far, the draws beyond the fitted 2 "
-    "and 3 sigma against the normal's expectation, the excess kurtosis against its "
-    "large-sample standard error, and Lilliefors' Kolmogorov-Smirnov statistic "
-    "against its 5 % critical value. A draw that reached the search limit has no "
-    "measured window; its position is known only to lie beyond the limit, so it "
-    "enters the fit only as that limit value, and the sigma over both is reported "
-    "as a lower bound on the population's sigma (the resolved draws alone would "
-    "bias it low). Its width is unknown and enters nothing."
+    "Only resolved draws contribute a measured centre and width. The normal fit gives their "
+    "mean and sample sigma with model-based 95 % intervals (Student's t for the mean, "
+    "chi-square for sigma). A search at the limit leaves an edge unbracketed, so its centre "
+    "and width are unknown. Counts include these searches. The fit describes the resolved "
+    "subset only and gives no bound on the full population's spread. The position tail "
+    "summary gives the largest fitted |z|, counts beyond two and three sigma, and excess "
+    "kurtosis. Lilliefors' two-sided statistic checks overall normality."
 )
 
 
@@ -258,8 +250,9 @@ class WindowSearch:
 
     Probes sit at nominal offsets on the ``search_step_s`` grid.  The first
     round probes the coarse grid (:func:`coarse_search_offsets`), which
-    reaches ``prior_s`` beyond the control record's boundaries; the fastest
-    new-value capture of that round sets the resolution limit.  When the
+    extends ``prior_s`` beyond the control record's boundaries, clipped to
+    the search limits. The first round with verified new-value captures
+    sets the clock-to-Q limit from the fastest of them.  When the
     coarse grid holds no clean capture the setup edge lies below it, and
     when it holds no clean hold the hold edge lies above it: given the
     offsets the search may reach (``limit_lo_s`` to ``limit_hi_s``, the
@@ -293,11 +286,26 @@ class WindowSearch:
             raise ValueError("a search takes both limits or neither")
         self.new_bit = new_bit
         self.step = search_step_s
-        self.prior_s = prior_s
-        self.coarse_step = coarse_step_s
-        self.coarse = coarse_search_offsets(
-            control_lo_s, control_hi_s, prior_s, coarse_step_s, search_step_s
-        )
+        # Bounds, strides and reach use integer multiples of the fine step.
+        self.stride = round(coarse_step_s / search_step_s)
+        self.initial_reach = round(prior_s / search_step_s)
+        coarse = coarse_search_offsets(control_lo_s, control_hi_s, prior_s, coarse_step_s, search_step_s)
+        self.limit_lo_s = limit_lo_s
+        self.limit_hi_s = limit_hi_s
+        self.bounds = None
+        if limit_lo_s is not None:
+            # Round inward on the fine grid. Compare in seconds so a floating
+            # point division at an exact multiple cannot lose an endpoint.
+            lo, hi = round(limit_lo_s / self.step), round(limit_hi_s / self.step)
+            if lo * self.step < limit_lo_s:
+                lo += 1
+            if hi * self.step > limit_hi_s:
+                hi -= 1
+            if lo > hi:
+                raise ValueError("no search-grid point within the limits")
+            self.bounds = (lo, hi)
+            coarse = sorted({min(hi, max(lo, round(off / self.step))) * self.step for off in coarse})
+        self.coarse = coarse
         self.probes: dict[float, Point] = {}
         self.nominal_clk_to_q_s: float | None = None
         self.limit_s: float | None = None
@@ -308,21 +316,7 @@ class WindowSearch:
         self.failure = ""
         #: The offsets the current round still expects (judged once all in).
         self.pending: set[float] = set(self.coarse)
-        self.next_widen: list[float] = []
-        #: The coarse lattice in search steps: ``first_k + k * unit``.  The
-        #: coarse grid is ``k = 0 .. span``; widening extends the span.
-        self.unit = max(1, round(coarse_step_s / search_step_s))
-        self.first_k = round(self.coarse[0] / search_step_s)
-        self.span = (0, round((self.coarse[-1] - self.coarse[0]) / search_step_s) // self.unit)
-        #: The lowest and highest lattice indices a probe may take, from the
-        #: limits (``None``: unbounded, which also means no widening).
-        self.bound = (
-            None if limit_lo_s is None else math.ceil((limit_lo_s / search_step_s - self.first_k) / self.unit - 1e-9),
-            None if limit_hi_s is None else math.floor((limit_hi_s / search_step_s - self.first_k) / self.unit + 1e-9),
-        )
-        self.limit_lo_s = limit_lo_s
-        self.limit_hi_s = limit_hi_s
-        self.widen_rounds = 0
+        self.unbracketed_edge: str | None = None
         self.widened: list[list[float]] = []
 
     @property
@@ -341,44 +335,32 @@ class WindowSearch:
         self.status = "not bracketed"
         self.failure = reason
 
-    def _offset(self, k: int) -> float:
-        return (self.first_k + k * self.unit) * self.step
-
     def max_widen_rounds(self) -> int:
-        """Widening rounds this search could take before its grid reaches
-        the limit in both directions (0 without limits)."""
-        if self.bound[0] is None:
+        """Conservative cap even when both sides of the initial grid need widening."""
+        if self.bounds is None:
             return 0
-        n0 = max(1, round(self.prior_s / self.coarse_step))
-        need = max(self.span[0] - self.bound[0], self.bound[1] - self.span[1], 0)
-        if need == 0:
-            return 0
-        return math.ceil(math.log2(need / n0 + 1))
+        left = round(self.coarse[0] / self.step) - self.bounds[0]
+        right = self.bounds[1] - round(self.coarse[-1] / self.step)
+        return sum(math.ceil(math.log2(1 + gap / self.initial_reach)) for gap in (left, right))
 
     def next_offsets(self) -> list[float]:
         """The nominal offsets the next round must probe: the coarse grid,
         a widening round's extension, then the midpoint of every bracket
         wider than the step."""
         if self.status == "coarse":
-            out = [o for o in self.coarse if o not in self.probes]
+            out = self.coarse
         elif self.status == "widen":
-            out = list(self.next_widen)
+            out = self.widened[-1]
         elif self.status == "bisect" and self.setup_bracket is not None:
             out = set()
             for lo, hi in (self.setup_bracket, self.hold_bracket):
-                if hi - lo > self.step + 1e-15:
-                    out.add(self._mid(lo, hi))
-            out = sorted(out)
+                first, last = round(lo / self.step), round(hi / self.step)
+                if last - first > 1:
+                    out.add(((first + last) // 2) * self.step)
         else:
             return []
         self.pending = {o for o in out if o not in self.probes}
         return sorted(self.pending)
-
-    def _mid(self, lo: float, hi: float) -> float:
-        """The grid point nearest below the bracket's midpoint."""
-        first = round(lo / self.step)
-        steps = math.floor((round(hi / self.step) - first) / 2)
-        return (first + max(1, steps)) * self.step
 
     def add(self, point: Point) -> None:
         """Record a probed offset (the point's ``nominal_offset_s``) and
@@ -390,56 +372,35 @@ class WindowSearch:
         if not self.done:
             self._judge()
 
-    def _widen(self, down: bool, up: bool) -> bool:
-        """Extend the lattice ``down`` and/or ``up`` by this round's reach,
-        clipped to the limits; ``False`` when the limit leaves nothing to
-        probe in the wanted direction."""
-        reach = max(1, round(self.prior_s / self.coarse_step)) * WIDEN_GROWTH**self.widen_rounds
-        lo, hi = self.span
-        want_lo = lo - reach if down else lo
-        want_hi = hi + reach if up else hi
-        new_lo = want_lo if self.bound[0] is None else max(want_lo, self.bound[0])
-        new_hi = want_hi if self.bound[1] is None else min(want_hi, self.bound[1])
-        new_lo, new_hi = min(new_lo, lo), max(new_hi, hi)
-        offsets = [self._offset(k) for k in range(new_lo, new_hi + 1) if k < lo or k > hi]
-        if not offsets:
-            return False
-        self.span = (new_lo, new_hi)
-        self.widen_rounds += 1
+    def _edge_beyond(self, which: str) -> None:
+        """Widen the missing plateau's side, including its last fine-grid point."""
+        setup = which == "setup"
+        plateau = "capture of the new value" if setup else "hold of the old value"
+        missing = f"no clean {plateau} within the resolution limit at any probed offset"
+        if self.bounds is None:
+            self.fail(f"{missing}: the {which} edge lies {'below' if setup else 'above'} the grid")
+            return
+
+        outer = min(self.probes) if setup else max(self.probes)
+        start = round(outer / self.step)
+        bound = self.bounds[0] if setup else self.bounds[1]
+        if start == bound:
+            self.status = "at_limit"
+            self.unbracketed_edge = which
+            self.failure = f"{missing}: {which} unbracketed at the last admissible probe ({_ps(outer)})"
+            return
+
+        sign = -1 if setup else 1
+        reach = self.initial_reach * WIDEN_GROWTH**len(self.widened)
+        end = start + sign * min(reach, abs(bound - start))
+        # Always include the end, even if the limit cuts across a coarse interval.
+        stride = sign * self.stride
+        indices = list(range(start + stride, end, stride))
+        indices.append(end)
+        offsets = sorted(k * self.step for k in indices)
         self.widened.append(offsets)
-        self.next_widen = offsets
         self.pending = set(offsets)
         self.status = "widen"
-        return True
-
-    def _edge_beyond(self, which: str) -> None:
-        """No clean capture (``setup``) or no clean hold (``hold``) anywhere
-        in the grid: follow the window if the limit leaves room, else end at
-        the limit."""
-        setup = which == "setup"
-        if setup:
-            room = self.bound[0] is not None and self.span[0] > self.bound[0]
-        else:
-            room = self.bound[1] is not None and self.span[1] < self.bound[1]
-        if room:
-            self._widen(down=setup, up=not setup)
-            return
-        if self.bound[0] is None:
-            edge = f"the {which} edge lies {'below' if setup else 'above'} the grid"
-            self.status = "not bracketed"
-        else:
-            edge = (
-                f"the setup edge lies below the stated limit ({bench_mod._ps(self.limit_lo_s, 0)}): every "
-                "probed offset down to it holds the old value"
-                if setup
-                else f"the hold edge lies above the stated limit ({bench_mod._ps(self.limit_hi_s, 0)}): every "
-                "probed offset up to it captures the new value"
-            )
-            self.status = "at_limit"
-        self.failure = (
-            f"no clean {'capture of the new value' if setup else 'hold of the old value'} "
-            f"within the resolution limit at any probed offset: {edge}"
-        )
 
     def _judge(self) -> None:
         new = self.new_bit
@@ -449,20 +410,19 @@ class WindowSearch:
                 for p in self.probes.values()
                 if p.captured_bit == new and p.q_valid
             ]
-            if not captures:
+            if captures:
+                self.nominal_clk_to_q_s = min(captures)
+                self.limit_s = CLK_TO_Q_DEGRADATION * self.nominal_clk_to_q_s
+            elif self.bounds and round(min(self.probes) / self.step) > self.bounds[0]:
+                # Without a timing reference, a slow old-value response can
+                # still be inside the window. Seek a new-value capture first.
                 if any(p.captured_bit == 1 - new and p.q_valid for p in self.probes.values()):
                     self._edge_beyond("setup")
-                else:
-                    self.fail(
-                        "the output never settles to a bit verified at Q at any probed "
-                        "offset (no capture of either value)"
-                    )
-                return
-            self.nominal_clk_to_q_s = min(captures)
-            self.limit_s = CLK_TO_Q_DEGRADATION * self.nominal_clk_to_q_s
+                    return
         classes = {}
         for off, p in self.probes.items():
-            if p.captured_bit is None or not p.q_valid or p.clk_to_q_s > self.limit_s:
+            slow = self.limit_s is not None and p.clk_to_q_s is not None and p.clk_to_q_s > self.limit_s
+            if p.captured_bit is None or not p.q_valid or slow:
                 classes[off] = "inside"
             elif p.captured_bit == new:
                 classes[off] = "new"
@@ -470,31 +430,31 @@ class WindowSearch:
                 classes[off] = "old"
         self.classes = classes
         probed = sorted(classes)
-        new_offs = [o for o in probed if classes[o] == "new"]
-        old_offs = [o for o in probed if classes[o] == "old"]
-        if not new_offs:
-            self._edge_beyond("setup")
-            return
-        if not old_offs:
-            self._edge_beyond("hold")
-            return
-        lo, hi = max(new_offs), min(old_offs)
-        if lo >= hi:
+        # Every observed transition must follow new -> inside -> old,
+        # including when only one of the two plateaus has been seen.
+        order = {"new": 0, "inside": 1, "old": 2}
+        for left, right in zip(probed, probed[1:]):
+            if order[classes[left]] > order[classes[right]]:
+                self.fail(
+                    f"non-monotone: {classes[left]} at {_ps(left)} followed by "
+                    f"{classes[right]} at {_ps(right)}"
+                )
+                return
+        lo = max((o for o in probed if classes[o] == "new"), default=None)
+        hi = min((o for o in probed if classes[o] == "old"), default=None)
+        if lo is None and hi is None:
             self.fail(
-                f"non-monotone: a clean capture at {bench_mod._ps(lo)} lies at or "
-                f"beyond a clean hold at {bench_mod._ps(hi)}"
+                "the output never settles to a bit verified at Q at any probed offset "
+                "(no capture of either value)"
             )
             return
-        below = [o for o in probed if o < lo and classes[o] != "new"]
-        above = [o for o in probed if o > hi and classes[o] != "old"]
-        if below or above:
-            where = "below the last clean capture" if below else "above the first clean hold"
-            self.fail(f"non-monotone: an unresolved offset {where}")
+        if lo is None or hi is None:
+            self._edge_beyond("setup" if lo is None else "hold")
             return
         self.setup_bracket = (lo, min(o for o in probed if o > lo))
         self.hold_bracket = (max(o for o in probed if o < hi), hi)
-        wide = max(self.setup_bracket[1] - lo, hi - self.hold_bracket[0])
-        self.status = "resolved" if wide <= self.step + 1e-15 else "bisect"
+        widest = max(self.setup_bracket[1] - lo, hi - self.hold_bracket[0])
+        self.status = "resolved" if round(widest / self.step) <= 1 else "bisect"
 
     def result(self) -> dict:
         """The search's outcome: the window when resolved, else the reason;
@@ -516,6 +476,7 @@ class WindowSearch:
             "status": self.status,
             "resolved": self.resolved,
             "at_limit": self.at_limit,
+            "unbracketed_edge": self.unbracketed_edge,
             "failure": self.failure,
             "nominal_clk_to_q_s": self.nominal_clk_to_q_s,
             "clk_to_q_limit_s": self.limit_s,
@@ -527,7 +488,7 @@ class WindowSearch:
             ],
             "limit_lo_s": self.limit_lo_s,
             "limit_hi_s": self.limit_hi_s,
-            "widening_rounds": self.widen_rounds,
+            "widening_rounds": len(self.widened),
             "widened_s": [list(o) for o in self.widened],
             "grid_lo_s": min(self.probes) if self.probes else None,
             "grid_hi_s": max(self.probes) if self.probes else None,
@@ -684,46 +645,28 @@ LILLIEFORS_5PCT = 0.886
 CONFIDENCE = 0.95
 
 
-def normal_fit(values, censored=()) -> dict:
-    """Mean and sigma of ``values`` with confidence intervals, and a check
-    of the tail against a normal.
-
-    The mean's interval is Student's t and sigma's the chi-square interval
-    of a normal sample.  The tail check counts how far the sample goes in
-    sigmas (the probability that a normal sample of this size goes that
-    far), how many draws lie beyond the fitted 2 and 3 sigma against the
-    normal's expectation, the excess kurtosis with its large-sample standard
-    error, and Lilliefors' Kolmogorov-Smirnov statistic against its 5 %
-    critical value.  ``censored`` are the positions of draws that reached
-    the search limit: each is placed at the limit it crossed, which is
-    nearer the mean than its true position, so the sigma over ``values`` and
-    those together is a lower bound on the population's sigma, and the
-    record says so.  Nothing is dropped silently.
-    """
+def normal_fit(values) -> dict:
+    """Normal fit and descriptive tail statistics for measured windows only."""
     n = len(values)
-    if n < 2 or n + len(censored) < 2:
-        return {"n": n, "n_censored": len(censored)}
+    if n < 2:
+        return {"n": n}
     mean, sigma = statistics.fmean(values), statistics.stdev(values)
     if sigma == 0.0:
-        # every value the same (widths on a 1 ps grid often are): no spread
-        # to fit a tail to
         return {
             "n": n,
-            "n_censored": len(censored),
             "mean": mean,
             "sigma": 0.0,
             "mean_ci": (mean, mean),
             "sigma_ci": (0.0, 0.0),
             "degenerate": True,
-            "tail_normal_at_5pct": None,
         }
     t = t_quantile(0.5 + CONFIDENCE / 2, n - 1)
     chi_lo, chi_hi = chi2_quantile(0.5 - CONFIDENCE / 2, n - 1), chi2_quantile(0.5 + CONFIDENCE / 2, n - 1)
     z = [(x - mean) / sigma for x in values]
     largest = max(abs(x) for x in z)
-    p_largest = 1.0 - (2.0 * _phi(largest) - 1.0) ** n
+    p_reference = -math.expm1(n * math.log1p(-math.erfc(largest / math.sqrt(2))))
     beyond = {k: sum(1 for x in z if abs(x) > k) for k in (2, 3)}
-    expected = {k: n * (1.0 - (2.0 * _phi(k) - 1.0)) for k in (2, 3)}
+    expected = {k: n * math.erfc(k / math.sqrt(2)) for k in (2, 3)}
     m2 = statistics.fmean((x - mean) ** 2 for x in values)
     m4 = statistics.fmean((x - mean) ** 4 for x in values)
     kurtosis = (n - 1) * ((n + 1) * (m4 / m2**2 - 3.0) + 6.0) / ((n - 2) * (n - 3)) if n > 3 else None
@@ -731,10 +674,9 @@ def normal_fit(values, censored=()) -> dict:
     ks = max(
         max(abs((i + 1) / n - _phi(x)), abs(_phi(x) - i / n)) for i, x in enumerate(ordered)
     )
-    all_values = list(values) + list(censored)
-    out = {
+    critical = LILLIEFORS_5PCT / math.sqrt(n) if n >= 20 else None
+    return {
         "n": n,
-        "n_censored": len(censored),
         "mean": mean,
         "sigma": sigma,
         "mean_ci": (mean - t * sigma / math.sqrt(n), mean + t * sigma / math.sqrt(n)),
@@ -743,18 +685,15 @@ def normal_fit(values, censored=()) -> dict:
             math.sqrt((n - 1) * sigma**2 / chi_lo),
         ),
         "largest_z": largest,
-        "p_largest": p_largest,
+        "p_largest_known_parameters": p_reference,
         "beyond": beyond,
         "expected_beyond": expected,
         "kurtosis": kurtosis,
         "kurtosis_se": math.sqrt(24.0 / n),
         "ks": ks,
-        "ks_critical": LILLIEFORS_5PCT / math.sqrt(n),
+        "ks_critical": critical,
+        "normality_rejected_at_5pct": ks > critical if critical is not None else None,
     }
-    out["tail_normal_at_5pct"] = bool(p_largest >= 0.05 and ks <= out["ks_critical"])
-    if censored:
-        out["sigma_lower_bound_with_censored"] = statistics.stdev(all_values)
-    return out
 
 
 # --------------------------------------------------------------------------
@@ -838,20 +777,16 @@ def reference_jobs(bench, cfg: MismatchConfig, tup: Tuple, seeds, control_seeds,
     return jobs
 
 
-def search_limit_s(t0_loaded_s: float, neighbour_slew_s: float) -> float:
-    """How far from the data edge a probe may go and still capture a value
-    attributable to that edge (issue #104): the ring's loaded half-period
-    less the slew of the neighbouring edge of the other kind (its falling
-    edge for a rising data edge, its rising edge for a falling one).  A
-    clock at the limit sits a whole slew from the neighbour's 50 %
-    crossing.  The data input buffer switches only when the ring node
-    crosses its threshold, within a tenth of the slew of that crossing, so
-    the value the latch sees changes no earlier than about 0.9 slews after
-    the clock; the latch closes within the first hundred to few hundred
-    picoseconds of the clock pin's crossing (every measured setup edge lies
-    within 50 ps of it), so it has closed on the intended edge's value by
-    then.  Never below zero."""
-    return max(0.0, t0_loaded_s / 2.0 - neighbour_slew_s)
+def search_limit_s(data_s: float, opposite_edges, neighbour_slew_s: float, export_reach_s: float) -> float:
+    """Symmetric offset range clear of both opposite crossings and inside the export."""
+    before = max((t for t in opposite_edges if t < data_s), default=None)
+    after = min((t for t in opposite_edges if t > data_s), default=None)
+    if before is None or after is None:
+        raise ApertureError("reference lacks an opposite crossing on each side of the data edge")
+    reach = min(data_s - before, after - data_s) - neighbour_slew_s
+    if reach < 0 or export_reach_s < 0:
+        raise ApertureError("no probe has the required neighbour and waveform clearance")
+    return min(reach, export_reach_s)
 
 
 def read_draw_reference(outcome, bench, tup: Tuple) -> dict:
@@ -865,19 +800,21 @@ def read_draw_reference(outcome, bench, tup: Tuple) -> dict:
     c = bench.checks
     period_spread = (summary["t0_max_s"] - summary["t0_min_s"]) / summary["t0_s"]
     devices = outcome.result.draw_set
+    data = {"up": summary["t_data_s"], "down": summary["falling_edges_s"][edge_index - 1]}
+    # Even the shortest accepted export must contain samples to interpolate
+    # the crossing after any permitted shift from its reference.
+    guard = c["max_edge_shift_s"] + bench_mod.EXPORT_SLACK_S + bench.transient["tstep_s"]
+    export_reach = min(bench.clock["lead_s"], bench.clock["observe_s"]) - guard
     return {
-        "t_data_s": {
-            "up": summary["t_data_s"],
-            "down": summary["falling_edges_s"][edge_index - 1],
-        },
+        "t_data_s": data,
         "t0_loaded_s": summary["t0_s"],
         "period_spread": period_spread,
         "hold_disturbance_v": summary["hold_disturbance_v"],
         "rise_slew_s": summary["rise_slew_s"],
         "fall_slew_s": summary["fall_slew_s"],
         "search_limit_s": {
-            d: search_limit_s(summary["t0_s"], summary["fall_slew_s" if d == "up" else "rise_slew_s"])
-            for d in DIRECTIONS
+            "up": search_limit_s(data["up"], summary["falling_edges_s"], summary["fall_slew_s"], export_reach),
+            "down": search_limit_s(data["down"], summary["rising_edges_s"], summary["rise_slew_s"], export_reach),
         },
         "checks": {
             "ring_reaches_both_rails": (
@@ -898,7 +835,7 @@ def read_draw_reference(outcome, bench, tup: Tuple) -> dict:
 
 def streams_for(bench, cfg: MismatchConfig, tup: Tuple, refs: dict, seeds, control_seeds, repeat_seeds=()):
     """Every search of one tuple, placed by its reference's data edges and
-    bounded by its reference's half-period."""
+    bounded by the neighbouring edges and the exported trace."""
     mm = mm_corner(tup)
     nominal = _corner(tup.corner)
     mm0 = replace(mm, name=f"{mm.name}-mm0")
@@ -1170,7 +1107,10 @@ def run_campaign(
                     st.search.fail(f"a probe deck failed: {job.point.corner_id} is not ok: {o.result.message}")
                     continue
                 try:
-                    point = read_sweep(o, st.tup, job.direction, None, lead, observe)[0]
+                    point = read_sweep(
+                        o, st.tup, job.direction, None, lead, observe,
+                        max_edge_shift_s=bench.checks["max_edge_shift_s"],
+                    )[0]
                 except ApertureError as exc:
                     st.search.fail(f"a probe deck failed: {exc}")
                     continue
@@ -1435,15 +1375,9 @@ def tuple_result(
         res = [st for st in draws if st.direction == d and st.search.resolved]
         found = [{"seed": st.seed, **st.search.result()} for st in res]
         limited = [st for st in draws if st.direction == d and st.search.at_limit]
-        # Each draw has its own limit (its own loaded half-period and slews),
+        # Each draw has its own reference crossing times and slews,
         # so the tuple states the range over every draw searched.
         reaches = [st.search.limit_hi_s for st in draws if st.direction == d and st.search.limit_hi_s is not None]
-        # A draw at the limit crossed one of the grid's ends: its position
-        # lies beyond that end, so that end is the nearest it can be.
-        censored = [
-            st.search.limit_lo_s if "setup edge" in st.search.failure else st.search.limit_hi_s
-            for st in limited
-        ]
         per_direction[d] = {
             "n_resolved": len(found),
             "n_at_limit": len(limited),
@@ -1451,7 +1385,7 @@ def tuple_result(
             "search_limit_s": {"min": min(reaches), "max": max(reaches)} if reaches else None,
             "width": spread([r["aperture_s"] for r in found]),
             "centre": spread([r["centre_measured_s"] for r in found]),
-            "position_fit": normal_fit([r["centre_measured_s"] for r in found], censored),
+            "position_fit": normal_fit([r["centre_measured_s"] for r in found]),
             "width_fit": normal_fit([r["aperture_s"] for r in found]),
             "worst": max(found, key=lambda r: (r["aperture_s"], r["centre_s"])) if found else None,
         }
@@ -1481,48 +1415,33 @@ def tuple_result(
                 "union": union,
             }
         )
-    sized = [
-        (d, d["union"], d["t0_loaded_s"] / (2 * d["union"]["aperture_s"]))
-        for d in draw_list
-        if d["union"] and d["t0_loaded_s"]
-    ]
-    worst = None
-    if sized:
-        draw, union, ratio = max(sized, key=lambda x: (x[1]["aperture_s"], -x[2]))
-        worst = {
+    sized = []
+    for draw in draw_list:
+        union = draw["union"]
+        if union is None:
+            continue
+        ratio = draw["t0_loaded_s"] / (2 * union["aperture_s"])
+        sized.append({
+            **union,
             "seed": draw["seed"],
-            "start_s": union["start_s"],
-            "end_s": union["end_s"],
-            "aperture_s": union["aperture_s"],
             "t0_loaded_s": draw["t0_loaded_s"],
             "ratio": ratio,
             "margin": bench_mod.SIZING_MARGIN,
             "holds": ratio >= bench_mod.SIZING_MARGIN,
-        }
-    smallest = None
-    if sized:
-        draw, union, ratio = min(sized, key=lambda x: (x[2], -x[1]["aperture_s"]))
-        smallest = {
-            "seed": draw["seed"],
-            "start_s": union["start_s"],
-            "end_s": union["end_s"],
-            "aperture_s": union["aperture_s"],
-            "t0_loaded_s": draw["t0_loaded_s"],
-            "ratio": ratio,
-            "margin": bench_mod.SIZING_MARGIN,
-            "holds": ratio >= bench_mod.SIZING_MARGIN,
-        }
+        })
+    worst = max(sized, key=lambda d: (d["aperture_s"], -d["ratio"]), default=None)
+    smallest = min(sized, key=lambda d: (d["ratio"], -d["aperture_s"]), default=None)
+    n_below = sum(not d["holds"] for d in sized)
     without = [d for d in draw_list if not d["union"]]
     checks.append(
         {
             "name": f"worst_window_within_sizing_law_{tup.name}",
-            "pass": bool(worst and worst["holds"]),
+            "pass": bool(smallest and smallest["holds"]),
             "detail": (
-                f"the widest union window of the campaign is seed {worst['seed']}'s "
-                f"[{_ps(worst['start_s'])}, {_ps(worst['end_s'])}], `A_s` {_ps(worst['aperture_s'], 2)}, "
-                f"at that draw's own loaded `T_0` {_ps(worst['t0_loaded_s'], 2)}: `T_0` / (2 `A_s`) = "
-                f"{worst['ratio']:.2f} against margin {worst['margin']:g}"
-                if worst
+                f"minimum `T_0` / (2 `A_s`) = {smallest['ratio']:.3f} at seed {smallest['seed']} "
+                f"(`A_s` {_ps(smallest['aperture_s'], 2)}, loaded `T_0` {_ps(smallest['t0_loaded_s'], 2)}). "
+                f"{n_below} of {len(sized)} draws with a window fall below {smallest['margin']:g}"
+                if smallest
                 else "no draw resolved both directions, so there is no union window"
             ),
         }
@@ -1551,6 +1470,7 @@ def tuple_result(
             "per_direction": per_direction,
             "worst_union": worst,
             "smallest_margin": smallest,
+            "n_below_margin": n_below,
             "n_draws": len(seeds),
             "n_without_window": len(without),
             "without_window": [
@@ -1645,8 +1565,13 @@ def compare_earlier(earlier: dict, draws, refs: dict, step_s: float) -> dict:
     ones not resolved there that resolve here."""
     same, differing, digests_differ, now_unresolved, now_resolved = 0, [], [], [], []
     n_earlier = 0
+    n_first_time = 0
     for st in draws:
-        digest, was = earlier.get((st.seed, st.direction), (None, None))
+        key = (st.seed, st.direction)
+        if key not in earlier:
+            n_first_time += 1
+            continue
+        digest, was = earlier[key]
         now = refs.get(reference_group(DRAW, st.seed), {}).get("digest")
         if digest and digest != now:
             digests_differ.append((st.seed, st.direction))
@@ -1666,6 +1591,7 @@ def compare_earlier(earlier: dict, draws, refs: dict, step_s: float) -> dict:
             same += 1
     return {
         "n_earlier_resolved": n_earlier,
+        "n_first_time": n_first_time,
         "n_same": same,
         "differing": differing,
         "digests_differ": digests_differ,
@@ -1684,6 +1610,8 @@ def _comparison_detail(cmp: dict, step_s: float, baseline: str, limit: int | Non
     else:
         summary = f"no resolved search in {baseline} for the selected seeds"
     parts = [summary]
+    if cmp["n_first_time"]:
+        parts.append(f"{cmp['n_first_time']} first-time searches absent from the baseline")
     if cmp["differing"]:
         windows = (
             f"seed {x['seed']} {x['direction']} [{_ps(x['earlier'][0], 2)}, {_ps(x['earlier'][1], 2)}] "
@@ -1693,7 +1621,7 @@ def _comparison_detail(cmp: dict, step_s: float, baseline: str, limit: int | Non
     for pairs, label in (
         (cmp["digests_differ"], "digests differ"),
         (cmp["now_unresolved"], "resolved there, not here"),
-        (cmp["now_resolved"], "not resolved there resolve here"),
+        (cmp["now_resolved"], "recovered from the baseline"),
     ):
         if pairs:
             searches = "; ".join(f"seed {seed} {direction}" for seed, direction in pairs[:limit])
@@ -1727,7 +1655,10 @@ def _repeats(by, refs: dict, step_s: float) -> list[dict]:
             a, b = own.get(d), again.get(d)
             # a repeat that reaches the limit reproduces its draw when the
             # draw reached the same limit at the same edge
-            same_limit = bool(a and b and a.get("at_limit") and b.get("at_limit") and a["failure"] == b["failure"])
+            same_limit = False
+            if a and b and a["at_limit"] and b["at_limit"]:
+                endpoint = "grid_lo_s" if a["unbracketed_edge"] == "setup" else "grid_hi_s"
+                same_limit = a["unbracketed_edge"] == b["unbracketed_edge"] and a[endpoint] == b[endpoint]
             same = (
                 same_limit
                 or bool(
@@ -1887,7 +1818,7 @@ def render_campaign(
         f"- **Search**: a bracketing search per draw and data direction on a "
         f"{_ps(cfg.search_step_s, 0)} grid: one round at {_ps(cfg.coarse_step_s, 0)} from "
         f"{_ps(cfg.prior_s, 0)} below the control record's last clean capture to at least "
-        f"{_ps(cfg.prior_s, 0)} above its first clean hold, then one halving of each edge's "
+        f"{_ps(cfg.prior_s, 0)} above its first clean hold, clipped to the search limits, then one halving of each edge's "
         f"bracket per round until both are one step wide. The control record is "
         f"`{cfg.control_record}`; its windows are where every search starts. A search "
         "that does not bracket follows the window (issue #104): " + SEARCH_LIMIT_NOTE
@@ -1923,7 +1854,7 @@ def render_campaign(
         "| Tuple | section | draws | control vs record (ps) | `up` width min / median / max (ps) | "
         "`up` centre min / max (ps) | `down` width min / median / max (ps) | `down` centre min / max (ps) | "
         "worst union `A_s` (ps) | worst seed | smallest `T_0` / (2 `A_s`) | vs margin 1.5 | "
-        "search limit (ps) | at limit | not resolved |",
+        "maximum search limit (ps) | at limit | not resolved |",
         "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
@@ -1996,7 +1927,7 @@ def _plain(r: dict) -> Tuple:
 
 def _fit_line(name: str, f: dict) -> str:
     """``name: mean a ps (95 % CI l to u), sigma s ps (95 % CI l to u)``."""
-    if not f or not f.get("n"):
+    if not f or f.get("n", 0) < 2:
         return f"{name}: n/a (fewer than two resolved draws)"
     if f.get("degenerate"):
         return f"{name} mean {_ps(f['mean'])}, sigma 0 (every resolved draw the same)"
@@ -2008,27 +1939,24 @@ def _fit_line(name: str, f: dict) -> str:
 
 
 def _tail_line(f: dict) -> str:
-    if not f or not f.get("n"):
-        return "n/a"
+    if not f or f.get("n", 0) < 2:
+        return "n/a (fewer than two resolved draws)"
     if f.get("degenerate"):
         return "every resolved draw at the same position; no tail to check"
     b, e = f["beyond"], f["expected_beyond"]
     text = (
-        f"largest |z| {f['largest_z']:.2f}, which a normal sample of {f['n']} reaches with "
-        f"probability {f['p_largest']:.2f}; beyond the fitted 2 sigma {b[2]} draws against "
-        f"{e[2]:.1f} expected, beyond 3 sigma {b[3]} against {e[3]:.1f}; excess kurtosis "
+        f"largest |z| {f['largest_z']:.2f} using the fitted mean and sigma. For {f['n']} independent "
+        f"standard normals with known parameters, the probability of reaching that threshold is "
+        f"{f['p_largest_known_parameters']:.2g}. Counts beyond two and three fitted sigma are {b[2]} and {b[3]} "
+        f"(known-parameter normal expectations {e[2]:.1f} and {e[3]:.1f}). Excess kurtosis "
     )
-    text += "n/a" if f["kurtosis"] is None else f"{f['kurtosis']:+.2f} against a standard error {f['kurtosis_se']:.2f}"
-    text += (
-        f"; Lilliefors D {f['ks']:.3f} against {f['ks_critical']:.3f} at 5 %: the tail is "
-        + ("consistent with" if f["tail_normal_at_5pct"] else "**heavier than")
-        + " a normal's at 5 %"
-    )
-    if f.get("sigma_lower_bound_with_censored") is not None:
-        text += (
-            f"; with the {f['n_censored']} draw(s) at the limit placed at the limit, sigma "
-            f"is at least {_ps(f['sigma_lower_bound_with_censored'])}"
-        )
+    text += "n/a" if f["kurtosis"] is None else f"{f['kurtosis']:+.2f} (standard error {f['kurtosis_se']:.2f})"
+    text += f". Lilliefors D {f['ks']:.3f}"
+    if f["ks_critical"] is None:
+        text += " (fewer than 20 draws for the asymptotic normality check)"
+    else:
+        verdict = "rejects" if f["normality_rejected_at_5pct"] else "does not reject"
+        text += f" against the approximate 5 % critical value {f['ks_critical']:.3f}. The test {verdict} normality"
     return text
 
 
@@ -2047,7 +1975,7 @@ def _outcome_text(r) -> str:
     if r["resolved"]:
         return _window_cell(r)
     if r.get("at_limit"):
-        return f"at limit ({'setup' if 'setup edge' in r['failure'] else 'hold'} edge beyond {_ps(r['limit_lo_s'] if 'setup edge' in r['failure'] else r['limit_hi_s'], 0)})"
+        return f"at limit ({r['unbracketed_edge']} unbracketed)"
     return "not resolved"
 
 
@@ -2096,14 +2024,14 @@ def _tuple_lines(r: dict, cfg: MismatchConfig) -> list[str]:
     out.append(
         "- **Search limit**: "
         + (
-            "each draw's own loaded half-period less the slew of its neighbouring ring edge of the other kind, "
+            "per-draw clearance to the nearer opposite crossing and the export boundary: "
             + ", ".join(
                 f"`{d}` window positions searched within {_limit_range(x)} of the data edge"
                 for d, x in limits.items()
                 if x
             )
             if any(limits.values())
-            else "none (every search stayed inside its coarse grid)"
+            else "unavailable (no usable draw reference)"
         )
     )
     for d in DIRECTIONS:
@@ -2123,7 +2051,10 @@ def _tuple_lines(r: dict, cfg: MismatchConfig) -> list[str]:
             out.append(f"- **Fit `{d}`**: " + _fit_line("position", x["position_fit"]) + "; " + _fit_line("width", x["width_fit"]))
             out.append(f"- **Tail `{d}`** (position): " + _tail_line(x["position_fit"]))
         else:
-            out.append(f"- **Spread `{d}`**: no draw resolved")
+            out.append(
+                f"- **Spread `{d}`**: no draw resolved ({x['n_at_limit']} at the limit, "
+                f"{x['n_unresolved']} not resolved)"
+            )
     limited = [
         f"seed {d['seed']} {direction}: {d[direction]['failure']}"
         for d in r["draws"]
@@ -2161,8 +2092,8 @@ def _tuple_lines(r: dict, cfg: MismatchConfig) -> list[str]:
             f"(`A_s` {_ps(worst['aperture_s'], 2)}, `T_0` / (2 `A_s`) = {worst['ratio']:.2f}); the smallest "
             f"margin is seed {smallest['seed']}'s ({_ps(smallest['aperture_s'], 2)}, at its own loaded "
             f"`T_0` {_ps(smallest['t0_loaded_s'], 2)}: `T_0` / (2 `A_s`) = {smallest['ratio']:.2f}) against "
-            f"margin {smallest['margin']:g}, so the law {'holds' if smallest['holds'] else 'fails'} at every "
-            f"draw with a window. {s['n_without_window']} draw(s) have no window"
+            f"margin {smallest['margin']:g}. {s['n_below_margin']} of {s['n_draws'] - s['n_without_window']} "
+            f"draws with a window fall below the margin. {s['n_without_window']} draw(s) have no window"
             + (
                 " (" + ", ".join(f"{x['seed']}" for x in s["without_window"]) + ")"
                 if s["n_without_window"]
@@ -2235,7 +2166,9 @@ def format_campaign(report: dict) -> str:
             )
             for d in DIRECTIONS:
                 f = s[d]["position_fit"]
-                if f.get("n"):
+                if f["n"] < 2:
+                    lines.append(f"  {r['tuple']:<16} {d}: position sigma n/a (fewer than two resolved draws)")
+                else:
                     lines.append(
                         f"  {r['tuple']:<16} {d}: position sigma {_ps(f['sigma'])} "
                         f"(95 % CI {_ps(f['sigma_ci'][0])} to {_ps(f['sigma_ci'][1])})"

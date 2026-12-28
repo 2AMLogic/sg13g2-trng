@@ -123,14 +123,12 @@ How those draws are followed is now decided in the bench
 ([issue #104](https://github.com/2AMLogic/sg13g2-trng/issues/104),
 [`sim/harness/README.md`](../../sim/harness/README.md)): a search whose grid
 holds no clean capture or no clean hold widens in that direction until it
-brackets, up to a stated limit of the loaded half-period less the
-neighbouring ring edge's slew (about 150 ps for `down` and 400 ps for `up`
-nominal, 310 and 710 ps slow hot, 80 and 250 ps fast cold), beyond which
-that edge meets the sampling clock; a window still beyond the limit is
-reported as having reached it, never dropped. The record then fits a normal
-to the resolved positions and widths with confidence intervals and a tail
-check, and states a draw at the limit as a lower bound on sigma. That is the
-harness, not yet a measurement: the re-run of the 20 recorded seeds and the
+brackets or reaches the last admissible point. The limit leaves one
+opposite-edge slew between the clock and the nearer neighbouring crossing
+on the reference trace, and keeps the intended crossing inside the probe's
+export window. The record counts each search that reaches the limit. Only
+resolved windows contribute a centre and width to the fit and tail check.
+The re-run of the 20 recorded seeds and the
 200-draw campaign were launched on the batch fleet for #104, and the fleet's
 shared vCPU budget refused them repeatedly (`batch_no_capacity` after the
 600 s wait, 18 other launches waiting ahead), so **no record on `main` yet

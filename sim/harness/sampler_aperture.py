@@ -317,14 +317,16 @@ def ring_summary(
 
 
 def sample_point(
-    time_s, out_v, clk_v, sa_v, q_v, vdd: float, *, direction: str, t_data_s: float
+    time_s, out_v, clk_v, sa_v, q_v, vdd: float, *, direction: str, t_data_s: float,
+    max_edge_shift_s: float | None = None,
 ) -> dict:
     """What one sampling edge did, as :class:`Point` fields.
 
     ``t_data_s`` is the nominal time of the data edge of interest; the
     measured edge is the 50 % crossing of the right kind nearest to it, so a
     fast ring, whose previous edge also falls inside the export window,
-    cannot be misread.  ``clk_to_q_s`` is :func:`settle_time` on the slave
+    cannot be misread. When ``max_edge_shift_s`` is supplied the measured
+    crossing must also be within that distance of the reference. ``clk_to_q_s`` is :func:`settle_time` on the slave
     storage node from the clock pin's rising 50 % crossing; a node that
     ends between the rails captures no bit and has no clock-to-Q.
     For an internal hold, report the maximum deviation from the old rail
@@ -340,6 +342,11 @@ def sample_point(
     if not data:
         raise ApertureError("no data edge of the swept kind in the waveform")
     t_data = min(data, key=lambda t: abs(t - t_data_s))
+    if max_edge_shift_s is not None and abs(t_data - t_data_s) > max_edge_shift_s:
+        raise ApertureError(
+            f"nearest {direction} crossing at {_ps(t_data)} differs from the reference "
+            f"at {_ps(t_data_s)} by more than {_ps(max_edge_shift_s)}"
+        )
     bit = rail_bit(sa_v[-1], vdd)
     out = {
         "offset_s": t_data - tc,
@@ -1399,6 +1406,8 @@ def read_sweep(
     reference: dict,
     lead_s: float,
     observe_s: float,
+    *,
+    max_edge_shift_s: float | None = None,
 ) -> tuple[Point, dict]:
     """One sweep deck as a :class:`Point`, with the sampling energy.
 
@@ -1417,6 +1426,7 @@ def read_sweep(
         tup.vdd,
         direction=direction,
         t_data_s=outcome.job.t_data_s,
+        max_edge_shift_s=max_edge_shift_s,
     )
     # The energy window is the export window itself (the solver writes its first
     # interpolated sample one step after the requested start).

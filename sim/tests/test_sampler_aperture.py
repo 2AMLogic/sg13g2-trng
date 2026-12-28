@@ -239,6 +239,20 @@ class WaveformTests(unittest.TestCase):
         with self.assertRaises(bench_mod.ApertureError):
             bench_mod.data_pin_charge(t, d, i, vdd, [(0.0, 900e-12, "up"), (900e-12, 5e-9, "down")])
 
+    def test_a_later_ring_cycle_cannot_substitute_for_the_reference_crossing(self):
+        # The slow-hot control at -707 ps: the old 700 ps export lead would
+        # miss the selected rising edge but contain the next one and a valid Q.
+        vdd, period = 1.08, 1996.03 * PS
+        t_data = 4e-9
+        tc = t_data + 707 * PS
+        t = [tc - 700 * PS + (k + 1) * 2 * PS for k in range(1850)]
+        out = [edge_wave(x, t_data, period, 400 * PS, 288 * PS, vdd) for x in t]
+        clk = [ramp(x, tc - 625 * PS, tc + 625 * PS, 0, vdd) for x in t]
+        q = [ramp(x, tc + 300 * PS, tc + 390 * PS, 0, vdd) for x in t]
+        with self.assertRaisesRegex(bench_mod.ApertureError, "differs from the reference"):
+            bench_mod.sample_point(t, out, clk, q, q, vdd, direction="up", t_data_s=t_data,
+                                   max_edge_shift_s=5 * PS)
+
     def test_sample_point_reads_the_nearest_edge_of_the_right_kind(self):
         vdd = 1.2
         t = [k * 2e-12 for k in range(0, 2001)]
