@@ -422,12 +422,18 @@ the three corners, extracts, runs LVS, ERC and DRC, runs the two tool-side
 negative controls and writes `par/record.json`, which binds every input,
 artifact and report by SHA-256. The parameters are the in-file defaults:
 **`N = 3`, `K = 4`**. After a ring-count change, re-run synthesis (above),
-then this command. `python3 flow/par/check_record.py` judges the committed
+then this command, then re-mint the item 2 attestation and move the
+manifest's layout pins ([`signoff/README.md`](../signoff/README.md)).
+`python3 flow/par/check_record.py` judges the committed
 record with no tools; CI runs it through
 `verification/tests/test_par_evidence.py`.
 
 The routed DEF, GDS, as-built netlist, SPEF (the extracted parasitics) and
-LVS layout netlist are in `par/route/`.
+LVS layout netlist are in `par/route/`. The GDS, attested as
+`../signoff/item2-digital-attestation.json`, and the DRC, LVS, ERC and
+place-and-route reports are cited in
+[`signoff/block-manifest.json`](../signoff/block-manifest.json) for T1 items
+2, 3, 4 and 11 of the digital partition ([`signoff/README.md`](../signoff/README.md)).
 
 **Recorded result** (2026-12-25; klt `0.10.6.dev12+g7e828bd94292`, OpenROAD
 `26Q3-1510-g6cb3f2b704`, KLayout 0.30.14). Two consecutive runs gave
@@ -475,8 +481,10 @@ layout fails the freshness test.
 - `par/extract.json` warns of Metal1 clusters joining no extracted net; the
   cells are abstracted here and each cluster fits within one cell row
   (3.8 µm), but they have not been traced one by one.
-- This is evidence for the digital partition. It claims no T1 item for the
-  block and does not change a spec row's status.
+- This is evidence for the digital partition. It backs the digital rows 2,
+  3, 4 and 11 of the signoff manifest, each on its own terms and within the
+  limits above ([`signoff/README.md`](../signoff/README.md)), and it
+  changes no spec row's status.
 
 ## Structural power delivery (T1 item 11)
 
