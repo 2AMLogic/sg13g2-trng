@@ -1,0 +1,279 @@
+{
+  "schema_version": 4,
+  "engine": "icarus",
+  "hdl_toplevel": "trng_digital_bench",
+  "testbench": "test_digital",
+  "status": "pass",
+  "test_count": 11,
+  "passed_count": 11,
+  "failed_count": 0,
+  "skipped_count": 0,
+  "tests": [
+    {
+      "name": "test_first_trip_on_a_ready_edge_transfers_nothing",
+      "status": "passed",
+      "sim_time_ns": 329250.0,
+      "real_time_s": 1.469
+    },
+    {
+      "name": "test_retrip_on_the_last_rerun_sample_latches_fault",
+      "status": "passed",
+      "sim_time_ns": 561999.9990000001,
+      "real_time_s": 1.607
+    },
+    {
+      "name": "test_single_transient_trip_recovers_into_a_fresh_word",
+      "status": "passed",
+      "sim_time_ns": 312999.99899999995,
+      "real_time_s": 0.814
+    },
+    {
+      "name": "test_test_req_on_a_ready_edge_transfers_nothing",
+      "status": "passed",
+      "sim_time_ns": 302374.99900000007,
+      "real_time_s": 0.805
+    },
+    {
+      "name": "test_enabled_clear_fault_on_a_ready_edge_transfers_nothing",
+      "status": "passed",
+      "sim_time_ns": 302374.99900000007,
+      "real_time_s": 0.852
+    },
+    {
+      "name": "test_each_ring_liveness_rct_trips_at_its_own_cutoff",
+      "status": "passed",
+      "sim_time_ns": 808499.9990000001,
+      "real_time_s": 2.762
+    },
+    {
+      "name": "test_rct_and_apt_trip_at_their_cutoffs",
+      "status": "passed",
+      "sim_time_ns": 131749.99899999984,
+      "real_time_s": 0.344
+    },
+    {
+      "name": "test_test_req_acceptance_rules",
+      "status": "passed",
+      "sim_time_ns": 631499.9989999998,
+      "real_time_s": 1.885
+    },
+    {
+      "name": "test_a_trip_takes_priority_over_a_coincident_clear",
+      "status": "passed",
+      "sim_time_ns": 191499.99899999984,
+      "real_time_s": 0.503
+    },
+    {
+      "name": "test_random_stimulus_matches_the_model_cycle_by_cycle",
+      "status": "passed",
+      "sim_time_ns": 3750624.999,
+      "real_time_s": 12.031
+    },
+    {
+      "name": "test_long_random_stream_matches_the_model",
+      "status": "passed",
+      "sim_time_ns": 12646624.999,
+      "real_time_s": 38.617
+    }
+  ],
+  "coverage": null,
+  "trace": null,
+  "environment": {
+    "engine": "icarus",
+    "engine_version": "13.0",
+    "tools": [],
+    "cocotb_version": "2.1.0",
+    "results_xml": {
+      "path": "flow/par/.klt/sdf-sim/fast/results_icarus.xml",
+      "scope": "repo",
+      "sha256": "sha256:c9d0d0900fbdd010b96c5122d0cffc3f87383c56f51eb71244108e241443a489"
+    },
+    "test_log": {
+      "path": "flow/par/.klt/sdf-sim/fast/test_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:d9d2231597fc068334c895fc4f9b01e971594e7cda02e9619513951a0bb4e668"
+    },
+    "build_log": {
+      "path": "flow/par/.klt/sdf-sim/fast/build_icarus.log",
+      "scope": "repo",
+      "sha256": "sha256:704b25c0a14d58db9a0a25057b3bd0e73c4a698397b829a131e923c95f63f4e3"
+    },
+    "random_seed": 29,
+    "source_defines": [],
+    "env": {
+      "TRNG_DIGITAL_COUNT": "101163",
+      "TRNG_DIGITAL_TRANSFERS": "transfers.txt",
+      "TRNG_DIGITAL_DETECT": "detections.jsonl",
+      "TRNG_DIGITAL_C_LIVE": "1076,1076,1076",
+      "TRNG_DIGITAL_NETLIST": "f0ffb8bcc12d18fb2eb4992742610bb055c7e69fab5093bca65a36d3b1b06da6"
+    },
+    "parameters": {},
+    "plusargs": [
+      "+samples=samples.hex",
+      "+count=101163",
+      "+transfers=transfers.txt"
+    ],
+    "initial_state": null,
+    "sdf": {
+      "file": {
+        "path": "flow/par/route/trng_digital.fast_1p32V_m40C.sdf",
+        "scope": "repo",
+        "sha256": "sha256:fed6a4f92616c5ca24a0c811948d428e1a501bdeafbcc275fd45a3c0b7438336"
+      },
+      "corner": "min",
+      "entries": "all",
+      "scope": "dut",
+      "annotated": true,
+      "partial": true,
+      "dropped": {
+        "iopath_cond_expression": {
+          "count": 602,
+          "reason": "Icarus Verilog's SDF parser accepts only a bare signal or a simple equality as a conditional-path condition; an operator expression (e.g. '(COND ~CLK&~D&SETN (IOPATH ...))', OpenSTA's write_sdf shape for state-dependent arcs) is 'Invalid/malformed COND' and aborts the whole annotation. Those COND-wrapped IOPATH entries were removed before annotation and counted here, and 'arcs' names every affected cell arc. The cell's unconditional arcs are kept, but the state-dependent delay detail of the dropped arcs is NOT represented in this run. A dropped arc with no unconditional IOPATH on the same from/to in the same cell would run with no delay, so the run is refused before the build (issue #9513) and a refusal's 'count' and 'arcs' cover only those arcs. Simple 'COND D' / 'COND D==1'b1' and CONDELSE entries stay in the SDF, counted as 'iopath_cond_unsupported'",
+          "arcs": [
+            {
+              "celltype": "sg13g2_a21o_1",
+              "from": "B1",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13g2_a21oi_1",
+              "from": "B1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_a22oi_1",
+              "from": "A1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_a22oi_1",
+              "from": "A2",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_a22oi_1",
+              "from": "B1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_a22oi_1",
+              "from": "B2",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_mux2_1",
+              "from": "S",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13g2_o21ai_1",
+              "from": "B1",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_xnor2_1",
+              "from": "A",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_xnor2_1",
+              "from": "B",
+              "to": "Y"
+            },
+            {
+              "celltype": "sg13g2_xor2_1",
+              "from": "A",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13g2_xor2_1",
+              "from": "B",
+              "to": "X"
+            }
+          ]
+        },
+        "iopath_cond_unsupported": {
+          "count": 20,
+          "reason": "Icarus Verilog applies no COND-wrapped IOPATH entry. A simple condition (e.g. '(COND D (IOPATH ...))' or '(COND D==1'b1 ...)') and CONDELSE parse, but the simulator discards the entry unannotated ('COND not supported.' / 'CONDELSE not supported.', printed only under 'vvp -sdf-warn', which this run passes). Those entries were left in the SDF and counted here, and 'arcs' names every affected cell arc. Each listed arc still carries the delay of the unconditional IOPATH on the same from/to in the same cell, because an arc with none is refused before the build (issue #9513); only the state-dependent delay detail of the conditional entries is not represented in this run",
+          "arcs": [
+            {
+              "celltype": "sg13g2_a21o_1",
+              "from": "A1",
+              "to": "X"
+            },
+            {
+              "celltype": "sg13g2_a21o_1",
+              "from": "A2",
+              "to": "X"
+            }
+          ]
+        },
+        "timingcheck": {
+          "count": 213,
+          "reason": "Icarus Verilog implements SDF delay annotation (IOPATH/INTERCONNECT) but not SDF TIMINGCHECK -- every TIMINGCHECK section in the SDF is dropped, so $setup/$hold/$width checks run against the cell library's own placeholder timing, not the characterised limits in the SDF"
+        },
+        "zero_delay_alias_port_interconnect": {
+          "count": 2,
+          "reason": "Icarus Verilog cannot insert an intermodpath onto a top-level port bit the gate-level netlist drives through a Verilog 'assign' alias (the shape a P&R backend produces for a constant/tie-cell-driven output: 'assign uio_oe[0] = net0;'), so every INTERCONNECT entry with such a destination fails with 'Could not find intermodpath!'. Entries whose every min:typ:max delay value is zero model no delay at any corner, so they are removed before annotation and counted here instead of failing the run -- a non-zero-delay entry on the same destination is left in place and still fails loudly"
+        },
+        "zero_delay_bus_port_source_interconnect": {
+          "count": 3,
+          "reason": "Icarus Verilog can fail to insert an intermodpath for an INTERCONNECT entry whose source is a bit-selected top-level input port -- such an entry fails with 'Could not find intermodpath!'. Entries whose every min:typ:max delay value is zero model no delay at any corner, so they are removed before annotation and counted here instead of failing the run -- a non-zero-delay entry on the same source is left in place and still fails loudly"
+        },
+        "zero_delay_internal_bus_net_interconnect": {
+          "count": 504,
+          "reason": "Icarus Verilog fails to insert an intermodpath for EVERY INTERCONNECT entry that runs across a bit-select of an internal wire -- both endpoints are ordinary instance pins, and the entry's text is byte-identical to an entry on a scalar net that annotates cleanly, so the decision is made from the netlist the run already compiles (measured live on Icarus 13.0, issue #6075: 0-of-N entries applied at any fanout, unlike a top-level port bit's last-declared-survivor rule). Entries whose every min:typ:max delay value is zero model no delay at any corner, so they are removed before annotation and counted here instead of failing the run -- a non-zero-delay entry on the same net is left in place and still fails loudly"
+        }
+      },
+      "timescale": "1ns",
+      "time_unit": "1ns"
+    },
+    "sources": [
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "9c91c5311e0b10525b2e02bfd30910927d821c0928aff45cb7f34f3a6a3280f8"
+      },
+      {
+        "path": "verification/digital/trng_digital_bench.v",
+        "scope": "repo",
+        "sha256": "2cbe09dd575da5b7cef31aa9c4e0c765569a3defd592372add1ff48e5c3f2167"
+      },
+      {
+        "path": "flow/par/route/trng_digital.v",
+        "scope": "repo",
+        "sha256": "f0ffb8bcc12d18fb2eb4992742610bb055c7e69fab5093bca65a36d3b1b06da6"
+      },
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "5491a3edf7468792b5222e7abe057e0583a407c01b2086d4fd44a55b6cf88055"
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.6.dev12+g7e828bd94292",
+    "klt_git_commit": "7e828bd942921e45841a7eec6bd02011212700d8",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7e828bd942921e45841a7eec6bd02011212700d8",
+    "klayout_version": "0.30.14",
+    "pdk": {
+      "name": "ihp-sg13g2",
+      "source": "PDK_ROOT environment variable",
+      "version": "fetched:0.3.0",
+      "install": {
+        "sha256": "b3943b5757f106b62bf54d3477f76e4ea6deed9ff3e9772dab598e03b9f4b863",
+        "version": "0.3.0",
+        "via": "artifact-broker",
+        "synced": "2026-12-26T06:20:24Z"
+      },
+      "store_layout": "flat"
+    },
+    "deck": null,
+    "input": {
+      "role": "source",
+      "content_hash": "sha256:d490d003ecfca2d7f90d029a004205611380337022864ec560f8dc0db0ee7cbf"
+    },
+    "request_sha256": "be96f7770c2419ae80a7ecced0e7e8b6fa3ed76ae4739fc4d3461f42514bc5d1",
+    "sdf_sha256": "fed6a4f92616c5ca24a0c811948d428e1a501bdeafbcc275fd45a3c0b7438336"
+  }
+}

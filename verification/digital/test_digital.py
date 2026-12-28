@@ -97,7 +97,10 @@ import conditioner_model as cm  # noqa: E402
 import digital_model as dm  # noqa: E402
 from digital_cases import TAP_RERUN_HEAD  # noqa: E402
 
-CLK_NS = 10
+#: The bench top's clock period in ns (``CLK_NS`` there, the RATE row's
+#: baseline sample clock): the vector-fed case is timed on it, and every
+#: driven edge reads its view just before the rising edge it drives.
+CLK_NS = 125
 RANDOM_SEED = 29
 #: Idle edges between the last fed sample and the read of the final registers.
 LONG_DRAIN = 8
@@ -165,6 +168,15 @@ def _parameter(handle) -> int:
         f"{handle._name} is the string {value!r}, not an integer"
     )
     return int(value)
+
+
+def _period(dut) -> int:
+    """The bench clock's period in ns, read back from the bench top and
+    checked against this module's ``CLK_NS``: the long stream is timed on
+    it, and every driven edge waits for it."""
+    period = _parameter(dut.CLK_NS)
+    require(period == CLK_NS, "bench_clock", f"the bench clock period is {period} ns, this module's CLK_NS is {CLK_NS}")
+    return period
 
 
 def _pins(dut) -> dm.Pins:
@@ -304,6 +316,10 @@ class Driver:
         self.model = model
         self.crossings = crossings
         self.strict = strict
+        #: How long after the falling edge the consumer's view is read: just
+        #: before the coming rising edge, past every combinational path from
+        #: the host pins once delays are annotated.
+        self.settle_ns = _period(dut) / 2 - 1
         self.mismatches: list[str] = []
         self.inputs: list[dm.Inputs] = []
         self.views: list[dm.Pins] = []
@@ -346,7 +362,7 @@ class Driver:
         dut.raw_in.value = inputs.raw
         dut.ring_in.value = _bus(inputs.ring)
         dut.data_ready.value = inputs.data_ready
-        await Timer(1, "ns")  # let valid signals settle after driving the host pins
+        await Timer(self.settle_ns, "ns")  # let the view settle after driving the host pins
         index = len(self.views)
         want, _ = self.model.cycle(inputs)
         got = _pins(dut)
@@ -362,8 +378,8 @@ class Driver:
         if self.crossings and index >= SYNC_STAGES:
             source = self.inputs[index - SYNC_STAGES]
             synchronized = (
-                _resolve(dut.dut.raw_s),
-                tuple(_resolve(dut.dut.ring_s) >> bit & 1 for bit in range(self.model.n)),
+                _resolve(dut.sync_raw),
+                tuple(_resolve(dut.sync_ring) >> bit & 1 for bit in range(self.model.n)),
             )
             require(
                 synchronized == (source.raw, source.ring),
@@ -1102,11 +1118,12 @@ async def test_long_random_stream_matches_the_model(dut, d):
     words = dm.bench_stream(dm.BENCH_STREAM_SEED, m.n, m.c_rct, m.c_live)
     count = int(os.environ["TRNG_DIGITAL_COUNT"])
     require(count == len(words), "long_stream_setup", f"the vector file holds {count} samples, the stream {len(words)}")
+    period = _period(dut)
     log = Path(os.environ["TRNG_DIGITAL_TRANSFERS"])
     dut.stall.value = 1
     dut.data_ready.value = 1
     dut.feed.value = 1  # the next rising edge is cycle 0 and takes the first sample
-    await Timer((count + LONG_DRAIN) * CLK_NS + 1, "ns")
+    await Timer((count + LONG_DRAIN) * period + 1, "ns")
     got = _registers(dut)
     dut.close_log.value = 1
     await FallingEdge(dut.clk)

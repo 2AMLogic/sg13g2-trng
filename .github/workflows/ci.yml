@@ -17,7 +17,9 @@ jobs:
   checks:
     name: Syntax, unit tests, repo hygiene and signoff manifest
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The unit step re-checks the committed evidence and has grown past a
+    # 10 minute job (green runs took 7-9 minutes before the SDF evidence).
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
