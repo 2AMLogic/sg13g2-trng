@@ -34,6 +34,17 @@ so a burst waits for the fleet's instance budget instead of being refused):
 the per-shard reports come back merged into one report in request order,
 so the harness reads a split run exactly as it reads a one-job run, and
 :func:`dispatch_record` records every shard's job and worker.
+
+**One thread per worker.**  Every request pins ngspice to one OpenMP thread
+through ``options.ngspice_init`` (:data:`NGSPICE_INIT`).  A fleet worker
+runs several decks at once, and an unpinned ``ngspice`` starts a thread per
+logical CPU of the whole instance, so four workers on a 16-vCPU host set
+64 threads spinning on 8 cores: measured on the fleet (2026-12-28, runner
+klt 0.10.0), a deck that runs 310 ns in 100 s beside one neighbour did
+6 ns in 400 s beside three, every tone deck of a 165-deck run timing out
+with identical deck bytes.  ``klt`` pins its own pool when its runner is
+new enough (``threads_per_worker``, 0.10.8) and the fleet image's runner
+is older; the init line is the form every runner applies.
 """
 
 from __future__ import annotations
@@ -64,6 +75,12 @@ DEFAULT_CAPACITY_WAIT_S = 600
 #: and the fleet's report; an evidence bundle keeps both.
 REQUEST_FILENAME = "klt-request.json"
 REPORT_FILENAME = "klt-report.json"
+
+#: The ``.spiceinit`` lines every request declares (``options.ngspice_init``):
+#: one OpenMP thread per ``ngspice``, so the workers sharing a fleet host do
+#: not spin on each other's barriers (see the module docstring).
+THREAD_PIN = "set num_threads=1"
+NGSPICE_INIT: tuple[str, ...] = (THREAD_PIN,)
 
 #: ``klt sim``'s own output directory (its ``-o``) inside a run's scratch
 #: workspace: every invocation owns one, and the unit trees land under it.
@@ -226,7 +243,8 @@ def build_request(
     balanced batch jobs of at most that many decks (a list that fits stays
     one job), so no job needs to outlive the fleet's whole-job ceiling;
     ``max_concurrent_jobs`` bounds the shard jobs in flight at once, so a
-    split waits for fleet capacity shard by shard.  Every refusable
+    split waits for fleet capacity shard by shard.  Every request declares
+    :data:`NGSPICE_INIT`, one OpenMP thread per worker.  Every refusable
     condition is refused here, before a request file exists.  A pure
     function: nothing is read or written.
     """
@@ -266,7 +284,7 @@ def build_request(
         "backend": BATCH,
         "models": {"pdk": pdk.variant},
         "batch": batch,
-        "options": {"timeout_s": timeout_s},
+        "options": {"timeout_s": timeout_s, "ngspice_init": list(NGSPICE_INIT)},
         "decks": decks,
     }
 

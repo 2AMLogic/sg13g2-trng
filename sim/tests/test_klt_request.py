@@ -270,12 +270,24 @@ class RequestTests(HarnessCase):
                 "backend": "batch",
                 "models": {"pdk": "ihp-sg13g2"},
                 "batch": {"capacity_wait_s": 600},
-                "options": {"timeout_s": 300},
+                "options": {"timeout_s": 300, "ngspice_init": ["set num_threads=1"]},
                 "decks": [
                     {"id": p.corner_id, "deck": f"{p.corner_id}.spice"}
                     for p in self.points
                 ],
             },
+        )
+
+    def test_every_request_pins_ngspice_to_one_thread(self):
+        # A fleet worker runs several decks at once; an unpinned ngspice
+        # starts an OpenMP thread per logical CPU of the whole instance, and
+        # the workers spin on each other's barriers (measured on the fleet:
+        # 310 ns in 100 s beside one neighbour, 6 ns in 400 s beside three).
+        request = klt_request.build_request(self.units(), pdk=self.pdk, timeout_s=300)
+        self.assertEqual(request["options"]["ngspice_init"], ["set num_threads=1"])
+        self.assertEqual(klt_request.NGSPICE_INIT, ("set num_threads=1",))
+        self.assertEqual(
+            klt_request.request_text(request).count('"set num_threads=1"'), 1
         )
 
     def test_the_capacity_wait_is_600_seconds_unless_overridden(self):

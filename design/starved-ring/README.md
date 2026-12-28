@@ -82,6 +82,50 @@ they must sit on the ring's own nodes; they are documented in
 `sim/harness/jitter_energy.py` and everything about them is recorded with
 each run.
 
+## Supply ripple: does the ring lock? (issue #114)
+
+A ring that locks to a tone on its supply stops being random, so the
+supply-ripple bench asks whether this cell's five-stage ring locks to the
+`INJ` row's sinusoidal ripple. Record
+[`20261228-181720-76955c9`](../../sim/supply-ripple/records/20261228-181720-76955c9.md)
+(ngspice-47, IHP-Open-PDK 0.3.0, `mos_tt` / 25 °C / 1.20 V, the calibrated
+noise, 167 decks on the batch fleet) answers for that tuple only and
+**accepts nothing**: the `INJ` row is still proposed, and a ring that reads
+free here is not thereby random.
+
+- **At the spec's 30 mV the ring is free at every tested tone**: 30 points
+  over `f`, `f/2`, `2f` and the in-band `f/5` to `f/7`, at offsets from
+  −8 % to +8 %, each noise-on (the verdict, against a 4.49° bound) with its
+  noise-free twin beside it. At exactly zero detuning the tone pulls the
+  ring (peak beat-phase deviation 9° to 23° instead of the ~180° of a free
+  run) without holding it inside the bound; at every other offset the phase
+  walks the full circle.
+- **No amplitude tested locks it**: the noise-free lock range against
+  amplitude is empty at 15, 30, 60 and 120 mV on the `f/2` and `f/5` grids.
+- **The controls split, and the record says so.** The ring without ripple
+  reads free (11.7° against 4.49°), the noise-free control sits at the
+  numerical floor (0.0015°), and halving the time step changes none of the
+  60 verdicts; but the large-tone positive control, 120 mV at `f/2` −1 %,
+  0 and +1 %, reads **free** (54° at zero detuning), so the check
+  `large_tone_locks` fails and the record's status is `fail`. The bench has
+  not shown a lock it can detect on this ring: the 30 mV verdicts are free
+  by a criterion whose positive control is unproven here, which is why this
+  is characterization and not an `INJ` result.
+- **Health tests**: with no locked deck anywhere, the record carries the
+  free case alone (RCT and APT: no trip, longest run 2, ones 0.507) and
+  says no locked case was available.
+- **Cost**: a 310 ns deck takes 171 to 196 s on a fleet worker with the
+  worker pinned to one thread; the row's full sweep at that rate is 675
+  points, 5400 decks, about 294 CPU-hours, and its low decades are not
+  reachable by a transient deck of this length.
+
+What was not characterized: the other 44 tuples, amplitudes above 120 mV,
+ratios beyond order 7, a longer window, and the spec's 10 kHz to 200 MHz
+sweep. The positive control's failure is a finding for the `INJ` row's
+method, to be settled before that sweep is spent: either a tone that locks
+this ring is found and the criterion is demonstrated, or the row's test is
+reconsidered by a decision record. Neither is done here.
+
 ## Re-sizing candidates (issue #67)
 
 [`candidates/`](candidates/) holds eight further cells with the same
