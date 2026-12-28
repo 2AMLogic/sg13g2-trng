@@ -790,8 +790,10 @@ swing, a failed `ring_reaches_both_rails`, and `A_s` as not measured. The
 ring decks are then the record's grid. A bare ring that does not oscillate
 still ends the run without a record.
 
+### Reproducing the committed-ring record
+
 From `sim/`, use the following command with IHP-Open-PDK 0.3.0, OSDI-capable
-ngspice 47 and klt `0.9.2.dev111+g978f7464fae1` to reproduce the procedure
+ngspice 47 and klt `0.10.0` to reproduce the procedure
 for the committed ring, [record 20261228-161601-d20d7d2](../sampler-aperture/records/20261228-161601-d20d7d2.md)
 (it supersedes `20261220-030837-0cbe769`, whose window edges it reproduces).
 It appends a new record. The eight retained requests -- the ring decks, the
@@ -800,7 +802,7 @@ workers, a 900 s per-deck timeout and a 1800 s capacity wait.
 
 ```sh
 python3 -m harness.sampler_aperture --backend batch --max-workers 2 --timeout-s 900 \
-  --capacity-wait-s 1800 --supersedes 20261228-161601-d20d7d2
+  --capacity-wait-s 1800 --supersedes 20261220-030837-0cbe769
 ```
 
 Under automatic routing, a multi-deck phase uses a `klt sim` request on

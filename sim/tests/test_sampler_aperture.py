@@ -824,6 +824,31 @@ class SweepLimitTests(unittest.TestCase):
 
 
 class ConfigTests(unittest.TestCase):
+    def test_committed_ring_recipe_matches_its_record(self):
+        readme = (SIM_DIR / "harness" / "README.md").read_text()
+        recipe = readme.split("### Reproducing the committed-ring record", 1)[1]
+        intro, command, _ = recipe.split("```", 2)
+        link = re.search(r"\]\(\.\./sampler-aperture/records/([^/)]+)\.md\)", intro)
+        self.assertIsNotNone(link, "missing link to the committed-ring record")
+        record_id = link.group(1)
+        experiment = SIM_DIR / bench_mod.EXPERIMENT
+        record = (experiment / "records" / f"{record_id}.md").read_text()
+        evidence = json.loads(
+            (experiment / "corners" / record_id / "evidence" / "sampler-aperture.json").read_text()
+        )
+
+        with self.subTest(field="klt version"):
+            version = re.search(r"\bklt `([^`]+)`", intro)
+            self.assertIsNotNone(version, "missing klt version in the recipe")
+            self.assertEqual({version.group(1)}, {d["klt_version"] for d in evidence["dispatches"]})
+
+        with self.subTest(field="predecessor"):
+            args = command.split()
+            predecessor = args[args.index("--supersedes") + 1]
+            recorded = re.search(r"^\*\*Supersedes\*\*: (\S+)$", record, re.MULTILINE)
+            self.assertIsNotNone(recorded, "linked record has no predecessor")
+            self.assertEqual(predecessor, recorded.group(1))
+
     def test_committed_bench_loads(self):
         bench = bench_mod.load_bench(BENCH_PATH)
         self.assertEqual(
