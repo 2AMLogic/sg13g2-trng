@@ -151,31 +151,37 @@ sampler's load, as a fraction of VDD.
 
 Readings, from the records:
 
-- **`l050-3s-ob` passes both benches at slow/hot/low and at no other
-  tuple, so the committed cell still stands.** It passes every
-  jitter-energy check at every tuple and needs **5, 5 and 4 rings**; it
-  drives the sampler to its rails at every tuple, and at slow/hot/low its
-  sampler record passes every check too. At nominal its sampler record
-  fails (`window_bracketed_down`) and at fast/cold/high it brackets no
-  window (below). `l050-3s-puw030` needs 3, 3 and 3 rings and is measured
-  on both benches at every tuple; it passes the sampler bench at
-  slow/hot/low only. `l050-3s-puw090` needs 3, 3 and 3 rings: its jitter
-  record passes at nominal and slow/hot/low and fails at fast/cold/high
+- **At the tuple level two cells clear every check on both benches at
+  slow/hot/low; only `l050-3s-ob` does so with two characterized records,
+  and no cell does at all three tuples, so the committed cell still
+  stands.** At slow/hot/low `l050-3s-ob` (5 rings) and `l050-3s-puw030`
+  (3 rings) both pass every jitter-energy and sampler check. Both
+  `l050-3s-ob` records there are characterized. The `l050-3s-puw030` jitter
+  record is too, but its sampler record covers all three tuples and has
+  status `fail` (`20261228-011208-843c4a1`: no swing to search at nominal
+  and fast/cold/high), so at record level, issue #103's measure, it is not a
+  pass. `l050-3s-ob` passes every jitter-energy check at every tuple, needs
+  **5, 5 and 4 rings** and drives the sampler to its rails at every tuple;
+  at nominal its sampler record fails (`window_bracketed_down`) and at
+  fast/cold/high it brackets no window (below). `l050-3s-puw030` needs 3, 3
+  and 3 rings and is measured on both benches at every tuple.
+  `l050-3s-puw090` needs 3, 3 and 3 rings: its jitter record passes at
+  nominal and slow/hot/low and fails at fast/cold/high
   (`pull_up_band_is_white`), and its sampler record fails at every tuple.
   Adoption is left to a decision record.
-- **Energy: at slow/hot/low, the tuple `l050-3s-ob` passes on both benches,
-  an estimate with the sampler pin included falls inside `DR-0002`'s 3 to
-  4 fJ.** Measured with `out` unloaded on both cells, `l050-3s-ob` has
-  `E_cycle` 7.771, 6.089 and 10.326 fJ where `l050-3s` has 5.497, 4.389 and
-  6.880 fJ: the output inverter adds 2.3, 1.7 and 3.5 fJ per cycle.
-  `DR-0002`'s allowance (at an assumed 2 to 2.5 fF) also covers the
-  sampler's pin, which the jitter bench does not load. At slow/hot/low the
-  pin's 0.92 fF (from the `l050-3s-ob` sampler record) would add
-  `C · VDD²`, about 1.1 fJ at 1.08 V, for an **estimated** total increment
-  of about 2.8 fJ over the measured unloaded 1.70 fJ; at nominal the
-  estimated total is about 3.7 fJ (1.4 fJ of 0.97 fF at 1.2 V over the
-  measured unloaded 2.27 fJ), and at fast/cold/high, where the sampler
-  record brackets no window, no total is estimated. The ring counts in the
+- **Energy: with the sampler pin added as an estimate, `l050-3s-ob`'s
+  increment is inside `DR-0002`'s 3 to 4 fJ at nominal only.** Measured
+  with `out` unloaded on both cells, `l050-3s-ob` has `E_cycle` 7.771, 6.089
+  and 10.326 fJ where `l050-3s` has 5.497, 4.389 and 6.880 fJ: the output
+  inverter adds a measured 2.27, 1.70 and 3.45 fJ per cycle at nominal,
+  slow/hot/low and fast/cold/high. `DR-0002`'s allowance (at an assumed 2 to
+  2.5 fF) also covers the sampler's pin, which the jitter bench does not
+  load. Adding `C · VDD²` for the pin's rising-edge load from the
+  `l050-3s-ob` sampler records (0.97, 0.92 and 1.02 fF; the fast/cold/high
+  record measures it although it brackets no window) gives **estimated**
+  total increments of about 3.7 fJ at nominal (inside the range), 2.8 fJ at
+  slow/hot/low (below it) and 5.2 fJ at fast/cold/high (above it).
+  The ring counts in the
   table are from the unloaded `E_cycle`: 5, 5 and 4 at the mean `a` (5, 4
   to 6 and 4 to 5 over the interval), where `DR-0002` put it at about 4 to
   6, and 6 or 7 at the slow/hot/low lower end. The inverter costs in a

@@ -1197,8 +1197,9 @@ class ResumeTests(unittest.TestCase):
         return first
 
     def test_a_refused_round_is_resumed_from_the_finished_rounds_reports(self):
+        settings = {"tuples": "nominal", "max_workers": 2, "capacity_wait_s": 2700}
         refused = RefusingFleet(refuse_at=3)
-        first = self._fleet_run(refused, tuples="nominal")
+        first = self._fleet_run(refused, **settings)
         self.assertIn("batch_no_capacity", first["reason"])
         experiment = self.sim / bench_mod.EXPERIMENT
         self.assertFalse((experiment / "records").exists())
@@ -1215,10 +1216,10 @@ class ResumeTests(unittest.TestCase):
         self.assertFalse((workspace / "search2" / "klt" / klt_request.ARTIFACTS_DIRNAME / klt_request.REPORT_FILENAME).exists())
 
         plain = SeededFleet()
-        expected = self._fleet_run(plain, tuples="nominal")
+        expected = self._fleet_run(plain, **settings)
         self.assertEqual(expected["status"], "characterized", expected.get("reason"))
         fleet = SeededFleet()
-        report = self._fleet_run(fleet, tuples="nominal", resume=workspace)
+        report = self._fleet_run(fleet, resume=workspace, **settings)
         self.assertEqual(report["status"], "characterized", report.get("reason"))
         self.assertEqual(report["scratch_workspace"], str(workspace))
         self.assertEqual(report["resumed_from"], str(workspace))
@@ -1231,6 +1232,8 @@ class ResumeTests(unittest.TestCase):
         # only the refused round and the ones after it were submitted again
         self.assertEqual(self._deck_counts(fleet), self._deck_counts(plain)[2:])
         self.assertEqual(fleet.calls[0], refused.calls[2])
+        self.assertEqual(fleet.capacity_waits, [2700] * len(fleet.calls))
+        self.assertEqual({d["capacity_wait_s"] for d in report["_dispatches"]}, {2700})
         dispatches = {d["phase"]: d for d in report["_dispatches"]}
         self.assertEqual([d["phase"] for d in report["_dispatches"]], [d["phase"] for d in expected["_dispatches"]])
         self.assertTrue(dispatches["reference"]["replayed"])
@@ -1285,6 +1288,20 @@ class ResumeTests(unittest.TestCase):
         self.assertFalse(
             any(line.startswith("resumed from:") for line in mm.format_campaign(expected).splitlines())
         )
+
+    def test_a_campaign_is_resumed_with_a_longer_capacity_wait(self):
+        first = self._refused(refuse_at=3)
+        fleet = SeededFleet()
+        report = self._fleet_run(
+            fleet, tuples="nominal", capacity_wait_s=2700,
+            resume=Path(first["scratch_workspace"]),
+        )
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(report["campaign"]["replayed_phases"], ["reference", "search1"])
+        self.assertEqual(fleet.capacity_waits, [2700] * len(fleet.calls))
+        # a replayed round keeps the wait its own submission had
+        waits = [d["capacity_wait_s"] for d in report["_dispatches"]]
+        self.assertEqual(waits, [600, 600] + [2700] * len(fleet.calls))
 
     def test_a_refused_reference_round_leaves_nothing_to_replay(self):
         first = self._refused(refuse_at=1)

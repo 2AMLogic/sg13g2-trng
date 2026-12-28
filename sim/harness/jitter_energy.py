@@ -874,7 +874,6 @@ def _stage_klt(
     ``capacity_wait_s`` is how long a batch launch waits out a capacity
     refusal (``klt_request``'s default when ``None``)."""
     workdir = Path(workdir)
-    workdir = Path(workdir)
     wait = (
         klt_request.DEFAULT_CAPACITY_WAIT_S
         if capacity_wait_s is None or routing.backend != klt_request.BATCH
@@ -891,11 +890,6 @@ def _stage_klt(
         klt_request.DeckUnit(job.point.corner_id, Path(deck.deck_path.name), job.outputs)
         for job, deck in zip(jobs, staged)
     ]
-    wait = (
-        klt_request.DEFAULT_CAPACITY_WAIT_S
-        if capacity_wait_s is None or routing.backend != klt_request.BATCH
-        else capacity_wait_s
-    )
     request = klt_request.build_request(
         units,
         pdk=pdk,
@@ -1007,6 +1001,15 @@ def run_klt(
     )
 
 
+def _retained_capacity_wait(request_path: Path):
+    """The capacity wait of the request an earlier submission retained, or
+    ``None`` when there is no readable one."""
+    try:
+        return json.loads(request_path.read_text())["batch"]["capacity_wait_s"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def replay_klt(
     jobs,
     pdk,
@@ -1025,14 +1028,20 @@ def replay_klt(
     and the request composed again; it must equal the retained request
     byte for byte (another campaign's phase is never mixed into this one),
     and every unit's ``deck_sha256`` must equal its staged deck's, so a
-    changed design netlist or PDK is caught as if the worker had run it."""
+    changed design netlist or PDK is caught as if the worker had run it.
+
+    The one value taken from the retained request is its capacity wait: it
+    only says how long that submission waited for the fleet, so a campaign
+    may be resumed with a longer one, and the dispatch record keeps the
+    wait the replayed submission really had."""
     workdir = Path(workdir)
+    request_path = workdir / klt_request.REQUEST_FILENAME
     staged, units, request = _stage_klt(
         jobs, pdk, workdir, hook=hook, timeout_s=timeout_s, routing=routing,
         max_workers=max_workers, max_units_per_job=max_units_per_job,
         max_concurrent_jobs=max_concurrent_jobs,
+        capacity_wait_s=_retained_capacity_wait(request_path),
     )
-    request_path = workdir / klt_request.REQUEST_FILENAME
     report = klt_request.retained_report(request_path, [unit.id for unit in units])
     if report is None:
         return None
