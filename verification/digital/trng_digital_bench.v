@@ -7,24 +7,47 @@
 // top repeats so that a bench can read them back and build its model from
 // them.
 //
-//   clk      a 10 ns clock generated here. The vector-fed case edges the
+//   clk      the clock, generated here at a period of CLK_NS (125 ns by
+//            default, the RATE row's baseline sample clock) and brought
+//            out as a port, so the cocotb bench edges the DUT on the same
+//            clock the simulator generates. The vector-fed case edges the
 //            DUT hundreds of thousands of times without a Python-side
 //            toggle per edge.
 //   feed     while low, the DUT takes enable, raw_in and ring_in from its
-//            own pins. While high, the sample on each rising edge comes from
-//            the ``samples`` memory instead: one word per sample (bit 0 the
-//            raw bit, bits 1..N ring_bit[0..N-1]) from a vector file given
-//            to the simulator as ``+samples=PATH`` with ``+count=N``. The
-//            DUT's enable rises with feed and falls on the edge that takes
-//            the last word, and stays low.
+//            own pins. While high, the sample on each rising edge comes
+//            from the ``samples`` memory instead: one word per sample (bit 0
+//            the raw bit, bits 1..N ring_bit[0..N-1]) from a vector file
+//            given to the simulator as ``+samples=PATH`` with ``+count=N``.
+//            The DUT's enable rises with feed and falls on the falling edge
+//            after the edge that takes the last word, and stays low.
 //   stall    while high, the consumer's data_ready is withdrawn on every
 //            eighth clock (cycle count 4, 12, ...), where ``cycle`` counts
-//            rising edges since rst_n was released, from zero.
+//            falling edges since rst_n was released, from zero. With rst_n
+//            released while clk is low (the cocotb bench releases it at a
+//            falling edge, which is not counted), the count the DUT sees at
+//            a rising edge is the number of rising edges before it since the
+//            release. Released while clk is high, it would be one higher.
 //   close_log
 //            a rising edge closes the transfer log. The log, named by
 //            ``+transfers=PATH``, opens when feed rises and holds one line
 //            per word transferred while feed is high, most-significant byte
 //            first.
+//   sync_raw, sync_ring
+//            the DUT's synchronized crossings (``raw_s`` and ``ring_s``
+//            inside it), brought out so the bench can check the two-flop
+//            synchronizers without addressing the DUT's hierarchy, which the
+//            SDF-annotated run of the routed netlist nests under a wrapper.
+//
+// The fed sample and the cycle count advance on the falling edge, so the
+// DUT sees each sample and each cycle count at the rising edge that
+// consumes it, and sees neither change until half a clock later. With no
+// delay annotation that is the same as advancing them on the rising edge
+// itself; with the routed netlist's delays annotated it is what keeps the
+// fed pins ahead of the DUT's own clock tree instead of racing it.
+// Fed on the rising edge, the routed netlist at the fast corner takes the
+// next sample wherever the new data reaches a flop before the clock does
+// (the clock tree is slower than a pin-to-flop path there), and the
+// transferred words differ from the model's.
 //
 // SAMPLE_WORDS sizes the vector memory; the runner sets it to the length of
 // the vector file it writes, so that the file fills the memory exactly.
@@ -43,7 +66,8 @@ module trng_digital_bench #(
     parameter integer         C_APT        = 828,
     parameter [16*N-1:0]      C_LIVE       = {N{16'd1076}},
     parameter integer         K            = 4,
-    parameter integer         SAMPLE_WORDS = 101163
+    parameter integer         SAMPLE_WORDS = 101163,
+    parameter integer         CLK_NS       = 125
 ) (
     input  wire        rst_n,
     input  wire        feed,
@@ -55,18 +79,22 @@ module trng_digital_bench #(
     input  wire [N-1:0] ring_in,
     input  wire        data_ready,
     input  wire        close_log,
+    output wire        clk,
     output wire        raw_bit,
     output wire        raw_valid,
     output wire [31:0] data,
     output wire        data_valid,
     output wire        fault,
     output wire [2:0]  fault_src,
-    output wire [15:0] trip_count
+    output wire [15:0] trip_count,
+    output wire        sync_raw,
+    output wire [N-1:0] sync_ring
 );
 
-    reg clk;
-    initial clk = 1'b0;
-    always #5 clk = ~clk;
+    reg clk_r;
+    initial clk_r = 1'b0;
+    always #(CLK_NS / 2.0) clk_r = ~clk_r;
+    assign clk = clk_r;
 
     reg [31:0] samples [0:SAMPLE_WORDS-1];
     reg [1023:0] path;
@@ -95,7 +123,7 @@ module trng_digital_bench #(
 
     wire fed = feed && running && (count != 0);
 
-    always @(posedge clk or negedge rst_n) begin
+    always @(negedge clk or negedge rst_n) begin
         if (!rst_n) begin
             cur     <= (count == 0) ? 32'd0 : samples[0];
             index   <= 32'd0;
@@ -116,6 +144,9 @@ module trng_digital_bench #(
 
     wire ready_eff = data_ready && !(stall && (cycle[2:0] == 3'd4));
 
+    // A word transfers on a rising edge whose consumer view shows it valid
+    // and ready: both are the values the edge leaves behind, read here
+    // before the DUT's own registers move.
     always @(posedge clk) begin
         if (data_valid && ready_eff && feed && log_fd != 0) $fdisplay(log_fd, "%08x", data);
     end
@@ -159,6 +190,9 @@ module trng_digital_bench #(
         .fault_src  (fault_src),
         .trip_count (trip_count)
     );
+
+    assign sync_raw  = dut.raw_s;
+    assign sync_ring = dut.ring_s;
 
 endmodule
 
