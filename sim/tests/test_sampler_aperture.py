@@ -1193,6 +1193,55 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(len(set(mapped)), len(report["_outcomes"]))
         self.assertTrue(set(mapped) <= set(delivered))
 
+    def test_a_fleet_request_carries_the_worker_limit(self):
+        klt = FakeFleet()
+        report = self._run(
+            backend=klt_request.BATCH, tuples="nominal", max_workers=2,
+            run_point=mock.Mock(side_effect=AssertionError("expected klt execution")), submitter=klt,
+        )
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(klt.backends, [klt_request.BATCH] * 3)
+        units = self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"] / "units"
+        for request, phase in zip(klt.calls, report["_dispatches"]):
+            self.assertEqual(request["backend"], klt_request.BATCH)
+            self.assertEqual(request["options"]["max_workers"], 2)
+            self.assertEqual(phase["resolved"], klt_request.BATCH)
+            path = units / f"{phase['phase']}-klt-request.json"
+            self.assertEqual(json.loads(path.read_text()), request)
+        # Without the flag the fleet chooses the pool: nothing is staged,
+        # and the launch waits klt_request's default for capacity.
+        klt = FakeFleet()
+        report = self._run(
+            backend=klt_request.BATCH, tuples="nominal",
+            run_point=mock.Mock(side_effect=AssertionError("expected klt execution")), submitter=klt,
+        )
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertNotIn("max_workers", klt.calls[0]["options"])
+        self.assertEqual(
+            [request["batch"]["capacity_wait_s"] for request in klt.calls],
+            [klt_request.DEFAULT_CAPACITY_WAIT_S] * 3,
+        )
+        # --capacity-wait-s rides every request and every launch.
+        klt = FakeFleet()
+        report = self._run(
+            backend=klt_request.BATCH, tuples="nominal", capacity_wait_s=2700,
+            run_point=mock.Mock(side_effect=AssertionError("expected klt execution")), submitter=klt,
+        )
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual([request["batch"]["capacity_wait_s"] for request in klt.calls], [2700] * 3)
+        self.assertEqual(klt.capacity_waits, [2700] * 3)
+        self.assertIn("capacity wait 2700 s", self._record_text(report))
+        with self.assertRaises(bench_mod.BenchError) as refused:
+            self._run(backend=klt_request.BATCH, tuples="nominal", capacity_wait_s=-1)
+        self.assertIn("capacity_wait_s must be a non-negative number of seconds", str(refused.exception))
+        # A local run has no pool to limit.
+        report = self._run(backend=klt_request.LOCAL, tuples="nominal", max_workers=2)
+        self.assertEqual(report["exit"], bench_mod.EXIT_USAGE)
+        self.assertIn("--max-workers stages a worker limit on a klt request", report["reason"])
+        report = self._run(backend=klt_request.BATCH, tuples="nominal", max_workers=0)
+        self.assertEqual(report["exit"], bench_mod.EXIT_USAGE)
+        self.assertIn("a positive integer", report["reason"])
+
     def test_local_parallel_results_match_a_local_run(self):
         local = self._run(tuples="nominal", no_write=True)
         parallel = self._run(

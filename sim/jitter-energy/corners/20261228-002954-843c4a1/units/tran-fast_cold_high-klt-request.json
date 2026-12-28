@@ -1,0 +1,85 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 2700.0
+  },
+  "options": {
+    "timeout_s": 1800,
+    "max_workers": 2
+  },
+  "decks": [
+    {
+      "id": "ff-control_-40c_1.32v",
+      "deck": "ff-control_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed1",
+      "deck": "ff_-40c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed2",
+      "deck": "ff_-40c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed3",
+      "deck": "ff_-40c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed4",
+      "deck": "ff_-40c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed5",
+      "deck": "ff_-40c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed6",
+      "deck": "ff_-40c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed7",
+      "deck": "ff_-40c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed8",
+      "deck": "ff_-40c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-b_-40c_1.32v",
+      "deck": "ff-sense-b_-40c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    }
+  ]
+}
