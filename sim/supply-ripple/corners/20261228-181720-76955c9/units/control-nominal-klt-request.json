@@ -1,0 +1,34 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 3300.0,
+    "max_units_per_job": 8,
+    "max_concurrent_jobs": 6
+  },
+  "options": {
+    "timeout_s": 400,
+    "ngspice_init": [
+      "set num_threads=1"
+    ],
+    "max_workers": 4
+  },
+  "decks": [
+    {
+      "id": "tt-a000-1-1-p000-q_25c_1.20v",
+      "deck": "tt-a000-1-1-p000-q_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-a000-1-1-p000-n_25c_1.20v",
+      "deck": "tt-a000-1-1-p000-n_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    }
+  ]
+}
