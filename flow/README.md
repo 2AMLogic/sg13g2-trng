@@ -99,19 +99,20 @@ partition's own cocotb bench run at gate level:
 the pinned IHP-Open-PDK 0.3.0 install — the path resolved as the Liberty
 decks above are — instead of the RTL, and only after the netlist's SHA-256
 is checked against this record's `netlist_sha256`. **Recorded result**
-(`verification/records/20261220-221732-6b840763.json`, 2026-12-20; netlist
+(`verification/records/20261228-204829-6b840763.json`, 2026-12-28; netlist
 sha256 `6b840763…`, cell models `sg13g2_stdcell.v` `9c91c531…` and
 `sg13g2_udp.v` `5491a3ed…`, Icarus Verilog 13.0, cocotb 1.9.2, zero delay):
 
 | Reading | Value |
 |---|---|
 | parameter set | the in-file defaults this netlist was synthesized at: `N = 3`, `W = 1024`, `C_RCT = 87`, `C_APT = 828`, `C_LIVE = 1076` on every ring, `K = 4`, so `L = 1076` |
-| cases | 11 of the bench's 13 pass, 1,597,560 ns of simulated time in all; the other 2 need a ring with `C_LIVE < L` and are recorded as not applicable, not run |
+| cases | 11 of the bench's 13 pass, 19,969,500 ns of simulated time in all; the other 2 need a ring with `C_LIVE < L` and are recorded as not applicable, not run |
 | reset | all 214 `sg13g2_dfrbpq_1` instances reset on `rst_n`; the bench's own reset defines every state bit |
 | compiler | 68 Icarus notices, all `ifnone with an edge-sensitive path is not supported` from the cell models' `specify` blocks, which a zero-delay run does not time; no other diagnostic |
 | planted netlist faults | the trip input of the restart OR stuck at 0 fails `trip_edge_data_valid`; the set input of the `fault` latch stuck at 1 fails `retrip_last_sample` |
 
-**Not shown by this record.** Timing-annotated (SDF) simulation, and — at this netlist —
+**Not shown by this record.** Timing-annotated (SDF) simulation (which is run
+on the routed netlist, under "Delay-annotated simulation" below), and — at this netlist —
 the two bench cases that need a shorter liveness cutoff
 (`test_block_fault_acceptance_trace` and `test_raw_tap_is_never_gated`,
 which the RTL bench runs with its `C_LIVE = (1076, 639, 87)` override).
@@ -399,7 +400,7 @@ gate-level record above. Its liveness cutoffs, `C_LIVE = (1076, 639, 87)`,
 are also not the `C_LIVE = 1076` on every ring that the netlist was
 synthesized and timed at, so this report and the STA report cited beside it
 for item 5 are evidence for two configurations, not one. No SDF is
-annotated, so it is not post-layout evidence. The verdict is provisional
+annotated, so it is not post-layout evidence (that is item 7, below). The verdict is provisional
 while the performance rows remain `PROPOSED`, and the report must be
 regenerated when `N` is chosen, because its parameter set is the bench's,
 not a ratified one
@@ -474,8 +475,9 @@ layout fails the freshness test.
   warning (gate-crossed Activ in NWell with no `pSD`/`nSD` drawn).
 - **LVS** compares the layout with the router's as-built netlist. It does
   not show that netlist equivalent to the synthesis netlist, and device
-  bodies are not verified (cells are abstracted). No gate-level simulation
-  was run on the as-built netlist.
+  bodies are not verified (cells are abstracted). The as-built netlist is
+  simulated with its delays below; that is a functional run of the bench,
+  not an equivalence proof.
 - **ERC** `psub_vss` rests on the spec's `common_native_substrate`
   assertion (`par/erc-spec.json`, taken from `sg13g2-usb2-phy`).
 - `par/extract.json` warns of Metal1 clusters joining no extracted net; the
@@ -485,6 +487,67 @@ layout fails the freshness test.
   3, 4 and 11 of the signoff manifest, each on its own terms and within the
   limits above ([`signoff/README.md`](../signoff/README.md)), and it
   changes no spec row's status.
+
+## Delay-annotated simulation of the routed netlist (issue #113, T1 item 7)
+
+One command, from the repository root (PDK `ihp-sg13g2` 0.3.0, an `openroad`
+and Icarus 13.0 on `PATH`; about 3 minutes):
+
+```sh
+python3 flow/par/sdf_sim.py                 # run only
+python3 flow/par/sdf_sim.py --write-record  # and record a passing run
+```
+
+It writes one SDF per corner from the routed DEF and SPEF
+(`par/request-sdf.json`), runs the digital bench on `par/route/trng_digital.v`
+at a 125 ns clock at the slow (`max`) and fast (`min`) corners
+(`par/request-sdf-sim-*.json`), and runs a control on a copy of the slow SDF.
+`par/sdf-record.json` binds the design inputs, bench, SDF files and reports by
+SHA-256; `verification/tests/test_signoff_evidence.py` re-derives it in CI
+with no tools.
+
+**Recorded result** (2026-12-28, klt `0.10.6.dev12+g7e828bd94292`):
+
+| Run | Result |
+|---|---|
+| slow, `max` (`par/sdf-sim-slow.json`, cited for `7.digital`) | 11 of 11 applicable cases passed, `annotated: true`, `partial: true` |
+| fast, `min` (`par/sdf-sim-fast.json`) | 11 of 11 applicable cases passed, `annotated: true`, `partial: true` |
+| control: every `IOPATH` delay (2887 entries) set to 50 ns | all 11 cases failed |
+
+**Not applicable:** `test_block_fault_acceptance_trace` and
+`test_raw_tap_is_never_gated`. Both need a ring liveness cutoff shorter than
+the re-run, and the netlist has `C_LIVE = L = 1076` on every ring.
+
+**Dropped SDF entries**, the same count at both corners:
+
+| Class | Entries | What is missing |
+|---|---|---|
+| `iopath_cond_expression` | 602 | conditional arc delays with an expression condition, removed before annotation |
+| `iopath_cond_unsupported` | 20 | simple conditional arc delays, which Icarus discards |
+| `timingcheck` | 213 | every setup, hold and width check |
+| `zero_delay_alias_port_interconnect` | 2 | zero-delay wires |
+| `zero_delay_bus_port_source_interconnect` | 3 | zero-delay wires |
+| `zero_delay_internal_bus_net_interconnect` | 504 | zero-delay wires |
+
+**Limits.** Conditional arc delays are not fully represented: each such arc
+keeps only its unconditional delay. Icarus drops timing checks, so **setup and
+hold still rest on the timing report** (`par/sta.json`), not on this run.
+
+**The bench's feed edge.** The bench top now advances its fed samples and
+cycle count on the falling edge. Advancing them on the rising edge is a race
+against the routed clock tree: at the fast corner, with the fed values changing
+less than 0.16 ns after the edge, a flop can see the next value before its
+clock arrives, and the long stream's words differ from the model's. This is a
+property of the stimulus, but it is also an input requirement of the routed
+block: a synchronous host input must not change right at the clock edge. The
+timing run carries no input arrival budget, so it does not check this.
+
+A trial before this bench reported `fault` X at the fast corner. That trial's
+bench was not committed and the X was **not reproduced**: feed delays swept
+from 0 to 0.25 ns after the rising edge gave wrong words or a pass, never an
+X. Icarus applies no timing check, so a setup or hold violation cannot itself
+produce an X in this simulation. The committed bench shows no X in any case at
+either corner.
 
 ## Structural power delivery (T1 item 11)
 

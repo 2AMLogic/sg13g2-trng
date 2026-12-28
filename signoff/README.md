@@ -12,9 +12,9 @@ python3 -m harness.signoff_check
 ```
 
 **Rendered state** (2026-12-28, `klt` `0.10.6.dev12+g7e828bd94292`).
-The grader reports `tier: null` with 8 of 22 T1 rows met, grader exit 3.
-Digital items 1, 2, 3, 4, 5, 10 and 11 and item 10 of the analog partition
-are `met`; the other 14 rows are `unmet` / `no_evidence`. Exit 3 is the
+The grader reports `tier: null` with 9 of 22 T1 rows met, grader exit 3.
+Digital items 1, 2, 3, 4, 5, 7, 10 and 11 and item 10 of the analog partition
+are `met`; the other 13 rows are `unmet` / `no_evidence`. Exit 3 is the
 honest verdict of a block that is not at T1 yet, and CI accepts it as such
 rather than as a failure; CI separately requires the item 10 attestation to
 match. The gate also requires the report to carry the partition boundary
@@ -53,6 +53,7 @@ grade catches" below.
 | `3.digital` | `flow/par/drc.json`, `klt drc --deck sg13g2` on that stream: `status: clean`, 0 violations over 60 rules ("The DRC coverage gaps" below) | the GDS | the grader re-hashes the GDS; the report's own bytes are bound by `flow/par/record.json` (`flow/par/check_record.py`, CI: `verification/tests/test_par_evidence.py`) |
 | `4.digital` | `flow/par/lvs.json`, `klt lvs` of the router's gate-level netlist against its as-built Verilog: `status: match`, `power_connectivity.status: match` | the gate-level netlist `flow/par/route/trng_digital.gate.spice` | the grader re-hashes the layout netlist and the reference; the report's bytes as for item 3 |
 | `5.digital` | `flow/sta-report.json` (the three-corner STA of that netlist, [`flow/README.md`](../flow/README.md)) beside `flow/functional-verification-report.json` (the digital bench's 13 cases on the RTL through the pinned `klt`, at other liveness cutoffs than that netlist's: "Item 5 is provisional" below) | each envelope's own input hash: the netlist for STA, the bench top and the two RTL sources for functional verification | `klt sta --check` and `klt functional-verification --check`, re-derived in CI by `verification/tests/test_signoff_evidence.py` |
+| `7.digital` | `flow/par/sdf-sim-slow.json`, the digital bench on the routed netlist with slow-corner SDF annotated: 11 of the 11 applicable cases, `annotated: true`, `partial: true` ([`flow/README.md`](../flow/README.md), "Delay-annotated simulation", which lists the dropped SDF entries). Conditional arc delays are not fully represented and timing checks are dropped, so setup and hold rest on the STA report | the report's input hash over the bench top, the routed netlist and the two cell-model files | the grader does not re-hash it (`input_verified: null`); `flow/par/sdf-record.json` binds the inputs, SDF and reports, re-derived in CI by `verification/tests/test_signoff_evidence.py` |
 | `10.analog`, `10.digital` | [Item 10 attestation](item10-attestation.json) over the shared [hygiene inventory](item10-inventory.json) | the inventory's raw-byte digest | CI runs `klt signoff --attest 10 --check`, which compares the README, licence and workflow digests and reruns `python3 -m harness.repo_hygiene` from `sim/` |
 | `11.digital` | the list `flow/par/erc.json` (the supply and tie read on the GDS), `flow/par/par.json` (the `power` block of the route) and `flow/par/lvs.json` (the `power_connectivity` verdict), all three needed ([`flow/README.md`](../flow/README.md), "Structural power delivery") | each envelope's own input hash: the GDS for ERC, the synthesis netlist for the place-and-route response, the gate-level netlist for LVS | as for items 3 and 4; the ERC spec, which the grader re-reads, by its content hash |
 
@@ -193,7 +194,7 @@ of one configuration. `N = 3`, `K = 4`, `W = 1024`, `C_RCT = 87` and
 
 | Citation | What was run | `C_LIVE` | Where it is recorded |
 |---|---|---|---|
-| `flow/sta-report.json` | three-corner timing of the netlist `flow/trng_digital_synth.v`, synthesized at the in-file defaults | `(1076, 1076, 1076)` | `parameters: {}` in `flow/synthesize-report.json`, and `parameters.C_LIVE` of that netlist's gate-level record `verification/records/20261220-221732-6b840763.json` |
+| `flow/sta-report.json` | three-corner timing of the netlist `flow/trng_digital_synth.v`, synthesized at the in-file defaults | `(1076, 1076, 1076)` | `parameters: {}` in `flow/synthesize-report.json`, and `parameters.C_LIVE` of that netlist's gate-level record `verification/records/20261228-204829-6b840763.json` |
 | `flow/functional-verification-report.json` | the bench's 13 cases on the RTL, elaborated with the smoke bench's `digital` overrides | `(1076, 639, 87)` | the report's `environment.env.TRNG_DIGITAL_C_LIVE` and its packed `environment.parameters.C_LIVE` |
 
 The qualification length is `L = 1076` in both. Two of the 13 cases,
