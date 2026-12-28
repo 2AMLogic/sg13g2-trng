@@ -11,12 +11,12 @@ CI renders it on every pull request, merge-queue candidate and push to
 python3 -m harness.signoff_check
 ```
 
-**Rendered state** (2026-12-22, `klt` `0.10.6.dev12+g7e828bd94292`):
-`tier: null`, 2 of 22 T1 items met, grader exit 3. Items 1 and 5 of the
-**digital** partition are `met`; every other row, the eleven analog rows
-included, is `unmet` / `no_evidence`. Exit 3 is the honest verdict of a
-block that is not at T1 yet, and CI accepts it as such rather than as a
-failure. The gate also requires the report to carry the partition boundary
+**Rendered state** (2026-12-28, `klt` `0.10.6.dev12+g7e828bd94292`).
+The grader reports `tier: null` with 4 of 22 T1 rows met. Digital items
+1 and 5 and item 10 on both partitions are `met`. The other 18 rows are
+`unmet` / `no_evidence`. CI accepts a valid below-T1 report (grader exit 3)
+and separately requires the item 10 attestation to match.
+The gate also requires the report to carry the partition boundary
 the manifest declares, at the top level and on every digital and analog T1
 row, and names it in its one-line verdict. Every T1 row must name one of
 those two partitions: a row with no partition, or an unknown one, fails the
@@ -39,16 +39,13 @@ while `N` is open, since it names no ring count.
 
 ## What is cited
 
-Only digital rows are. Every citation pins the `provenance.input.content_hash`
-its envelope records, so the grade compares each envelope with the revision
-it was produced from. Which of those revisions the grader re-hashes itself,
-and which it leaves to the freshness commands, is listed per key here and
-spelled out under "What the grade catches" below.
+Every citation pins its envelope's `provenance.input.content_hash`.
 
 | Key | Evidence | Pin | Freshness |
 |---|---|---|---|
 | `1.digital` | `item1-digital-attestation.json`, produced by `klt signoff --attest 1` over `item1-digital-inventory.json`: the three RTL files of `rtl/` as the sources and `flow/trng_digital_synth.v` as the one derived netlist, whose freshness command is the netlist's documented `klt synthesize --check --skip-deck --netlist` | the combined digest of the five bound members (the sources, the netlist and the inventory) | the grader re-hashes every member on every grade |
 | `5.digital` | `flow/sta-report.json` (the three-corner STA of that netlist, [`flow/README.md`](../flow/README.md)) beside `flow/functional-verification-report.json` (the digital bench's 13 cases on the RTL through the pinned `klt`, at other liveness cutoffs than that netlist's: "Item 5 is provisional" below) | each envelope's own input hash: the netlist for STA, the bench top and the two RTL sources for functional verification | `klt sta --check` and `klt functional-verification --check`, re-derived in CI by `verification/tests/test_signoff_evidence.py` |
+| `10.analog`, `10.digital` | [Item 10 attestation](item10-attestation.json) over the shared [hygiene inventory](item10-inventory.json) | the inventory's raw-byte digest | CI runs `klt signoff --attest 10 --check`, which compares the README, licence and workflow digests and reruns `python3 -m harness.repo_hygiene` from `sim/` |
 
 Item 1 (digital) is `met` because the attestation passed 5 of 5 checks: three
 sources present, the netlist present and its freshness command exit 0. The
@@ -106,9 +103,11 @@ Every command runs from the repository root with the pinned build:
 KLT_INSTALL=$(python3 -c 'import json; print(json.load(open("layout/toolchain.json"))["klt_install"])')
 klt() { uvx --from "$KLT_INSTALL" klt "$@"; }
 
-klt signoff --manifest signoff/block-manifest.json                 # exit 3, tier null, 2/22
+klt signoff --manifest signoff/block-manifest.json                 # exit 3, tier null, 4/22
 klt signoff --attest 1 --inventory signoff/item1-digital-inventory.json \
     --check signoff/item1-digital-attestation.json                 # exit 0: match
+klt signoff --attest 10 --inventory signoff/item10-inventory.json \
+    --check signoff/item10-attestation.json                        # exit 0: match
 klt synthesize flow/synthesize-request.json \
     --check flow/synthesize-report.json --skip-deck --netlist flow/trng_digital_synth.v
 klt functional-verification flow/functional-verification-request.json \
@@ -119,8 +118,7 @@ python3 verification/functional_verification.py --write-report     # the bench a
 `klt sta flow/sta-request.json --check flow/sta-report.json` is the STA
 report's own freshness check; it needs the PDK's Liberty decks.
 
-To re-mint the attestation after a change to any bound file, re-attest and
-re-pin:
+To regenerate the digital item 1 attestation after a bound file changes, run
 
 ```sh
 klt signoff --attest 1 --inventory signoff/item1-digital-inventory.json \
@@ -129,6 +127,19 @@ klt signoff --attest 1 --inventory signoff/item1-digital-inventory.json \
 
 then copy the printed `manifest entry` into `evidence["1.digital"]` of the
 manifest. The envelope is written only when every check passes.
+
+For an intentional hygiene change, regenerate item 10 from the repository root
+with the same pinned build and review the changed checks.
+
+```sh
+klt signoff --attest 10 --inventory signoff/item10-inventory.json \
+    -o signoff/item10-attestation.json
+```
+
+Copy the printed manifest entry into both `evidence["10.analog"]` and
+`evidence["10.digital"]`. When only a listed file changes, the envelope
+records its new digest under `attestation.checks` and the inventory pin
+stays the same. Re-run the item 10 check and the manifest grade above.
 
 ## What the grade catches, and what it leaves to the checks
 
@@ -149,6 +160,14 @@ and the record should not overstate the first.
   on a cold checkout with no `klt` and which re-derives the same digests.
 
 ## Negative controls
+
+On 2026-12-28, the `Re-check item 10 (repo hygiene)` CI step and the pinned
+manifest grader gave these results on the item 10 branch based on `3af71b6`.
+
+| Input | CI item 10 re-check | Item 10 grade (both partitions) | Overall grade |
+|---|---|---|---|
+| Committed hygiene files | `match`, exit 0, all four checks passed | `met` | 4/22, exit 3 |
+| One newline appended to `LICENSE` | `drifted`, exit 3, named the `LICENSE` digest | `unmet` / `stale_evidence` | 2/22, exit 3 |
 
 Recorded 2026-12-22 with `klt` `0.10.6.dev12+g7e828bd94292`, each edit made
 in a scratch clone of the branch at `928bd2e` and reverted after grading.
@@ -183,8 +202,7 @@ They are pinned in `sim/tests/test_signoff_check.py` and
 ## Adding a citation
 
 Cite an `evidence` entry only for a committed `klt` JSON envelope, pinning
-its `content_hash` where the envelope records one. Key a per-kind item
-`<id>.<analog|digital>` so the citation cannot credit the other partition,
-and leave the analog rows uncited until analog evidence exists. The manifest
+its `content_hash` where the envelope records one. Use `<id>.<analog|digital>`
+for each partition the evidence covers. The manifest
 format and the exit codes are documented in klayout-tools
 `docs/cli/signoff.md`.

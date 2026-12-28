@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
 """Cold-start freshness and schema tests for the signoff manifest's citations.
 
-``signoff/block-manifest.json`` cites three committed ``klt`` envelopes for
-the digital partition: the item 1 (Design sources) attestation
-``signoff/item1-digital-attestation.json`` and, for item 5 (Full corner
-verification), ``flow/sta-report.json`` beside
-``flow/functional-verification-report.json``. A citation is evidence only
+``signoff/block-manifest.json`` cites digital design sources (item 1),
+digital corner verification (item 5) and repository hygiene (item 10).
+A citation is evidence only
 while it still describes the committed tree, so this module re-derives, in
 pure Python, what the pinned ``klt signoff`` grades about them (klayout-tools
 ``docs/cli/signoff.md``, "Items 1, 2, 9, and 10: bind them to an audited
 artifact" and "Digital-flow evidence"):
 
 - the manifest declares both halves of the partition boundary of
-  ``spec/target-spec.md`` and cites digital rows only, so every analog row
-  stays ``unmet`` until analog evidence exists;
+  ``spec/target-spec.md``. Its two item 10 rows pin the same repository
+  hygiene attestation, which CI re-checks with the pinned grader;
 - the item 1 envelope is a passing item 1 attestation whose set binding
   re-hashes to the manifest's pin: every member is the committed bytes and
   the combined digest is the one ``klt`` records;
@@ -24,7 +22,7 @@ artifact" and "Digital-flow evidence"):
   and RTL, whose counts agree, and which ran every case of the bench at the
   smoke bench's ``digital`` parameter set.
 
-so CI runs them on a cold checkout with no ``klt``, no cocotb and no
+CI runs these tests on a cold checkout with no ``klt``, no cocotb and no
 simulator. Every check returns problem strings (empty means clean), so the
 negative controls below can pin each refusal against a mutated copy of the
 tree: a checker that cannot fail is not evidence.
@@ -65,6 +63,7 @@ import smoke  # noqa: E402
 MANIFEST = "signoff/block-manifest.json"
 INVENTORY = "signoff/item1-digital-inventory.json"
 ATTESTATION = "signoff/item1-digital-attestation.json"
+HYGIENE_ATTESTATION = "signoff/item10-attestation.json"
 SYNTH_REQUEST = "flow/synthesize-request.json"
 SYNTH_REPORT = "flow/synthesize-report.json"
 NETLIST = "flow/trng_digital_synth.v"
@@ -82,10 +81,10 @@ FV_SOURCES = (
 )
 ITEM1_KEY = "1.digital"
 ITEM5_KEY = "5.digital"
-CITED_KEYS = (ITEM1_KEY, ITEM5_KEY)
+ITEM10_KEYS = ("10.analog", "10.digital")
+CITED_KEYS = (ITEM1_KEY, ITEM5_KEY, *ITEM10_KEYS)
 PARTITIONS = ("analog", "digital")
 ITEM5_KINDS = ("sta", "functional-verification")
-DIGITAL_KEY = re.compile(r"[1-9][0-9]*\.digital")
 SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 FV_COUNTS = ("test_count", "passed_count", "failed_count", "skipped_count")
 COUNT_OF = {"passed": "passed_count", "failed": "failed_count", "skipped": "skipped_count"}
@@ -155,8 +154,7 @@ def _pinned_klt(root: Path, problems: list[str]) -> tuple[str | None, str | None
 
 
 def _manifest_problems(root: Path, problems: list[str]) -> dict | None:
-    """The manifest, once its kind, partition boundary and evidence keys are
-    what a block with digital evidence only may declare."""
+    """Check the block kind, both sides of the boundary and the cited rows."""
     manifest = _read_json(root, MANIFEST, problems)
     if not isinstance(manifest, dict):
         return None
@@ -172,12 +170,8 @@ def _manifest_problems(root: Path, problems: list[str]) -> dict | None:
     if not isinstance(evidence, dict):
         _refuse(problems, MANIFEST, "evidence", evidence, "an object")
         return manifest
-    for key in sorted(evidence):
-        if DIGITAL_KEY.fullmatch(key) is None:
-            problems.append(
-                f"{MANIFEST}: evidence key {key!r} is not a digital row: a bare item or an analog "
-                "row would credit the analog partition, which has no evidence"
-            )
+    for key in sorted(evidence.keys() - CITED_KEYS):
+        problems.append(f"{MANIFEST}: unsupported evidence key {key!r}")
     for key in CITED_KEYS:
         if key not in evidence:
             problems.append(f"{MANIFEST}: evidence does not cite {key}")
@@ -579,6 +573,15 @@ def signoff_evidence_problems(root: Path = REPO_ROOT) -> list[str]:
         _item1_problems(root, evidence[ITEM1_KEY], commit, install, problems)
     if ITEM5_KEY in evidence:
         _item5_problems(root, evidence[ITEM5_KEY], commit, problems)
+    hygiene = _read_json(root, HYGIENE_ATTESTATION, problems)
+    if isinstance(hygiene, dict):
+        for key in ITEM10_KEYS:
+            where = f"{MANIFEST}: {key}"
+            citation = _citation(evidence.get(key), where, problems)
+            if citation is not None:
+                file, pin = citation
+                _expect(problems, where, "file", file, HYGIENE_ATTESTATION)
+                _provenance(hygiene, where, pin, commit, problems)
     return problems
 
 
@@ -606,8 +609,14 @@ class CommittedSignoffEvidenceTests(unittest.TestCase):
             self.assertIn(needle, digital)
         self.assertIn("ring_bit", analog + digital)
 
-    def test_only_digital_rows_are_cited(self):
-        self.assertEqual(sorted(self.manifest["evidence"]), sorted(CITED_KEYS))
+    def test_item10_attests_the_hygiene_files_and_runs_the_ci_check(self):
+        inventory = json.loads((REPO_ROOT / "signoff/item10-inventory.json").read_text(encoding="utf-8"))
+        for path in ("README.md", "LICENSE", ".github/workflows/ci.yml"):
+            self.assertIn(path, inventory["hygiene"])
+        self.assertIn(
+            (["python3", "-m", "harness.repo_hygiene"], "sim"),
+            [(check["argv"], check.get("cwd")) for check in inventory["checks"]],
+        )
 
     def test_item1_binds_every_rtl_file_the_netlist_was_synthesized_from(self):
         paths = sorted(member["path"]["path"] for member in self.attestation["provenance"]["input"]["paths"])
@@ -807,7 +816,9 @@ class NegativeControlTests(unittest.TestCase):
     def test_manifest_pin_must_equal_each_envelope_hash(self):
         zeros = "sha256:" + "0" * 64
         committed = json.loads((REPO_ROOT / MANIFEST).read_text(encoding="utf-8"))
-        for key, index in ((ITEM1_KEY, None), (ITEM5_KEY, 0), (ITEM5_KEY, 1)):
+        citations = [(ITEM1_KEY, None), (ITEM5_KEY, 0), (ITEM5_KEY, 1)]
+        citations.extend((key, None) for key in ITEM10_KEYS)
+        for key, index in citations:
             with self.subTest(key=key, index=index):
                 manifest = json.loads(json.dumps(committed))
                 entry = manifest["evidence"][key]
@@ -818,12 +829,12 @@ class NegativeControlTests(unittest.TestCase):
                 self.assertEqual(len(problems), 1, problems)
                 self.assert_names(problems, "content_hash pinned by the manifest")
 
-    def test_analog_or_bare_evidence_key_is_refused(self):
-        for key in ("5", "1.analog", "5.analog"):
+    def test_unrelated_analog_or_bare_evidence_key_is_refused(self):
+        for key in ("5", "10", "1.analog", "5.analog"):
             with self.subTest(key=key):
                 self.restore(MANIFEST)
                 self.mutate(MANIFEST, lambda manifest, key=key: manifest["evidence"].update({key: STA_REPORT}))
-                self.assert_names(self.problems(), f"evidence key {key!r} is not a digital row")
+                self.assert_names(self.problems(), f"unsupported evidence key {key!r}")
 
     def test_missing_or_one_sided_partition_boundary_is_refused(self):
         for name, edit in (

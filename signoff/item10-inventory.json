@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "kind": "t1-attestation-inventory",
+  "t1_item": 10,
+  "description": "Repository hygiene for the analog and digital partitions.",
+  "hygiene": [
+    "README.md",
+    "LICENSE",
+    ".github/workflows/ci.yml"
+  ],
+  "checks": [
+    {
+      "name": "repo hygiene",
+      "argv": ["python3", "-m", "harness.repo_hygiene"],
+      "cwd": "sim"
+    }
+  ]
+}
