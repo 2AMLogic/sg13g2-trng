@@ -842,14 +842,15 @@ def search_limit_s(t0_loaded_s: float, neighbour_slew_s: float) -> float:
     """How far from the data edge a probe may go and still capture a value
     attributable to that edge (issue #104): the ring's loaded half-period
     less the slew of the neighbouring edge of the other kind (its falling
-    edge for a rising data edge, its rising edge for a falling one).  The
-    neighbour sits half a period from the data edge and its 10-90 %
-    transition is centred on that crossing, so a clock at the limit is half
-    a slew clear of where the neighbour starts to move, which exceeds the
-    clock buffer's decision time (every measured setup edge lies within
-    50 ps of the clock pin's crossing, so the latch closes within the first
-    ~100-250 ps of it) by more than the input buffer's delay.  Never below
-    zero."""
+    edge for a rising data edge, its rising edge for a falling one).  A
+    clock at the limit sits a whole slew from the neighbour's 50 %
+    crossing.  The data input buffer switches only when the ring node
+    crosses its threshold, within a tenth of the slew of that crossing, so
+    the value the latch sees changes no earlier than about 0.9 slews after
+    the clock; the latch closes within the first hundred to few hundred
+    picoseconds of the clock pin's crossing (every measured setup edge lies
+    within 50 ps of it), so it has closed on the intended edge's value by
+    then.  Never below zero."""
     return max(0.0, t0_loaded_s / 2.0 - neighbour_slew_s)
 
 
