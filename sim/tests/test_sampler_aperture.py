@@ -103,6 +103,27 @@ class WaveformTests(unittest.TestCase):
         got = bench_mod.transition_slews([0.0, 1.0, 2.0], [0.0, 0.95, 1.2], vdd, rising=True)
         self.assertAlmostEqual(got[0], 1.52 - 0.12 / 0.95, places=12)
 
+    def test_probe_slew_uses_only_the_selected_transition(self):
+        times = [0, 100 * PS, 200 * PS, 300 * PS]
+        for rising in (True, False):
+            for trace, mid_ps, expected in (
+                ([0.0, 0.8, 0.0, 1.0], 62.5, None),  # Finishes short of the far threshold.
+                ([0.0, 1.0, 0.2, 1.0], 237.5, None),  # Starts past the near threshold.
+                ([0.0, 0.5, 0.0, 1.0], 100, None),  # Touches the midpoint and turns back.
+                ([0.0, 0.8, 0.0, 1.0], 250, 80 * PS),  # A complete edge in the same trace.
+            ):
+                with self.subTest(rising=rising, trace=trace, mid_ps=mid_ps):
+                    values = trace if rising else [1.0 - v for v in trace]
+                    crossings = bench_mod._crossings(
+                        times, values, 0.5, "rising" if rising else "falling"
+                    )
+                    mid = min(crossings, key=lambda t: abs(t - mid_ps * PS))
+                    slew = bench_mod._edge_slew(times, values, 1.0, mid, rising=rising)
+                    if expected is None:
+                        self.assertIsNone(slew)
+                    else:
+                        self.assertAlmostEqual(slew, expected, places=23)
+
     def test_settle_time_is_the_last_entry_into_the_band(self):
         vdd, band = 1.2, 0.12
         t = [k * 1e-12 for k in range(0, 401)]
@@ -1153,6 +1174,10 @@ class EndToEndTests(unittest.TestCase):
         self.assertTrue(path.is_file())
         return path.read_text()
 
+    def _record_evidence(self, report):
+        bundle = self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"]
+        return json.loads((bundle / "evidence" / "sampler-aperture.json").read_text())
+
     def test_a_buffered_ring_is_started_on_a_loop_node_in_the_ring_decks(self):
         bench = bench_mod.load_bench(BENCH_PATH)
         ring = SIM_DIR.parent / "design" / "starved-ring" / "candidates" / "l050-3s-ob.sp"
@@ -1222,6 +1247,55 @@ class EndToEndTests(unittest.TestCase):
         report = self._run()
         self.assertEqual(report["status"], "characterized", report.get("reason"))
         self.assertTrue(all(r["searched"] for r in report["tuples"]))
+
+    def test_an_incomplete_probe_slew_is_recorded_with_the_window(self):
+        full_di = _sampler_fixtures.di_wave
+
+        def limited_di(t, e0, period, vdd):
+            # Keep the midpoint while removing the 10 % and 90 % crossings.
+            return 0.15 * vdd + 0.7 * full_di(t, e0, period, vdd)
+
+        with mock.patch.object(_sampler_fixtures, "di_wave", limited_di):
+            report = self._run(tuples="nominal")
+
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertIsNotNone(report["tuples"][0]["union"])
+        evidence = self._record_evidence(report)
+        for direction in bench_mod.DIRECTIONS:
+            probe = evidence["tuples"][0]["clock_path"][direction]
+            self.assertIsNone(probe["data_slew_at_latch_s"])
+            self.assertIsNotNone(probe["clock_delay_s"])
+        self.assertEqual(self._record_text(report).count("10-90 % slew at the latch unavailable"), 2)
+
+    def test_a_load_measurement_and_probes_do_not_count_as_offset_sweeps(self):
+        bench_path = self.sim / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
+        raw = json.loads(bench_path.read_text())
+        raw["sweep"].update(lo_s=-200 * PS, hi_s=200 * PS, coarse_step_s=200 * PS)
+        bench_path.write_text(json.dumps(raw))
+        with fast_ring()[0], fast_ring()[1], fast_ring()[2]:
+            report = self._run(tuples="nominal")
+
+        self.assertEqual(report["status"], "fail", report.get("reason"))
+        self.assertEqual([o.job.kind for o in report["_outcomes"]], ["probe", "probe"])
+        result, = self._record_evidence(report)["tuples"]
+        self.assertIsNotNone(result["load"])
+        self.assertFalse(result["searched"])
+        self.assertIsNone(result["union"])
+        for direction, count in (("up", 2), ("down", 1)):
+            with self.subTest(direction=direction):
+                sweep = result["directions"][direction]
+                self.assertEqual(sweep["points"], [])
+                self.assertEqual(sweep["limits"]["n_points"], count)
+                self.assertFalse(sweep["checks"][0]["pass"])
+        text = self._record_text(report)
+        self.assertIn("0 offset-sweep decks and 2 clock-delay probes", text)
+        self.assertIn(
+            "**Union window**: not searched: neither direction has three coarse offsets "
+            "clear of the ring's other edges",
+            text,
+        )
+        self.assertNotIn("the loaded ring's output does not reach both rails", text)
+        self.assertIn("sweep up=not searched down=not searched", bench_mod.format_report(report))
 
     def test_drives_sampler_is_the_rails_check_and_a_complete_edge(self):
         good = {"out_min_v": 0.0, "out_max_v": 1.2, "rise_slew_s": 4e-10, "fall_slew_s": 2e-10}
@@ -1376,12 +1450,7 @@ class EndToEndTests(unittest.TestCase):
                 "never beyond -200 ps to 200 ps",
             ):
                 self.assertIn(needle, text)
-            evidence = json.loads(
-                (
-                    self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"] / "evidence"
-                    / "sampler-aperture.json"
-                ).read_text()
-            )
+            evidence = self._record_evidence(report)
             self.assertIn("NEXT_EDGE_CLEARANCE_S", evidence["sweep_limits"])
             nominal = evidence["tuples"][0]
             self.assertAlmostEqual(nominal["ring"]["half_periods"]["t_high_s"], FAST_PERIOD / 2, places=18)
@@ -1441,7 +1510,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("42 of 45 combinations absent", text)
         self.assertNotIn("ff/-40 C/1.32 V", text)
         self.assertIn(
-            "3 PVT tuples, with 192 offset-sweep decks, 6 of them the clock-delay probes at offset 0",
+            "3 PVT tuples, with 186 offset-sweep decks and 6 clock-delay probes at offset 0",
             text,
         )
         bundle = experiment / "corners" / report["record_id"]

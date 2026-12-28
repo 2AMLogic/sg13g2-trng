@@ -398,17 +398,25 @@ def half_periods(summary: dict, periods: int) -> dict:
     }
 
 
-def _edge_slew(time_s, values, vdd: float, t_edge: float, rising: bool):
-    """The 10-90 % duration of the transition whose 50 % crossing is nearest
-    ``t_edge``; ``None`` when the waveform does not reach both levels."""
+def _edge_slew(time_s, values, vdd: float, t_edge: float, rising: bool) -> float | None:
+    """Measure 10-90 % slew around the selected 50 % crossing ``t_edge``.
+
+    Both thresholds must fall between the neighbouring 50 % crossings.
+    A transition clipped by the waveform export can also lack a threshold.
+    """
     edge = "rising" if rising else "falling"
+    midpoints = _crossings(time_s, values, vdd / 2, "rising") + _crossings(
+        time_s, values, vdd / 2, "falling"
+    )
+    before = max((t for t in midpoints if t < t_edge), default=-math.inf)
+    after = min((t for t in midpoints if t > t_edge), default=math.inf)
     first = _crossings(time_s, values, (0.1 if rising else 0.9) * vdd, edge)
     second = _crossings(time_s, values, (0.9 if rising else 0.1) * vdd, edge)
-    if not first or not second:
+    start = max((t for t in first if before < t < t_edge), default=None)
+    stop = min((t for t in second if t_edge < t < after), default=None)
+    if start is None or stop is None:
         return None
-    start = min(first, key=lambda t: abs(t - t_edge))
-    after = [t for t in second if t > start]
-    return min(after, key=lambda t: abs(t - t_edge)) - start if after else None
+    return stop - start
 
 
 def clock_path(
@@ -1531,7 +1539,7 @@ def sweep_limits(
 
 
 def unsearched_direction(direction: str, reason: str) -> dict:
-    """A data direction whose sweep limits leave no range to sweep."""
+    """Record a skipped sweep and the reason it was skipped."""
     return {
         "aperture": None,
         "error": reason,
@@ -1824,18 +1832,7 @@ def drives_sampler(refs: dict, vdd: float, min_amplitude: float) -> bool:
 
 def unsearched() -> dict:
     """The two data directions of a tuple whose window was not searched."""
-    return {
-        d: {
-            "aperture": None,
-            "error": NOT_SEARCHED,
-            "points": [],
-            "energy": None,
-            "checks": [
-                {"name": f"window_bracketed_{d}", "pass": False, "detail": NOT_SEARCHED}
-            ],
-        }
-        for d in DIRECTIONS
-    }
+    return {d: unsearched_direction(d, NOT_SEARCHED) for d in DIRECTIONS}
 
 
 def direction_result(
@@ -1939,7 +1936,7 @@ def tuple_result(
     bare: dict,
     refs: dict,
     static: list[dict],
-    load: dict,
+    load: dict | None,
     directions: dict,
     *,
     with_fine: bool,
@@ -1949,8 +1946,8 @@ def tuple_result(
     """Everything the record states for one tuple, with its checks.
 
     ``halves`` is the loaded ring's :func:`half_periods` and ``clock_path``
-    each direction's :func:`read_probe`; both ``None`` for a ring that
-    could not be searched."""
+    each direction's :func:`read_probe`. Both are ``None`` when the loaded
+    ring fails the drive check before any probes run."""
     c = bench.checks
     loaded = refs["up"]
     checks = ring_checks(bench, tup, bare, refs)
@@ -2031,7 +2028,7 @@ def tuple_result(
         "sizing": sizing,
         "energy": energy,
         "fine_pass": with_fine,
-        "searched": load is not None,
+        "searched": any(d["points"] for d in directions.values()),
         "checks": checks,
     }
 
@@ -2369,8 +2366,7 @@ def run_bench(
 
     # The sweep deck IDs identify individual results. The physical tuples
     # describe process coverage independently of the number of offsets. A run
-    # that searched nothing (every tuple's ring failed under the load) keeps
-    # the ring decks as its grid.
+    # without probe or sweep decks keeps the ring decks as its grid.
     grid = sweep_outcomes or list(ring_by_tag.values())
     sweep_tb = grid[0].job.tb
     points = [o.job.point for o in grid]
@@ -2464,8 +2460,8 @@ def render_evidence(
         f"- **Noise**: {NOISE_NOTE}",
         "- **Where each phase ran**: " + phase_lines(dispatches),
         f"- **Physical coverage**: {len(results)} PVT tuples, with "
-        f"{sum(len(d['points']) for r in results for d in r['directions'].values()) + probes} "
-        f"offset-sweep decks, {probes} of them the clock-delay probes at offset 0",
+        f"{sum(len(d['points']) for r in results for d in r['directions'].values())} "
+        f"offset-sweep decks and {probes} clock-delay probes at offset 0",
         f"- **Scope**: {SUBSET_REASON}.",
         "",
         "### Summary per tuple",
@@ -2567,7 +2563,7 @@ def _tuple_lines(r: dict) -> list[str]:
         f"- **Ring**: loaded `T_0` {_ps(ring['t0_loaded_s'], 3)} (bare ring "
         f"{_ps(ring['t0_bare_s'], 3)}, ratio {ring['t0_ratio']:.3f}); loaded output swing "
         f"{ring['out_min_v']:.3f} to {ring['out_max_v']:.3f} V, {slews}; {ring['n_edges']} rising "
-        f"edges in the run; the swept edges are at "
+        f"edges in the run; the reference data edges are at "
         + ", ".join(f"{d} {_ps(ring['t_data_s'][d], 3)}" for d in DIRECTIONS)
         + f" after start-up (the ring's {ring['edge_index']}-th of each kind)",
     ]
@@ -2619,8 +2615,15 @@ def _tuple_lines(r: dict) -> list[str]:
     elif r.get("searched", True):
         out.append("- **Union window**: not resolved; see the failed window check below.")
     else:
-        out.append(f"- **Union window**: not searched: {NOT_SEARCHED}. No sampling clock was "
-                   "swept at this tuple, so `A_s` is not measured for this ring and cell.")
+        reason = (
+            "neither direction has three coarse offsets clear of the ring's other edges"
+            if r["clock_path"]
+            else NOT_SEARCHED
+        )
+        out.append(
+            f"- **Union window**: not searched: {reason}. "
+            "No offset sweep ran at this tuple, so `A_s` is not measured for this ring and cell."
+        )
     out.append("")
     return out
 
@@ -2632,25 +2635,25 @@ def _limits_line(r: dict) -> str:
 
     def probe(d):
         p = path[d]
+        slew = p["data_slew_at_latch_s"]
+        slew_text = _ps(slew, 0) if slew is not None else "unavailable"
         return (
             f"`{d}` {_ps(p['clock_delay_s'])} (clock buffer {_ps(p['clock_buffer_delay_s'])} "
             f"after the pin, data buffer {_ps(p['data_buffer_delay_s'])} after the ring node, "
-            f"data edge at the latch {_ps(p['data_slew_at_latch_s'], 0)} 10-90 %)"
+            f"data edge 10-90 % slew at the latch {slew_text})"
         )
 
     def swept(d):
         lim = dirs[d]["limits"]
+        if not lim["usable"]:
+            return f"`{d}` not searched: {lim['reason']}"
         other = lim["other_direction"]
         text = (
             f"`{d}` sweeps {_ps(lim['lo_s'], 0)} to {_ps(lim['hi_s'], 0)}"
-            + (
-                f" (derived {_ps(lim['derived_lo_s'])} to {_ps(lim['derived_hi_s'])}; the "
-                f"next `{other}` edge reaches the latch {_ps(lim['next_edge_clearance_s'], 0)} "
-                f"after the clock at the lower limit, the previous one "
-                f"{_ps(lim['previous_edge_clearance_s'], 0)} before it at the upper)"
-                if lim["usable"]
-                else f": not searched, {lim['reason']}"
-            )
+            f" (derived {_ps(lim['derived_lo_s'])} to {_ps(lim['derived_hi_s'])}; the "
+            f"next `{other}` edge reaches the latch {_ps(lim['next_edge_clearance_s'], 0)} "
+            f"after the clock at the lower limit, the previous one "
+            f"{_ps(lim['previous_edge_clearance_s'], 0)} before it at the upper)"
         )
         caps = [
             side
@@ -2765,12 +2768,16 @@ def format_report(report: dict) -> str:
                 f"As_union={a_s} T0/(2As)={ratio} "
                 f"{'holds' if r['sizing'] and r['sizing']['holds'] else 'FAILS'}"
             )
-            ranges = [
-                f"{d}={_ps(r['directions'][d]['limits']['lo_s'], 0)}.."
-                f"{_ps(r['directions'][d]['limits']['hi_s'], 0)} ps"
-                for d in DIRECTIONS
-                if "limits" in r["directions"][d]
-            ]
+            ranges = []
+            for d in DIRECTIONS:
+                limits = r["directions"][d].get("limits")
+                if limits:
+                    span = (
+                        f"{_ps(limits['lo_s'], 0)}..{_ps(limits['hi_s'], 0)}"
+                        if limits["usable"]
+                        else "not searched"
+                    )
+                    ranges.append(f"{d}={span}")
             if ranges:
                 lines.append(f"  {'':<16} sweep {' '.join(ranges)}")
         for c in report.get("checks", []):
