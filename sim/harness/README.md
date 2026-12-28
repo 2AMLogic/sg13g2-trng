@@ -837,7 +837,10 @@ number of picoseconds. The bench runs these phases.
    edge. The lower limit keeps the next edge's arrival at the latch at least
    30 ps (`NEXT_EDGE_CLEARANCE_S`) after the clock's; the upper limit keeps
    the previous edge's arrival at least 50 ps
-   (`PREVIOUS_EDGE_CLEARANCE_S`) before it. Each is the clock delay of the
+   (`PREVIOUS_EDGE_CLEARANCE_S`) before it. The half-periods are not ring
+   averages: they are the distances from the direction's own reference edge
+   to the opposite crossings immediately before and after it, so a duty-cycle
+   change cannot hide inside a mean. Each limit is the clock delay of the
    other edge kind, less the half-period after the swept edge plus the one
    clearance or plus the half-period before it less the other, snapped inward
    to the coarse grid and kept inside `sweep.lo_s` to `sweep.hi_s` -- the
@@ -864,7 +867,13 @@ final rail). `extract_aperture` is a pure function over those points. A
 point is *clean* when it captures the new value (setup side) or holds the
 old one (hold side) with a clock-to-Q at most 2.0 times the sweep's nominal
 clock-to-Q -- the median of the setup plateau, the new-value captures in the
-lowest quarter of the sweep within 1.25 times the fastest. The window lies
+lowest quarter of the sweep within 1.25 times the fastest. In the bench a
+capture joins the plateau only if the probes also place its data edge at the
+latch at least 80 ps (`PLATEAU_LEAD_S`) before the clock: a timing test that
+does not depend on the clock-to-Q being graded. A narrowed range that starts
+too close to the window has no such capture, and the window is recorded as
+unresolved. The balanced-stream energy is likewise stated only when both data
+directions have plateau energies. The window lies
 between the last clean capture and the first clean hold. The loaded Q pin
 must also toggle from the old rail and settle at the captured rail, or stay
 within 10 % of the old rail throughout a hold. The bench records Q's final

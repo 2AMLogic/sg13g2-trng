@@ -665,8 +665,10 @@ class SweepLimitTests(unittest.TestCase):
     )
 
     def limits(self, halves, delays, direction, lo=-200 * PS, hi=200 * PS):
+        keys = ("t_high_s", "t_low_s") if direction == "up" else ("t_low_s", "t_high_s")
+        neighbours = {"after_s": halves[keys[0]], "before_s": halves[keys[1]]}
         return bench_mod.sweep_limits(
-            halves, delays, direction, lo_cap_s=lo, hi_cap_s=hi, step_s=10 * PS
+            neighbours, delays, direction, lo_cap_s=lo, hi_cap_s=hi, step_s=10 * PS
         )
 
     def test_half_periods_are_the_means_of_the_trailing_ones(self):
@@ -760,6 +762,34 @@ class SweepLimitTests(unittest.TestCase):
             self.assertEqual(lim["n_points"], 41, d)
         self.assertEqual(bench_mod.coarse_offsets(up["lo_s"], up["hi_s"], 10 * PS)[0], up["lo_s"])
         self.assertEqual(len(bench_mod.coarse_offsets(-200 * PS, 200 * PS, 10 * PS)), 41)
+
+    def test_bounds_come_from_the_reference_edges_own_neighbours(self):
+        # Every rise is 400 ps after the last, but from the sixth cycle on the
+        # ring is high for only 150 ps where the earlier half-periods, and so
+        # the trailing mean, say 200 ps.
+        rising = [100 * PS + 400 * PS * k for k in range(12)]
+        falling = [r + (150 if k == 4 else 200) * PS for k, r in enumerate(rising)]
+        summary = {"t_data_s": rising[4], "rising_edges_s": rising, "falling_edges_s": falling}
+        self.assertAlmostEqual(
+            bench_mod.half_periods(summary, 6)["t_high_s"], 200 * PS, places=18
+        )
+        near = bench_mod.neighbour_distances(summary, "up")
+        self.assertAlmostEqual(near["after_s"], 150 * PS, places=18)
+        self.assertAlmostEqual(near["before_s"], 200 * PS, places=18)
+        lim = bench_mod.sweep_limits(
+            near, {"up": 22 * PS, "down": 98 * PS}, "up",
+            lo_cap_s=-200 * PS, hi_cap_s=200 * PS, step_s=10 * PS,
+        )
+        # The next fall reaches the latch 30 ps or more after the clock.
+        self.assertEqual(lim["lo_s"], -20 * PS)
+        self.assertGreaterEqual(
+            lim["lo_s"] + near["after_s"] - 98 * PS, bench_mod.NEXT_EDGE_CLEARANCE_S
+        )
+        down = bench_mod.neighbour_distances({**summary, "t_data_s": falling[4]}, "down")
+        self.assertAlmostEqual(down["before_s"], 150 * PS, places=18)
+        self.assertAlmostEqual(down["after_s"], 250 * PS, places=18)
+        with self.assertRaisesRegex(bench_mod.ApertureError, "lacks an opposite crossing"):
+            bench_mod.neighbour_distances({**summary, "t_data_s": falling[-1]}, "down")
 
     def test_a_ring_too_fast_for_any_clear_range_is_not_searched(self):
         halves = {"t_high_s": 45 * PS, "t_low_s": 45 * PS}
@@ -1372,7 +1402,8 @@ class EndToEndTests(unittest.TestCase):
             "`down` 98.0 ps (clock buffer 125.0 ps after the pin, data buffer 27.0 ps after the ring node",
             "`up` sweeps -70 ps to 200 ps (derived -72.0 ps to 248.0 ps; the next `down` edge "
             "reaches the latch 30 ps after the clock at the lower limit, the previous one 50 ps "
-            "before it at the upper); the configured extent bounds it above; `down` sweeps "
+            "before it at the upper), the reference edge's opposite crossings 200.0 ps before "
+            "and 200.0 ps after it; the configured extent bounds it above; `down` sweeps "
             "-140 ps to 170 ps (derived -148.0 ps to 172.0 ps;",
             "never beyond -200 ps to 200 ps",
         ):
@@ -1384,6 +1415,43 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(nominal["directions"]["down"]["limits"]["lo_s"], -140 * PS)
         self.assertEqual(nominal["directions"]["up"]["limits"]["hi_s"], 200 * PS)
         self.assertEqual(nominal["clock_path"]["up"]["corner_id"], "tt-p-up-p0000_25c_1.20v")
+
+    def test_a_sweep_starting_inside_the_window_is_left_unresolved(self):
+        # At 320 ps the rising sweep's limits start at -30 ps, inside the
+        # true window [-40.5, -15.5) ps: its slow captures there must not
+        # become the baseline they are graded against.
+        self._set_sweep(lo_s=-200 * PS, hi_s=200 * PS)
+        with fast_ring(), mock.patch.object(_sampler_fixtures, "T_LOADED", 320 * PS):
+            report = self._run(no_write=True, tuples="nominal")
+
+        self.assertEqual(report["status"], "fail", report.get("reason"))
+        result, = report["tuples"]
+        up = result["directions"]["up"]
+        self.assertEqual(up["limits"]["lo_s"], -30 * PS)
+        self.assertEqual(up["points"][0]["captured_bit"], 1)
+        self.assertGreater(up["points"][0]["clk_to_q_s"], 4 * T_SETTLE)
+        self.assertIsNone(up["aperture"])
+        self.assertIn("no setup plateau", up["error"])
+        self.assertIsNone(result["union"])
+
+    def test_a_skipped_direction_leaves_the_balanced_energy_unavailable(self):
+        self._set_sweep(
+            lo_s=-200 * PS, hi_s=100 * PS, coarse_step_s=100 * PS, fine_step_s=10 * PS
+        )
+        with fast_ring():
+            report = self._run(tuples="nominal")
+
+        result, = report["tuples"]
+        up, down = (result["directions"][d] for d in ("up", "down"))
+        self.assertEqual(up["points"], [])
+        self.assertIsNotNone(down["energy"])
+        energy = result["energy"]
+        for key in ("e_toggle_j", "e_hold_j", "e_sample_balanced_j", "e_per_sample_at_fs_j"):
+            self.assertIsNone(energy[key], key)
+        text = self._record_text(report)
+        self.assertIn("balanced-stream energy per sample is unavailable", text)
+        self.assertIn("`down` toggling", text)
+        self.assertNotIn("with a balanced stream", text)
 
     def test_the_fixed_extent_catches_the_wrong_edge_of_a_fast_ring(self):
         # One tuple and a sparse grid still exercise the wrong-edge capture
