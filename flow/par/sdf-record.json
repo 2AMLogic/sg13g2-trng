@@ -1,0 +1,71 @@
+{
+  "schema": "sg13g2-trng.sdf_sim/1",
+  "klt_install": "git+https://github.com/2AMLogic/klayout-tools@7e828bd942921e45841a7eec6bd02011212700d8",
+  "bound_files": {
+    "flow/par/request-sdf-sim-fast.json": "sha256:6305eb5d76b626f82f94da9ea5ec89be46587df3d42ddb7dd77e479f90a090a5",
+    "flow/par/request-sdf-sim-slow.json": "sha256:b9f874b88da17f7cf60810bea0f0e5c1a4ff1abbb1b6a56fce09ea8b1f68e342",
+    "flow/par/request-sdf.json": "sha256:73f73ef8c193aa9a669f257554a0c3b816030fc6c78221647ac0fdfc5774da30",
+    "flow/par/route/trng_digital.def": "sha256:5062d99d128443eb8f7f2ac1d1b76a05aead8e5e0484771024e2a4ab133a9625",
+    "flow/par/route/trng_digital.fast_1p32V_m40C.sdf": "sha256:131c5507099811c5b49574cfcf38586e4bd4c535f0ea8a90bd466d2dd1dc29ef",
+    "flow/par/route/trng_digital.slow_1p08V_125C.sdf": "sha256:52adc1853210c4f8d78a78dd541172513b30607df654c8fa8b14a4081e7dd2b1",
+    "flow/par/route/trng_digital.v": "sha256:f0ffb8bcc12d18fb2eb4992742610bb055c7e69fab5093bca65a36d3b1b06da6",
+    "flow/par/route/trng_digital_route.spef": "sha256:a1ecd3f180c2a346433529e213a0b7d76ab0108d0139c294eb188d01f556c124",
+    "flow/par/sdf-sim-fast.json": "sha256:f3cee7f0fa405348b4518ba97528c3ad5360cd74c9a0aa9f88f7ccdf4e6479ae",
+    "flow/par/sdf-sim-slow.json": "sha256:0137e646be6a75663b7ab36f1e1e47182097a5e30a07dedb13f3fbbfbf040c61",
+    "flow/par/sdf-sta.json": "sha256:d3e18220545b2815a5ad56ce90f7a244d9d558eabc2cb5624df9a074a7e5b49f",
+    "flow/par/sdf_sim.py": "sha256:d06d25b549b795776146a6a84ab21c5c15748bb835b503b418dd45964bbc7705",
+    "verification/conditioner_model.py": "sha256:66413661a138ae0452834b6aad1c6333a117df50850cffe208e67981b6d4c1a7",
+    "verification/digital/digital_cases.py": "sha256:ab15a2d3510dc537477039b1f37dcce5e05b7c5a84aa4488d166bb5516892df4",
+    "verification/digital/test_digital.py": "sha256:77b38600f5d6c798f0c0983b93bb728af5a5611196ef8ff4ccd2dec1d610168b",
+    "verification/digital/trng_digital_bench.v": "sha256:dea94b2ff8dc1eef11402b94776e3d490b3fc6e0f40658568d4e1a3423b2d199",
+    "verification/digital_model.py": "sha256:85ecd097b76a6fd64f1549fa66bee9dae27ef41c6d33793886a2c418728448cb",
+    "verification/health_model.py": "sha256:a58f2c20e3b4daac7c059deef86d804599aeabd9fd1e14e4b2e0b5bfba57ff0a"
+  },
+  "cases": [
+    "test_a_trip_takes_priority_over_a_coincident_clear",
+    "test_each_ring_liveness_rct_trips_at_its_own_cutoff",
+    "test_enabled_clear_fault_on_a_ready_edge_transfers_nothing",
+    "test_first_trip_on_a_ready_edge_transfers_nothing",
+    "test_long_random_stream_matches_the_model",
+    "test_random_stimulus_matches_the_model_cycle_by_cycle",
+    "test_rct_and_apt_trip_at_their_cutoffs",
+    "test_retrip_on_the_last_rerun_sample_latches_fault",
+    "test_single_transient_trip_recovers_into_a_fresh_word",
+    "test_test_req_acceptance_rules",
+    "test_test_req_on_a_ready_edge_transfers_nothing"
+  ],
+  "not_applicable": {
+    "test_block_fault_acceptance_trace": "its retrip lands inside the re-run only on a ring with C_LIVE < L; C_LIVE (1076, 1076, 1076), L 1076",
+    "test_raw_tap_is_never_gated": "it holds a ring from re-run sample 5 and needs the trip before the re-run of L = 1076 samples passes; the shortest C_LIVE is 1076"
+  },
+  "checks": [
+    {
+      "name": "sdf_slow",
+      "pass": true,
+      "detail": "11/11 applicable cases passed, SDF annotated"
+    },
+    {
+      "name": "sdf_fast",
+      "pass": true,
+      "detail": "11/11 applicable cases passed, SDF annotated"
+    },
+    {
+      "name": "sdf_negative_control",
+      "pass": true,
+      "detail": "2887 IOPATH entries set to 50 ns; exit 3; 11 cases failed",
+      "failed": [
+        "test_a_trip_takes_priority_over_a_coincident_clear",
+        "test_each_ring_liveness_rct_trips_at_its_own_cutoff",
+        "test_enabled_clear_fault_on_a_ready_edge_transfers_nothing",
+        "test_first_trip_on_a_ready_edge_transfers_nothing",
+        "test_long_random_stream_matches_the_model",
+        "test_random_stimulus_matches_the_model_cycle_by_cycle",
+        "test_rct_and_apt_trip_at_their_cutoffs",
+        "test_retrip_on_the_last_rerun_sample_latches_fault",
+        "test_single_transient_trip_recovers_into_a_fresh_word",
+        "test_test_req_acceptance_rules",
+        "test_test_req_on_a_ready_edge_transfers_nothing"
+      ]
+    }
+  ]
+}

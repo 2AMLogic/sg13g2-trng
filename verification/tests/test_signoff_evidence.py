@@ -17,6 +17,11 @@ grades about them (klayout-tools ``docs/cli/signoff.md``, "Items 1, 2, 9,
 and 10: bind them to an audited artifact", "Digital-flow evidence" and
 "Item 11 is compound"):
 
+- the item 7 citation is the slow-corner ``klt functional-verification``
+  report of the routed netlist with its SDF annotated, and
+  ``flow/par/sdf-record.json`` still binds the design, bench, SDF files and
+  both corners' reports, with the corrupted-delay control failing cases
+  (``flow/par/sdf_sim.py``);
 - the manifest declares both halves of the partition boundary of
   ``spec/target-spec.md``, cites exactly the rows of ``CITED_KEYS``, and
   pins the same repository hygiene attestation on both of its item 10
@@ -79,6 +84,7 @@ from _evidence_helpers import (  # noqa: E402
     sha256_file,
 )
 import digital_model as dgm  # noqa: E402
+import gate_level  # noqa: E402
 import smoke  # noqa: E402
 
 MANIFEST = "signoff/block-manifest.json"
@@ -118,9 +124,10 @@ ITEM2_KEY = "2.digital"
 ITEM3_KEY = "3.digital"
 ITEM4_KEY = "4.digital"
 ITEM5_KEY = "5.digital"
+ITEM7_KEY = "7.digital"
 ITEM10_KEYS = ("10.analog", "10.digital")
 ITEM11_KEY = "11.digital"
-CITED_KEYS = (ITEM1_KEY, ITEM2_KEY, ITEM3_KEY, ITEM4_KEY, ITEM5_KEY, *ITEM10_KEYS, ITEM11_KEY)
+CITED_KEYS = (ITEM1_KEY, ITEM2_KEY, ITEM3_KEY, ITEM4_KEY, ITEM5_KEY, ITEM7_KEY, *ITEM10_KEYS, ITEM11_KEY)
 PARTITIONS = ("analog", "digital")
 ITEM5_KINDS = ("sta", "functional-verification")
 ITEM11_KINDS = ("erc", "place-and-route", "lvs")
@@ -135,6 +142,23 @@ PAR_INPUT_ROLES = {
 SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 FV_COUNTS = ("test_count", "passed_count", "failed_count", "skipped_count")
 COUNT_OF = {"passed": "passed_count", "failed": "failed_count", "skipped": "skipped_count"}
+
+# The delay-annotated run of the routed netlist (item 7), ``flow/par/sdf_sim.py``.
+SDF_RECORD = f"{PAR_DIR}/sdf-record.json"
+SDF_STA = f"{PAR_DIR}/sdf-sta.json"
+#: Per run: the Liberty corner of its SDF and the triplet member annotated.
+SDF_RUNS = {"slow": ("slow_1p08V_125C", "max"), "fast": ("fast_1p32V_m40C", "min")}
+SPEF = f"{PAR_ROUTE}/trng_digital_route.spef"
+DEF = f"{PAR_ROUTE}/trng_digital.def"
+SDF_BENCH_INPUTS = (
+    "flow/par/sdf_sim.py",
+    "verification/conditioner_model.py",
+    "verification/digital/digital_cases.py",
+    "verification/digital/test_digital.py",
+    "verification/digital/trng_digital_bench.v",
+    "verification/digital_model.py",
+    "verification/health_model.py",
+)
 
 # The record checker is loaded, not imported, so this module and
 # ``test_par_evidence.py`` judge a cited report by one definition: each
@@ -650,6 +674,148 @@ def _item5_problems(root: Path, entry: object, commit: str | None, problems: lis
             _fv_problems(root, file, doc, block, problems)
 
 
+def _sdf_run_problems(root: Path, name: str, doc: dict, block: dict, problems: list[str]) -> None:
+    """One corner's report is a passing, SDF-annotated run of the committed
+    request on the committed routed netlist and that corner's committed SDF,
+    listing each case the netlist can drive and no other."""
+    library, corner = SDF_RUNS[name]
+    file = f"{PAR_DIR}/sdf-sim-{name}.json"
+    request_file = f"{PAR_DIR}/request-sdf-sim-{name}.json"
+    sdf_file = f"{PAR_ROUTE}/trng_digital.{library}.sdf"
+    cases = sorted(smoke.DIGITAL_CASES - gate_level.inapplicable_cases(gate_level.netlist_config()).keys())
+    _expect(problems, file, "status", doc.get("status"), "pass")
+    tests = doc.get("tests") if isinstance(doc.get("tests"), list) else []
+    _expect(
+        problems,
+        file,
+        "cases run and their statuses",
+        sorted((str(test.get("name")), test.get("status")) for test in tests if isinstance(test, dict)),
+        [(case, "passed") for case in cases],
+    )
+    for field, count in (
+        ("test_count", len(cases)),
+        ("passed_count", len(cases)),
+        ("failed_count", 0),
+        ("skipped_count", 0),
+    ):
+        _expect(problems, file, field, doc.get(field), count)
+    environment = doc.get("environment") if isinstance(doc.get("environment"), dict) else {}
+    sdf = environment.get("sdf") if isinstance(environment.get("sdf"), dict) else {}
+    _expect(problems, file, "environment.sdf.annotated", sdf.get("annotated"), True)
+    _expect(problems, file, "environment.sdf.corner", sdf.get("corner"), corner)
+    _expect(problems, file, "environment.sdf.scope", sdf.get("scope"), "dut")
+    digest = _file_hash(root, sdf_file, problems)
+    _expect(
+        problems,
+        file,
+        "environment.sdf.file",
+        sdf.get("file"),
+        {"path": sdf_file, "scope": "repo", "sha256": digest},
+    )
+    sources = environment.get("sources")
+    if not isinstance(sources, list) or not all(isinstance(source, dict) for source in sources):
+        _refuse(problems, file, "environment.sources", sources, "a list of sources")
+        return
+    # The PDK's cell models are outside the repository (no path): their
+    # digests are taken from the report, the repository sources re-hashed.
+    paths = sorted(str(source.get("path")) for source in sources if source.get("path"))
+    _expect(problems, file, "repository sources", paths, sorted((AS_BUILT, FV_SOURCES[0])))
+    for source in sources:
+        path = source.get("path")
+        if path in (AS_BUILT, FV_SOURCES[0]):
+            current = _file_hash(root, path, problems)
+            _expect(problems, file, f"sha256 of {path}", f"sha256:{source.get('sha256')}", current)
+    combined = hashlib.sha256("".join(sorted(str(s.get("sha256")) for s in sources)).encode()).hexdigest()
+    _expect(
+        problems,
+        file,
+        "provenance.input.content_hash over the sources",
+        block["input"].get("content_hash"),
+        f"sha256:{combined}",
+    )
+    request = _read_json(root, request_file, problems)
+    if not isinstance(request, dict):
+        return
+    _expect(problems, file, "provenance.request_sha256", block.get("request_sha256"), request_sha256(request))
+    _expect(problems, request_file, "testcase", sorted(request["testbench"].get("testcase") or []), cases)
+    netlist = _file_hash(root, AS_BUILT, problems)
+    _expect(
+        problems,
+        request_file,
+        "env.TRNG_DIGITAL_NETLIST",
+        f"sha256:{request['env'].get('TRNG_DIGITAL_NETLIST')}",
+        netlist,
+    )
+
+
+def _sdf_record_problems(root: Path, commit: str | None, problems: list[str]) -> None:
+    """``flow/par/sdf-record.json`` still binds the design, bench, SDF files
+    and reports it was made from; both corners pass; the corrupted-delay
+    control failed cases."""
+    record = _read_json(root, SDF_RECORD, problems)
+    sta = _read_json(root, SDF_STA, problems)
+    if not isinstance(record, dict) or not isinstance(sta, dict):
+        return
+    bound = record.get("bound_files") if isinstance(record.get("bound_files"), dict) else {}
+    wanted = [AS_BUILT, DEF, SPEF, SDF_STA, f"{PAR_DIR}/request-sdf.json", *SDF_BENCH_INPUTS]
+    for name, (library, _) in SDF_RUNS.items():
+        wanted += [f"{PAR_DIR}/request-sdf-sim-{name}.json", f"{PAR_DIR}/sdf-sim-{name}.json"]
+        wanted.append(f"{PAR_ROUTE}/trng_digital.{library}.sdf")
+    _expect(problems, SDF_RECORD, "bound files", sorted(bound), sorted(wanted))
+    for rel in sorted(bound):
+        _expect(problems, SDF_RECORD, f"bound_files[{rel}]", bound[rel], _file_hash(root, rel, problems))
+    _expect(
+        problems,
+        SDF_RECORD,
+        "not_applicable",
+        record.get("not_applicable"),
+        gate_level.inapplicable_cases(gate_level.netlist_config()),
+    )
+    checks = {check.get("name"): check for check in record.get("checks") or []}
+    _expect(
+        problems,
+        SDF_RECORD,
+        "passed checks",
+        sorted(name for name, check in checks.items() if check.get("pass") is True),
+        ["sdf_fast", "sdf_negative_control", "sdf_slow"],
+    )
+    if not checks.get("sdf_negative_control", {}).get("failed"):
+        problems.append(f"{SDF_RECORD}: the corrupted-delay control failed no case")
+    _expect(problems, SDF_STA, "provenance.klt_git_commit", sta.get("provenance", {}).get("klt_git_commit"), commit)
+    _expect(problems, SDF_STA, "spef_content_hash", sta.get("spef_content_hash"), _file_hash(root, SPEF, problems))
+    written = {c.get("corner"): (c.get("sdf") or {}).get("content_hash") for c in sta.get("corners") or []}
+    _expect(
+        problems,
+        SDF_STA,
+        "SDF hashes",
+        written,
+        {
+            library: _file_hash(root, f"{PAR_ROUTE}/trng_digital.{library}.sdf", problems)
+            for library, _ in SDF_RUNS.values()
+        },
+    )
+    fast = _read_json(root, f"{PAR_DIR}/sdf-sim-fast.json", problems)
+    if isinstance(fast, dict):
+        _sdf_run_problems(root, "fast", fast, fast.get("provenance", {"input": {}}), problems)
+
+
+def _item7_problems(root: Path, entry: object, commit: str | None, problems: list[str]) -> None:
+    """The item 7 (digital) citation is the slow-corner delay-annotated report,
+    at its own input hash, within a record that still binds the tree."""
+    cited = _citation(entry, f"{MANIFEST}: {ITEM7_KEY}", problems)
+    if cited is None:
+        return
+    file, pin = cited
+    _expect(problems, f"{MANIFEST}: {ITEM7_KEY}", "file", file, f"{PAR_DIR}/sdf-sim-slow.json")
+    doc = _read_json(root, file, problems)
+    if not isinstance(doc, dict):
+        return
+    block = _provenance(doc, file, pin, commit, problems)
+    if block is not None:
+        _sdf_run_problems(root, "slow", doc, block, problems)
+    _sdf_record_problems(root, commit, problems)
+
+
 def _item2_problems(root: Path, entry: object, commit: str | None, problems: list[str]) -> list[str]:
     """The item 2 (digital) citation is a passing attestation of one committed
     stream, still at the hash the envelope bound and the manifest pins.
@@ -900,6 +1066,8 @@ def signoff_evidence_problems(root: Path = REPO_ROOT) -> list[str]:
         _item1_problems(root, evidence[ITEM1_KEY], commit, install, problems)
     if ITEM5_KEY in evidence:
         _item5_problems(root, evidence[ITEM5_KEY], commit, problems)
+    if ITEM7_KEY in evidence:
+        _item7_problems(root, evidence[ITEM7_KEY], commit, problems)
     hygiene = _read_json(root, HYGIENE_ATTESTATION, problems)
     if isinstance(hygiene, dict):
         for key in ITEM10_KEYS:
@@ -1082,7 +1250,9 @@ class NegativeControlTests(unittest.TestCase):
         (self.root / "layout").mkdir()
         shutil.copy(REPO_ROOT / LAYOUT_TOOLCHAIN, self.root / LAYOUT_TOOLCHAIN)
         (self.root / FV_SOURCES[0]).parent.mkdir(parents=True)
-        shutil.copy(REPO_ROOT / FV_SOURCES[0], self.root / FV_SOURCES[0])
+        for rel in (FV_SOURCES[0], *SDF_BENCH_INPUTS):
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REPO_ROOT / rel, self.root / rel)
         self.assertEqual(signoff_evidence_problems(self.root), [])
 
     def problems(self) -> list[str]:
@@ -1189,11 +1359,35 @@ class NegativeControlTests(unittest.TestCase):
                 self.mutate(ATTESTATION, edit)
                 self.assert_names(self.problems(), needle)
 
-    def test_edited_bench_stales_the_functional_verification_report_alone(self):
+    def test_edited_bench_stales_the_functional_verification_reports(self):
         self.append(FV_SOURCES[0])
-        problems = self.problems()
-        self.assertEqual(len(problems), 1, problems)
-        self.assert_names(problems, "environment.sources[0].sha256 is")
+        self.assert_names(
+            self.problems(), "environment.sources[0].sha256 is", f"sha256 of {FV_SOURCES[0]}", "bound_files"
+        )
+
+    def test_edited_sdf_input_stales_item7(self):
+        for rel in (AS_BUILT, SPEF, f"{PAR_ROUTE}/trng_digital.slow_1p08V_125C.sdf", SDF_BENCH_INPUTS[3]):
+            with self.subTest(rel=rel):
+                self.append(rel)
+                self.assert_names(self.problems(), f"bound_files[{rel}]")
+                self.restore(rel)
+
+    def test_item7_refuses_an_unannotated_short_or_uncaught_run(self):
+        slow = f"{PAR_DIR}/sdf-sim-slow.json"
+        for name, file, edit, needle in (
+            ("unannotated", slow, lambda d: d["environment"].update(sdf=None), "environment.sdf.annotated"),
+            ("case dropped", slow, lambda d: d["tests"].pop(), "cases run and their statuses"),
+            (
+                "control passed",
+                SDF_RECORD,
+                lambda d: [c.update(failed=[]) for c in d["checks"]],
+                "control failed no case",
+            ),
+        ):
+            with self.subTest(name=name):
+                self.mutate(file, edit)
+                self.assert_names(self.problems(), needle)
+                self.restore(file)
 
     def test_edited_request_drifts_the_functional_verification_report(self):
         for name, edit, needles in (
@@ -1324,17 +1518,20 @@ class NegativeControlTests(unittest.TestCase):
     def test_edited_lvs_input_stales_items_4_and_11(self):
         """Each input of the LVS compare, the gate-level netlist the manifest
         pin hashes and the as-built reference the report names, moves item 4
-        and item 11's LVS part."""
-        for rel, count, needles in (
-            (GATE_SPICE, 4, ("layout hash over the committed", "environment.layout_sha256")),
-            (AS_BUILT, 2, ("reference hash over the committed",)),
+        and item 11's LVS part. The reference is also the netlist item 7
+        simulates."""
+        for rel, needles in (
+            (GATE_SPICE, ("layout hash over the committed", "environment.layout_sha256")),
+            (AS_BUILT, ("reference hash over the committed", f"sha256 of {AS_BUILT}", f"bound_files[{AS_BUILT}]")),
         ):
             with self.subTest(rel=rel):
                 self.restore(GATE_SPICE)
                 self.restore(AS_BUILT)
                 self.append(rel)
                 problems = self.problems()
-                self.assertEqual(len(problems), count, problems)
+                # Item 7's problems are the SDF run's own binding of the reference.
+                layout = [problem for problem in problems if "sdf-" not in problem]
+                self.assertEqual(len(layout), 4 if rel == GATE_SPICE else 2, problems)
                 self.assert_names(problems, *needles)
 
     def test_changed_cited_report_is_a_problem(self):

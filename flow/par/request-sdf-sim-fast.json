@@ -1,0 +1,60 @@
+{
+  "engine": "icarus",
+  "sources": [
+    "../../verification/digital/trng_digital_bench.v",
+    "route/trng_digital.v",
+    "$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_udp.v"
+  ],
+  "hdl_toplevel": "trng_digital_bench",
+  "pdk": {
+    "variant": "ihp-sg13g2",
+    "cell_library": "sg13g2_stdcell"
+  },
+  "testbench": {
+    "module": "test_digital",
+    "search_path": [
+      "../../verification/digital"
+    ],
+    "testcase": [
+      "test_a_trip_takes_priority_over_a_coincident_clear",
+      "test_each_ring_liveness_rct_trips_at_its_own_cutoff",
+      "test_enabled_clear_fault_on_a_ready_edge_transfers_nothing",
+      "test_first_trip_on_a_ready_edge_transfers_nothing",
+      "test_long_random_stream_matches_the_model",
+      "test_random_stimulus_matches_the_model_cycle_by_cycle",
+      "test_rct_and_apt_trip_at_their_cutoffs",
+      "test_retrip_on_the_last_rerun_sample_latches_fault",
+      "test_single_transient_trip_recovers_into_a_fresh_word",
+      "test_test_req_acceptance_rules",
+      "test_test_req_on_a_ready_edge_transfers_nothing"
+    ],
+    "plusargs": [
+      "+samples=samples.hex",
+      "+count=101163",
+      "+transfers=transfers.txt"
+    ]
+  },
+  "env": {
+    "TRNG_DIGITAL_COUNT": "101163",
+    "TRNG_DIGITAL_TRANSFERS": "transfers.txt",
+    "TRNG_DIGITAL_DETECT": "detections.jsonl",
+    "TRNG_DIGITAL_C_LIVE": "1076,1076,1076",
+    "TRNG_DIGITAL_NETLIST": "f0ffb8bcc12d18fb2eb4992742610bb055c7e69fab5093bca65a36d3b1b06da6"
+  },
+  "options": {
+    "coverage": false,
+    "timescale": [
+      "1ns",
+      "1ps"
+    ],
+    "random_seed": 29,
+    "defines": {
+      "TRNG_DUT_NETLIST": null
+    },
+    "sdf": {
+      "file": "route/trng_digital.fast_1p32V_m40C.sdf",
+      "scope": "dut",
+      "corner": "min"
+    }
+  }
+}

@@ -19,10 +19,16 @@
     "  evidence  Each <item>.<partition> entry cites a committed klt",
     "            envelope and pins its provenance.input.content_hash, so a",
     "            stale citation fails loudly instead of passing silently.",
-    "            8 of the 22 rows grade met: digital items 1, 2, 3, 4, 5, 10",
-    "            and 11, and item 10 of the analog partition. Every other",
+    "            9 of the 22 rows grade met: digital items 1, 2, 3, 4, 5, 7,",
+    "            10 and 11, and item 10 of the analog partition. Every other",
     "            row is `unmet` / `no_evidence`; the analog rows other than",
     "            item 10 stay uncited until analog evidence exists.",
+    "",
+    "            Item 7 cites the slow-corner run of the digital bench on",
+    "            the routed netlist with its SDF annotated",
+    "            (flow/par/sdf_sim.py). The annotation is partial: some",
+    "            conditional arc delays and every timing check are dropped",
+    "            (flow/README.md).",
     "",
     "            Item 10 cites the same repository hygiene attestation on",
     "            both rows. Items 2, 3, 4 and 11 rest on the",
@@ -75,9 +81,13 @@
       },
       {
         "file": "flow/functional-verification-report.json",
-        "content_hash": "sha256:966646f20f7cc7a239c25bfe16e75c423eee1e325f52584009d0d82972c8451e"
+        "content_hash": "sha256:874f6f07e036abee0ad80338750f21342270859f9b8617868fbd1ef1dde00e97"
       }
     ],
+    "7.digital": {
+      "file": "flow/par/sdf-sim-slow.json",
+      "content_hash": "sha256:0b0a39e52d73754205270e2047877b97e58acf26bba4a12955dd67248c64a5bc"
+    },
     "10.analog": {
       "file": "signoff/item10-attestation.json",
       "content_hash": "sha256:199be58c5a471c31601ea45d9b3cabaa22b1b0f9b65a5fe59542eea1356aa797"
