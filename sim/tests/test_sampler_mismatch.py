@@ -660,7 +660,9 @@ class FitTests(unittest.TestCase):
         self.assertGreaterEqual(covered["mean"], 36)
         self.assertGreaterEqual(covered["sigma"], 36)
         self.assertLessEqual(covered["flagged"], 3)  # a 5 % test on 40 normal samples
-        f = mm.normal_fit([random.Random(7).gauss(0, 1) for _ in range(20)])
+        rng = random.Random(7)
+        f = mm.normal_fit([rng.gauss(0, 1) for _ in range(20)])
+        self.assertGreater(f["sigma"], 0.0)  # not the degenerate branch
         self.assertAlmostEqual(f["mean_ci"][1] - f["mean"], mm.t_quantile(0.975, 19) * f["sigma"] / math.sqrt(20))
 
     def test_a_heavy_tail_is_flagged_and_a_censored_draw_raises_sigma(self):
@@ -675,6 +677,10 @@ class FitTests(unittest.TestCase):
         self.assertEqual((bound["n"], bound["n_censored"]), (199, 2))
         self.assertGreater(bound["sigma_lower_bound_with_censored"], bound["sigma"])
         self.assertNotIn("sigma_lower_bound_with_censored", plain)
+        line = mm._tail_line(mm.normal_fit([1 * PS, 2 * PS, 4 * PS], censored=[150 * PS]))
+        self.assertRegex(line, r"sigma is at least \d+\.\d ps$")
+        self.assertEqual(mm._limit_range({"min": 150 * PS, "max": 150.2 * PS}), "150 ps")
+        self.assertEqual(mm._limit_range({"min": 140 * PS, "max": 160 * PS}), "140 ps to 160 ps (over draws)")
         self.assertEqual(mm.normal_fit([5 * PS] * 4)["degenerate"], True)
         self.assertEqual(mm.normal_fit([5 * PS])["n"], 1)
         self.assertAlmostEqual(mm.search_limit_s(1131 * PS, 414 * PS), 151.5 * PS)
@@ -936,7 +942,7 @@ class CampaignTests(unittest.TestCase):
             "Fit and tail check**",
             "Not resolved** (counted, not dropped): none",
             "At the search limit** (counted, not dropped; no window): none",
-            "Search limit**: the loaded half-period less the slew of the neighbouring ring edge of the other kind",
+            "Search limit**: each draw's own loaded half-period less the slew of its neighbouring ring edge of the other kind",
             "Followed past the coarse grid**: 0 search(es)",
             "the smallest margin is seed",
             "do not cover them",
@@ -1067,8 +1073,9 @@ class CampaignTests(unittest.TestCase):
         for d in r["draws"]:
             self.assertAlmostEqual(d["search_limit_s"]["down"], fx.T_LOADED / 2 - fx.RISE)
             self.assertAlmostEqual(d["search_limit_s"]["up"], fx.T_LOADED / 2 - fx.FALL)
-        self.assertAlmostEqual(s["per_direction"]["up"]["search_limit_s"], fx.T_LOADED / 2 - fx.FALL)
-        self.assertAlmostEqual(s["per_direction"]["down"]["search_limit_s"], fx.T_LOADED / 2 - fx.RISE)
+        for d, slew in (("up", fx.FALL), ("down", fx.RISE)):
+            for end in ("min", "max"):
+                self.assertAlmostEqual(s["per_direction"][d]["search_limit_s"][end], fx.T_LOADED / 2 - slew)
         # the repeat of the same seed follows the window to the same ends
         repeat = next(c for c in r["checks"] if c["name"] == "repeat_reproduces_window_nominal")
         self.assertTrue(repeat["pass"], repeat["detail"])
@@ -1081,8 +1088,8 @@ class CampaignTests(unittest.TestCase):
         text = self._text(report)
         pd = report["tuples"][0]["summary"]["per_direction"]
         self.assertIn(
-            f"`up` window positions searched within {pd['up']['search_limit_s'] * 1e12:.0f} ps of the data edge, "
-            f"`down` window positions searched within {pd['down']['search_limit_s'] * 1e12:.0f} ps", text)
+            f"`up` window positions searched within {pd['up']['search_limit_s']['max'] * 1e12:.0f} ps of the data edge, "
+            f"`down` window positions searched within {pd['down']['search_limit_s']['max'] * 1e12:.0f} ps", text)
         self.assertIn("**At the search limit** (counted, not dropped; no window): seed 68002 down: no clean hold "
                       "of the old value within the resolution limit at any probed offset: the hold edge lies above "
                       "the stated limit (152 ps)", text)

@@ -1448,9 +1448,9 @@ def tuple_result(
         res = [st for st in draws if st.direction == d and st.search.resolved]
         found = [{"seed": st.seed, **st.search.result()} for st in res]
         limited = [st for st in draws if st.direction == d and st.search.at_limit]
-        reach = next(
-            (st.search.limit_hi_s for st in res + limited if st.search.limit_hi_s is not None), None
-        )
+        # Each draw has its own limit (its own loaded half-period and slews),
+        # so the tuple states the range over every draw searched.
+        reaches = [st.search.limit_hi_s for st in draws if st.direction == d and st.search.limit_hi_s is not None]
         # A draw at the limit crossed one of the grid's ends: its position
         # lies beyond that end, so that end is the nearest it can be.
         censored = [
@@ -1461,7 +1461,7 @@ def tuple_result(
             "n_resolved": len(found),
             "n_at_limit": len(limited),
             "n_unresolved": len(draws) // 2 - len(found) - len(limited),
-            "search_limit_s": reach,
+            "search_limit_s": {"min": min(reaches), "max": max(reaches)} if reaches else None,
             "width": spread([r["aperture_s"] for r in found]),
             "centre": spread([r["centre_measured_s"] for r in found]),
             "position_fit": normal_fit([r["centre_measured_s"] for r in found], censored),
@@ -1739,6 +1739,13 @@ def _ps(value, digits: int = 1) -> str:
     return "n/a" if value is None else f"{value * 1e12:.{digits}f} ps"
 
 
+def _limit_range(limit: dict) -> str:
+    """A tuple's per-draw search limits: one figure when they all print alike,
+    else the range over draws."""
+    lo, hi = _ps(limit["min"], 0), _ps(limit["max"], 0)
+    return lo if lo == hi else f"{lo} to {hi} (over draws)"
+
+
 def _jobs_text(campaign: dict) -> str:
     """How the rounds were sized to the fleet's whole-job ceiling."""
     cap = campaign.get("max_units_per_job")
@@ -1900,7 +1907,8 @@ def _campaign_row(r: dict, cfg: MismatchConfig) -> str:
     s, ctl, worst = r["summary"], r["control"]["windows"], r["summary"]["worst_union"]
     smallest = s["smallest_margin"]
     control_text = "; ".join(_control_text(ctl[d], cfg, _plain(r), d) for d in DIRECTIONS)
-    limits = {s["per_direction"][d]["search_limit_s"] for d in DIRECTIONS} - {None}
+    limits = [s["per_direction"][d]["search_limit_s"] for d in DIRECTIONS]
+    limits = [x["max"] for x in limits if x]
     cells = [
         f"`{r['corner']}` / {r['temp_c']:g} C / {r['vdd']:.2f} V",
         f"`{r['mismatch_section']}`",
@@ -1959,7 +1967,7 @@ def _tail_line(f: dict) -> str:
     if f.get("sigma_lower_bound_with_censored") is not None:
         text += (
             f"; with the {f['n_censored']} draw(s) at the limit placed at the limit, sigma "
-            f"is at least {_ps(f['sigma_lower_bound_with_censored'])} ps"
+            f"is at least {_ps(f['sigma_lower_bound_with_censored'])}"
         )
     return text
 
@@ -2024,16 +2032,17 @@ def _tuple_lines(r: dict, cfg: MismatchConfig) -> list[str]:
             else "none configured"
         )
     )
-    limits = {s["per_direction"][d]["search_limit_s"] for d in DIRECTIONS} - {None}
+    limits = {d: s["per_direction"][d]["search_limit_s"] for d in DIRECTIONS}
     out.append(
         "- **Search limit**: "
         + (
-            "the loaded half-period less the slew of the neighbouring ring edge of the other kind, "
+            "each draw's own loaded half-period less the slew of its neighbouring ring edge of the other kind, "
             + ", ".join(
-                f"`{d}` window positions searched within {_ps(s['per_direction'][d]['search_limit_s'], 0)} of the data edge"
-                for d in DIRECTIONS
+                f"`{d}` window positions searched within {_limit_range(x)} of the data edge"
+                for d, x in limits.items()
+                if x
             )
-            if limits
+            if any(limits.values())
             else "none (every search stayed inside its coarse grid)"
         )
     )
