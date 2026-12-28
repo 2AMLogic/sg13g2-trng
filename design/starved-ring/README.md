@@ -124,12 +124,10 @@ fixed tuples with both benches: one jitter-energy record per cell and
 tuple, and the sampler-aperture bench with `--ring`, which ran plain
 `l050-3s` again in the same campaign as the control. The control reproduces
 its recorded loaded swing exactly, 0.841, 0.868 and 0.803 of VDD at
-nominal, slow/hot/low and fast/cold/high (`20261228-005707-843c4a1`). The
-fleet granted no launch for four of the nine candidate sampler tuples
-(`batch_no_capacity` outlasted a 2700 s wait): `l050-3s-ob` at slow/hot/low
-and fast/cold/high, and `l050-3s-puw090` at nominal and fast/cold/high.
-Those four have a jitter-energy record and no sampler result, and their
-sampler measurement remains open on #103. Every record is append-only under
+nominal, slow/hot/low and fast/cold/high (`20261228-005707-843c4a1`); the
+last four candidate sampler tuples were run in a second pass after the
+fleet refused their first launches (`batch_no_capacity` outlasted a
+2700 s wait). Every record is append-only under
 [`sim/jitter-energy/records/`](../../sim/jitter-energy/records/) and
 [`sim/sampler-aperture/records/`](../../sim/sampler-aperture/records/).
 "Rings" is the count at the mean `a`, with the count over `a`'s 95 %
@@ -142,48 +140,51 @@ sampler's load, as a fraction of VDD.
 | | slow/hot/low | 11.54 | 4.389 fJ | 949.5 ps | 4 [3 to 4] | 0.868 | not measured | no swing to search | `20261224-214840-2f74c8c` | `20261228-005707-843c4a1` |
 | | fast/cold/high | 15.60 | 6.880 fJ | 328.7 ps | 3 [2 to 3] | 0.803 | not measured | no swing to search | `20261224-214852-2f74c8c` | `20261228-005707-843c4a1` |
 | `l050-3s-ob` | nominal | 13.47 | 7.771 fJ | 658.3 ps | 5 [5] | 1.015 | not resolved (`up` 9.96 ps; `down` not bracketed) | n/a | `20261228-002950-843c4a1` | `20261228-012736-843c4a1` |
-| | slow/hot/low | 14.24 | 6.089 fJ | 1170.8 ps | 5 [4 to 6] | not measured | | | `20261228-002948-843c4a1` | |
-| | fast/cold/high | 16.03 | 10.326 fJ | 414.0 ps | 4 [4 to 5] | not measured | | | `20261228-002954-843c4a1` | |
+| | slow/hot/low | 14.24 | 6.089 fJ | 1170.8 ps | 5 [4 to 6] | 1.014 | 83.02 ps | 6.90 (holds) | `20261228-002948-843c4a1` | `20261228-022623-ea04159` |
+| | fast/cold/high | 16.03 | 10.326 fJ | 414.0 ps | 4 [4 to 5] | 1.014 | not resolved (neither window bracketed) | n/a | `20261228-002954-843c4a1` | `20261228-022621-ea04159` |
 | `l050-3s-puw030` | nominal | 9.16 | 5.670 fJ | 417.8 ps | 3 [3 to 4] | 0.895 | not measured | no swing to search | `20261228-002955-843c4a1` | `20261228-011208-843c4a1` |
 | | slow/hot/low | 9.66 | 4.550 fJ | 722.7 ps | 3 [3 to 4] | 0.930 | 29.04 ps | 14.53 (holds) | `20261228-002951-843c4a1` | `20261228-011208-843c4a1` |
 | | fast/cold/high | 10.27 | 7.039 fJ | 262.9 ps | 3 [3 to 4] | 0.858 | not measured | no swing to search | `20261228-002949-843c4a1` | `20261228-011208-843c4a1` |
-| `l050-3s-puw090` | nominal | 10.20 | 5.877 fJ | 322.0 ps | 3 [2 to 3] | not measured | | | `20261228-002947-843c4a1` | |
+| `l050-3s-puw090` | nominal | 10.20 | 5.877 fJ | 322.0 ps | 3 [2 to 3] | 0.960 | not resolved (neither window bracketed) | n/a | `20261228-002947-843c4a1` | `20261228-022620-ea04159` |
 | | slow/hot/low | 10.92 | 4.673 fJ | 556.4 ps | 3 [2 to 3] | 0.986 | not resolved (`up` 10.00 ps; `down` not bracketed) | n/a | `20261228-002952-843c4a1` | `20261228-012735-843c4a1` |
-| | fast/cold/high | 9.32 (fails `pull_up_band_is_white`) | 7.293 fJ | 202.9 ps | 3 [3] | not measured | | | `20261228-002953-843c4a1` | |
+| | fast/cold/high | 9.32 (fails `pull_up_band_is_white`) | 7.293 fJ | 202.9 ps | 3 [3] | 0.932 | not resolved (neither window bracketed) | n/a | `20261228-002953-843c4a1` | `20261228-022622-ea04159` |
 
 Readings, from the records:
 
-- **No candidate has passed both benches at all three tuples, so the
-  committed cell still stands.** `l050-3s-ob` passes every jitter-energy
-  check at every tuple and needs **5, 5 and 4 rings**; its one sampler
-  record, at nominal, drives the sampler to its rails and fails
-  (`window_bracketed_down`, below), and its other two sampler tuples are
-  unmeasured. `l050-3s-puw030` needs 3, 3 and 3 rings and is measured on
-  both benches at every tuple; it passes the sampler bench at slow/hot/low
-  only. `l050-3s-puw090` needs 3, 3 and 3 rings: at nominal its jitter
-  record passes and its sampler is unmeasured; at slow/hot/low its sampler
-  record fails (`window_bracketed_down`); at fast/cold/high its jitter
-  record fails (`pull_up_band_is_white`) and its sampler is unmeasured.
+- **`l050-3s-ob` passes both benches at slow/hot/low and at no other
+  tuple, so the committed cell still stands.** It passes every
+  jitter-energy check at every tuple and needs **5, 5 and 4 rings**; it
+  drives the sampler to its rails at every tuple, and at slow/hot/low its
+  sampler record passes every check too. At nominal its sampler record
+  fails (`window_bracketed_down`) and at fast/cold/high it brackets no
+  window (below). `l050-3s-puw030` needs 3, 3 and 3 rings and is measured
+  on both benches at every tuple; it passes the sampler bench at
+  slow/hot/low only. `l050-3s-puw090` needs 3, 3 and 3 rings: its jitter
+  record passes at nominal and slow/hot/low and fails at fast/cold/high
+  (`pull_up_band_is_white`), and its sampler record fails at every tuple.
   Adoption is left to a decision record.
-- **Energy: at nominal, an estimate with the sampler pin included falls
-  inside `DR-0002`'s 3 to 4 fJ.** Measured with `out` unloaded on both cells,
-  `l050-3s-ob` has `E_cycle` 7.771, 6.089 and 10.326 fJ where `l050-3s` has
-  5.497, 4.389 and 6.880 fJ: the output inverter adds 2.3, 1.7 and 3.5 fJ
-  per cycle. `DR-0002`'s allowance (at an assumed 2 to 2.5 fF) also covers
-  the sampler's pin, which the jitter bench does not load. At nominal, the
-  pin's 0.97 fF (from the `l050-3s-ob` sampler record) would add
-  `C · VDD²`, about 1.4 fJ at 1.2 V, for an **estimated** total increment of
-  about 3.7 fJ over the measured unloaded 2.27 fJ. The other two tuples have
-  no `l050-3s-ob` sampler record, and no total is estimated there. The ring
-  counts in the table are from the unloaded `E_cycle`: 5, 5 and 4 at the
-  mean `a` (5, 4 to 6 and 4 to 5 over the interval), where `DR-0002` put it
-  at about 4 to 6, and 6 or 7 at the slow/hot/low lower end.
-  The inverter costs in a second way
-  that `DR-0002` did not assume ("the ring itself is unchanged"): its gate,
-  about 0.8 fF, loads the ring's third node, a starved one, so the period
-  lengthens by 25, 23 and 26 % and `a` rises by 17, 23 and 3 %. The count
-  goes as `E_cycle · T₀ / a`, so the longer period (and the added energy)
-  raises it and the higher `a` offsets part of that rise.
+- **Energy: at slow/hot/low, the tuple `l050-3s-ob` passes on both benches,
+  an estimate with the sampler pin included falls inside `DR-0002`'s 3 to
+  4 fJ.** Measured with `out` unloaded on both cells, `l050-3s-ob` has
+  `E_cycle` 7.771, 6.089 and 10.326 fJ where `l050-3s` has 5.497, 4.389 and
+  6.880 fJ: the output inverter adds 2.3, 1.7 and 3.5 fJ per cycle.
+  `DR-0002`'s allowance (at an assumed 2 to 2.5 fF) also covers the
+  sampler's pin, which the jitter bench does not load. At slow/hot/low the
+  pin's 0.92 fF (from the `l050-3s-ob` sampler record) would add
+  `C · VDD²`, about 1.1 fJ at 1.08 V, for an **estimated** total increment
+  of about 2.8 fJ over the measured unloaded 1.70 fJ; at nominal the
+  estimated total is about 3.7 fJ (1.4 fJ of 0.97 fF at 1.2 V over the
+  measured unloaded 2.27 fJ), and at fast/cold/high, where the sampler
+  record brackets no window, no total is estimated. The ring counts in the
+  table are from the unloaded `E_cycle`: 5, 5 and 4 at the mean `a` (5, 4
+  to 6 and 4 to 5 over the interval), where `DR-0002` put it at about 4 to
+  6, and 6 or 7 at the slow/hot/low lower end. The inverter costs in a
+  second way that `DR-0002` did not assume ("the ring itself is
+  unchanged"): its gate, about 0.8 fF, loads the ring's third node, a
+  starved one, so the period lengthens by 25, 23 and 26 % and `a` rises by
+  17, 23 and 3 %. The count goes as `E_cycle · T₀ / a`, so the longer
+  period (and the added energy) raises it and the higher `a` offsets part
+  of that rise.
 - **The wider pull-up starve keeps the ring count and buys speed the
   sampler cannot use.** Both sizes need 3 rings at every tuple that passes,
   with periods 20 to 41 % shorter than `l050-3s`'s. `l050-3s-puw090` fails
@@ -195,26 +196,35 @@ Readings, from the records:
   record's noise-off control shows no accumulated jitter. The `l050-3s-ob`
   output inverter's own device noise is not modelled (above), so its `a` is
   the ring's, read at the inverter's output.
-- **Sampler.** `l050-3s-puw030` reaches 0.9 of VDD only at slow/hot/low
-  (0.930; 0.895 at nominal, 0.858 at fast/cold/high), and there the bench
-  resolved both windows: `A_s` 29.04 ps at a loaded 843.7 ps, `T₀ / (2 A_s)`
-  14.5 against the margin 1.5. That is the one candidate tuple that passes
-  the sampler bench. `l050-3s-ob` (1.015 at nominal) and `l050-3s-puw090`
-  (0.986 at slow/hot/low) drive the sampler rail to rail and their
-  rising-edge window is resolved (`up` 9.96 ps and 10.00 ps), but the
+- **Sampler.** `l050-3s-ob` drives the sampler to its rails at every tuple
+  (1.015, 1.014, 1.014). At slow/hot/low the bench resolved both windows:
+  `up` 2.00 ps, `down` 1.00 ps, union `A_s` 83.02 ps at a loaded 1145 ps,
+  `T₀ / (2 A_s)` 6.9 against the margin 1.5, every check passing. At
+  nominal the rising-edge window is resolved (`up` 9.96 ps) but the
   falling-edge window is not bracketed inside the bench's ±200 ps sweep, so
-  `window_bracketed_down` fails and both records are misses. The sweep
-  points show why: in both records a falling edge 150 ps or more ahead of
-  the clock pin's crossing is not captured. The loaded ring's low
-  half-period (284 ps of 642 ps for `l050-3s-ob`, whose output inverter is
-  driven by a starved node; 321 ps of 645 ps for `l050-3s-puw090`; read from
-  the retained ring decks' waveforms) is shorter than the clock buffer's
-  delay plus the sweep, so the latch meets the next rising edge instead.
-  The sweep presumes the next edge is out of reach; the five-stage rings'
-  450 ps half-periods satisfy that, and a 640 ps three-stage ring's 280 to
-  320 ps do not.
-  Whether that is a bench limit or a cell one is for a decision record to
-  say.
+  `window_bracketed_down` fails and the record is a miss; at fast/cold/high
+  (loaded 402 ps) neither window is bracketed. `l050-3s-puw030` reaches 0.9
+  of VDD only at slow/hot/low (0.930; 0.895 at nominal, 0.858 at
+  fast/cold/high), and there the bench resolved both windows: `A_s` 29.04 ps
+  at a loaded 843.7 ps, `T₀ / (2 A_s)` 14.5. `l050-3s-puw090` reaches the
+  rails at every tuple (0.960, 0.986, 0.932) and resolves nothing: at
+  slow/hot/low the rising-edge window is resolved (`up` 10.00 ps) and the
+  falling-edge one is not bracketed, and at nominal and fast/cold/high
+  (loaded 375 ps and 237 ps) neither is.
+- **Why the windows are missed: the sweep outruns the ring's half-period.**
+  In the two records that fail only `window_bracketed_down`, a falling edge
+  150 ps or more ahead of the clock pin's crossing is not captured. The
+  loaded ring's low half-period (284 ps of 642 ps for `l050-3s-ob` at
+  nominal, whose output inverter is driven by a starved node; 321 ps of
+  645 ps for `l050-3s-puw090` at slow/hot/low; read from the retained ring
+  decks' waveforms) is shorter than the clock buffer's delay plus the
+  sweep, so the latch meets the next rising edge instead. The sweep
+  presumes the next edge is out of reach; the five-stage rings' 450 ps
+  half-periods satisfy that, and a three-stage ring's 190 to 320 ps do not:
+  at a loaded 237 to 402 ps (`l050-3s-puw090` at nominal and fast/cold/high,
+  `l050-3s-ob` at fast/cold/high) the ±200 ps sweep spans most of a
+  half-period and brackets nothing. Whether that is a bench limit or a cell
+  one is for a decision record to say.
 
 ## Not decided here
 
