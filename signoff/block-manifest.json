@@ -16,13 +16,11 @@
     "            what the two partitions denote, from spec/target-spec.md",
     "            (\"Partition boundary\"). The grader reports it and grades",
     "            nothing on it.",
-    "  evidence  item id -> evidence entry, keyed `<item>.<partition>` for a",
-    "            per-kind item. Each entry cites a committed `klt` JSON",
-    "            envelope and pins the `provenance.input.content_hash` the",
-    "            envelope records, so a stale citation fails loudly instead",
-    "            of passing silently. Only digital rows are cited; every",
-    "            analog row stays `unmet` until analog evidence exists",
-    "            (signoff/README.md).",
+    "  evidence  Each <item>.<partition> entry cites a committed klt",
+    "            envelope and pins its provenance.input.content_hash.",
+    "            Digital items 1 and 5 and both partitions' item 10 grade",
+    "            met (4 of 22). Item 10 cites the same repository hygiene",
+    "            attestation on both rows (signoff/README.md).",
     "",
     "Tiers are graded per block per PDK; this one is IHP SG13G2",
     "(IHP-GmbH/IHP-Open-PDK). The grader is installed at the exact commit",
@@ -50,6 +48,14 @@
         "file": "flow/functional-verification-report.json",
         "content_hash": "sha256:966646f20f7cc7a239c25bfe16e75c423eee1e325f52584009d0d82972c8451e"
       }
-    ]
+    ],
+    "10.analog": {
+      "file": "signoff/item10-attestation.json",
+      "content_hash": "sha256:199be58c5a471c31601ea45d9b3cabaa22b1b0f9b65a5fe59542eea1356aa797"
+    },
+    "10.digital": {
+      "file": "signoff/item10-attestation.json",
+      "content_hash": "sha256:199be58c5a471c31601ea45d9b3cabaa22b1b0f9b65a5fe59542eea1356aa797"
+    }
   }
 }

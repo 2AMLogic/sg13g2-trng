@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "status": "pass",
+  "t1_item": 10,
+  "summary": "T1 item 10 (Repo hygiene): 4/4 attestation checks passed (klt signoff --attest)",
+  "source": "signoff/item10-inventory.json",
+  "attestation": {
+    "producer": "klt signoff --attest",
+    "inventory_schema_version": 1,
+    "hash_algorithm": "sha256-raw-bytes",
+    "check_count": 4,
+    "passed_count": 4,
+    "checks": [
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/ci.yml",
+        "passed": true,
+        "content_hash": "sha256:a2622e3128f7039289d0bbc826a74a91c469850935873b1776c65dee6b95abd9"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "LICENSE",
+        "passed": true,
+        "content_hash": "sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "README.md",
+        "passed": true,
+        "content_hash": "sha256:e1d5a654bdc4aaf665d37d628505ed3e4325a74e223b05da0305e5aab67d7f6a"
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "repo hygiene",
+        "argv": [
+          "python3",
+          "-m",
+          "harness.repo_hygiene"
+        ],
+        "cwd": "sim",
+        "exit_status": 0,
+        "passed": true
+      }
+    ],
+    "description": "Repository hygiene for the analog and digital partitions."
+  },
+  "provenance": {
+    "klt_version": "0.10.6.dev12+g7e828bd94292",
+    "klt_git_commit": "7e828bd942921e45841a7eec6bd02011212700d8",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7e828bd942921e45841a7eec6bd02011212700d8",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "path": {
+        "path": "signoff/item10-inventory.json",
+        "scope": "repo"
+      },
+      "content_hash": "sha256:199be58c5a471c31601ea45d9b3cabaa22b1b0f9b65a5fe59542eea1356aa797"
+    }
+  }
+}
