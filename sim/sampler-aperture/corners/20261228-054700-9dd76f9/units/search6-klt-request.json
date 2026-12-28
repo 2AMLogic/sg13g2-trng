@@ -1,0 +1,45 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 1500.0,
+    "max_units_per_job": 100,
+    "max_concurrent_jobs": 4
+  },
+  "options": {
+    "timeout_s": 30,
+    "max_workers": 2
+  },
+  "decks": [
+    {
+      "id": "tt_mismatch-s6-up-m0022_25c_1.20v_seed68013",
+      "deck": "tt_mismatch-s6-up-m0022_25c_1.20v_seed68013.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_mismatch-s6-down-m0021_25c_1.20v_seed68015",
+      "deck": "tt_mismatch-s6-down-m0021_25c_1.20v_seed68015.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_mismatch-s6-up-p0062_125c_1.08v_seed68009",
+      "deck": "ss_mismatch-s6-up-p0062_125c_1.08v_seed68009.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_mismatch-s6-up-m0068_125c_1.08v_seed68013",
+      "deck": "ss_mismatch-s6-up-m0068_125c_1.08v_seed68013.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    }
+  ]
+}

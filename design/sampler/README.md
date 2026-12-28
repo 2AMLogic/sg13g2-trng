@@ -128,12 +128,43 @@ opposite-edge slew between the clock and the nearer neighbouring crossing
 on the reference trace, and keeps the intended crossing inside the probe's
 export window. The record counts each search that reaches the limit. Only
 resolved windows contribute a centre and width to the fit and tail check.
-The re-run of the 20 recorded seeds and the
-200-draw campaign were launched on the batch fleet for #104, and the fleet's
-shared vCPU budget refused them repeatedly (`batch_no_capacity` after the
-600 s wait, 18 other launches waiting ahead), so **no record on `main` yet
-exercises the widened search**, and the reach of the shift is still known
-only up to the first campaign's grid. A campaign of 20 or 200 draws does not
+
+The same 20 seeds run again with that search
+([record 20261228-054700-9dd76f9](../../sim/sampler-aperture/records/20261228-054700-9dd76f9.md),
+`characterized`) resolve all 120 draw searches: none reached the limit and
+none ended any other way. Each of the nine was found by one widening round,
+40 ps past the coarse grid (18 ps where the limit cut it short), and its
+window lies a few to 31 ps beyond the edge of the grid the first campaign
+searched: nominal
+seeds 68013 `up` [-22.0 ps, -21.0 ps] and 68015 `up` [-21.0 ps, -20.0 ps],
+`down` [-21.0 ps, -20.0 ps]; slow hot seeds 68009 `up` [62.1 ps, 63.1 ps],
+68013 `up` [-68.0 ps, -67.0 ps], 68014 `down` [1.0 ps, 3.0 ps] and 68015
+`up` [-46.0 ps, -44.0 ps], `down` [-23.0 ps, -22.0 ps]; fast cold seed
+68015 `down` [-37.0 ps, -35.0 ps]. The 111 windows the first campaign
+resolved give the same window within the search step and the same draw-set
+digest again, the two repeated seeds give their draws' windows again, and
+the `mm_ok = 0` control shows no spread. With every draw in, the width is
+still 1 ps (2 ps in a few) and the centre spans, around the nominal
+24.5 ps / 35.5 ps: nominal `up` -21 ps to 61 ps, `down` -21 ps to 56 ps;
+slow hot `up` -67 ps to 63 ps, `down` -23 ps to 76 ps; fast cold `up` -29 ps
+to 32 ps, `down` -36 ps to 26 ps. A normal fit to each direction's centre
+gives a sigma of 22.7 ps and 20.1 ps (nominal; 95 % intervals 17 to 33 ps
+and 15 to 29 ps), 31.0 ps and 25.4 ps (slow hot; 24 to 45 ps and 19 to
+37 ps) and 17.2 ps and 16.0 ps (fast cold; 13 to 25 ps and 12 to 23 ps),
+and its tail check (largest |z| 2.38, up to two draws beyond two sigma
+against an expected 0.9, none beyond three, Lilliefors) does not
+reject normality at 20 draws. The widest union window of one draw is now
+33 ps, 85 ps and 19 ps, and the smallest `T₀ / (2 · A_s)` over the draws is
+17.1, 11.7 and 19.1 against the margin 1.5, each at its own loaded period.
+The 85 ps is the slow hot seed 68013, whose `up` and `down` windows sit
+83 ps apart while each is 1 ps wide: an offset between the two directions'
+samplers, not a wider aperture. The search limit, 49 ps to 668 ps from the
+data edge depending on tuple and direction, was not reached by any draw.
+
+The 200-draw campaign has not run: the batch fleet's shared vCPU budget
+refused it during #104 (`batch_no_capacity` after the capacity wait) and
+the 20-draw re-run above took two hours of fleet time at four shards in
+flight. A campaign of 20 or 200 draws does not
 replace the 1000-draw Monte Carlo the `CORNERS` row requires.
 Also not decided: the layout, the comparison with the library flip-flop, the
 clock tree that fans `clk` out to N samplers, and `N` itself. The bench
