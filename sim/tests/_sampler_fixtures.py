@@ -42,6 +42,15 @@ EDGE_INDEX = 5
 I_TRACK, I_STATIC, C_PIN = -6.1e-6, -1.7e-10, 1.0e-15
 I_TOGGLE, I_HOLD, T_PULSE = 10e-6, 5e-6, 1.0e-9
 T_SETTLE = 381 * PS  # the synthetic cell's nominal clock-to-Q
+#: The synthetic cell's paths to the latch: the clock buffer's delay from the
+#: clock pin's crossing to the buffered clock's (c0), the data buffer's from
+#: the ring node's rising edge (di falls) and falling edge (di rises), and
+#: di's 10-90 % slew.  So an edge and the clock reach the latch together at
+#: the window's centre plus 50 ps: the clock delay of each direction.
+T_CB = 125 * PS
+T_DB_UP, T_DB_DOWN = 103 * PS, 27 * PS
+DI_SLEW = 40 * PS
+WINDOW_LEAD = 50 * PS
 
 
 # ---------------------------------------------------------------------------
@@ -64,6 +73,54 @@ def edge_wave(t, e0, period, rise_slew, fall_slew, vdd):
         if abs(d) < width / 2:
             return (0.5 + (d / width if up else -d / width)) * vdd
     return vdd if ph < half else 0.0
+
+
+def di_wave(t, e0, period, vdd, delay_fall=T_DB_UP, delay_rise=T_DB_DOWN, slew=DI_SLEW):
+    """The synthetic data buffer's output: the ring node inverted, its
+    falling edges (the node's rising ones) ``delay_fall`` later and its
+    rising ones (the node's falling ones) ``delay_rise`` later, with 10-90 %
+    slews of ``slew``."""
+    ph = (t - e0) % period
+    half, width = period / 2, slew / 0.8
+    low = delay_fall  # di falls here
+    high = half + delay_rise  # di rises here
+    for centre, up in ((low, False), (high, True)):
+        d = ph - centre
+        if abs(d) < width / 2:
+            return (0.5 + (d / width if up else -d / width)) * vdd
+    return 0.0 if low < ph < high else vdd
+
+
+def latch_takes(offset, direction, bounds):
+    """What the synthetic latch holds when it closes, from the ring edges
+    near the clock: a ring edge of one kind at the pin offset ``o`` against
+    the clock is taken below its setup bound, races inside its window and is
+    not yet at or above its hold bound.  The ring's value after an ``up``
+    edge is 1, after a ``down`` edge 0.  The swept edge sits at ``offset``;
+    the ring's other edges fall half a period either side of it.
+
+    Returns the value the latch holds, the swept edge's own state and the
+    neighbouring edges that raced.  ``bounds`` maps each kind to its
+    ``(setup bound, hold bound)``."""
+    other = "down" if direction == "up" else "up"
+    half = T_LOADED / 2
+    value, raced, swept = None, [], None
+    for o, k in (
+        (offset - T_LOADED, direction),
+        (offset - half, other),
+        (offset, direction),
+        (offset + half, other),
+        (offset + T_LOADED, direction),
+    ):
+        b_su, b_ho = bounds[k]
+        state = "taken" if o < b_su else ("racing" if o < b_ho else "not yet")
+        if k == direction and o == offset:
+            swept = state
+        elif state == "racing":
+            raced.append((o, k))
+        if state != "not yet":
+            value = bench_mod.NEW_BIT[k]
+    return value, swept, raced
 
 
 def ramp(t, start, stop, lo, hi):
@@ -96,6 +153,11 @@ def synthetic(kind, params, tran, vdd, direction="", t_data_s=None, bounds=None)
     bound it holds the old value (the node is disturbed for 20 ps past the
     bound and recovers), and inside the window a capture is slow, a hold is
     disturbed for long, or the node never resolves (exactly at the centre).
+    The latch judges every ring edge near the clock the same way
+    (:func:`latch_takes`), so with a fast ring, whose other edges fall inside
+    the sweep, the lowest offsets capture the next edge and the highest the
+    one before the previous.  A sweep deck also exports the cell's data
+    buffer output ``di`` and buffered clock ``c0`` for the probe decks.
     ``bounds`` replaces the direction's true ``(setup bound, hold bound)``
     (the mismatch tests move the window per seed).
     """
@@ -141,26 +203,48 @@ def synthetic(kind, params, tran, vdd, direction="", t_data_s=None, bounds=None)
         offset = t_data_s - tc
         mid = 0.5 * (b_su + b_ho)
         ramp_s = 90 * PS
+        bounds_by_kind = {"up": (B_UP, H_UP), "down": (B_DOWN, H_DOWN), direction: (b_su, b_ho)}
+        # What the latch holds once it closes: the swept edge alone decides it
+        # unless one of the ring's other edges lies inside the window too (a
+        # fast ring, issue #115), in which case that edge takes or races the
+        # latch instead.
+        value, swept, raced = latch_takes(offset, direction, bounds_by_kind)
+        other = "down" if direction == "up" else "up"
+        later = offset + T_LOADED / 2
+        later_su = bounds_by_kind[other][0]
+        missed_previous = swept == "not yet" and value == new
 
         def sa_at(x):
-            if offset < b_su:
-                start = 300 * PS + (20 * PS if offset >= b_su - 2 * PS else 0.0)
+            if swept == "racing":
+                if abs(offset - mid) < 0.5 * PS:
+                    return 0.5 * vdd
+                if offset < mid:
+                    start = 5 * T_SETTLE
+                    return ramp(x, tc + start, tc + start + ramp_s, old * vdd, new * vdd)
+                if tc + 230 * PS < x <= tc + 2.5 * T_SETTLE:
+                    return 0.5 * vdd
+                return old * vdd
+            if raced:
+                # A neighbouring edge races the latch: it resolves, slowly.
+                start = 4 * T_SETTLE
+                return ramp(x, tc + start, tc + start + ramp_s, old * vdd, value * vdd)
+            if value == new:
+                start = 300 * PS + (
+                    20 * PS if swept == "taken" and offset >= b_su - 2 * PS else 0.0
+                )
                 return ramp(x, tc + start, tc + start + ramp_s, old * vdd, new * vdd)
-            if offset >= b_ho:
-                if tc + 220 * PS < x <= tc + 260 * PS and offset < b_ho + 20 * PS:
+            if later < later_su:
+                # The next edge of the other kind took the latch back before
+                # it closed: the slave never moved, or barely began to.
+                if later >= later_su - 20 * PS and tc + 300 * PS < x <= tc + 450 * PS:
                     return old * vdd + (new - old) * vdd * 0.3
                 return old * vdd
-            if abs(offset - mid) < 0.5 * PS:
-                return 0.5 * vdd
-            if offset < mid:
-                start = 5 * T_SETTLE
-                return ramp(x, tc + start, tc + start + ramp_s, old * vdd, new * vdd)
-            if tc + 230 * PS < x <= tc + 2.5 * T_SETTLE:
-                return 0.5 * vdd
+            if offset < b_ho + 20 * PS and tc + 220 * PS < x <= tc + 260 * PS:
+                return old * vdd + (new - old) * vdd * 0.3
             return old * vdd
 
         sa = [sa_at(x) for x in t]
-        toggles = offset < b_su
+        toggles = offset < b_su or missed_previous
         put("v(out)", [edge_wave(x, E0, T_LOADED, RISE, FALL, vdd) for x in t])
         put(
             "v(clk)",
@@ -174,14 +258,14 @@ def synthetic(kind, params, tran, vdd, direction="", t_data_s=None, bounds=None)
         put(
             "v(xs.c0)",
             [
-                ramp(x, tc + 200 * PS, tc + 250 * PS, 0.0, vdd)
-                if x <= tc + 200 * PS + high
+                ramp(x, tc + T_CB - 25 * PS, tc + T_CB + 25 * PS, 0.0, vdd)
+                if x <= tc + T_CB - 25 * PS + high
                 else 0.0
                 for x in t
             ],
         )
         put("v(xs.sa)", sa)
-        put("v(q)", [old * vdd] * len(t) if offset >= b_ho else sa)
+        put("v(q)", [old * vdd] * len(t) if value == old else sa)
         put(
             "i(vvq)",
             [
@@ -194,6 +278,9 @@ def synthetic(kind, params, tran, vdd, direction="", t_data_s=None, bounds=None)
                 for x in t
             ],
         )
+        # Last, so a sweep deck's first six vectors read as SWEEP_VECTORS and
+        # the seven as PROBE_VECTORS.
+        put("v(xs.di)", [di_wave(x, E0, T_LOADED, vdd) for x in t])
     measures = {"t_end_s": t[-1]}
     if "i(vvq)" in vectors:
         measures["i_tracking_a"] = -sum(vectors["i(vvq)"]) / len(t)

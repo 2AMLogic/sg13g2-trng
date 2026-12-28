@@ -139,9 +139,9 @@ sampler's load, as a fraction of VDD.
 | `l050-3s`, control | nominal | 11.51 | 5.497 fJ | 528.7 ps | 3 [3 to 4] | 0.841 | not measured | no swing to search | `20261224-222300-2f74c8c` | `20261228-005707-843c4a1` |
 | | slow/hot/low | 11.54 | 4.389 fJ | 949.5 ps | 4 [3 to 4] | 0.868 | not measured | no swing to search | `20261224-214840-2f74c8c` | `20261228-005707-843c4a1` |
 | | fast/cold/high | 15.60 | 6.880 fJ | 328.7 ps | 3 [2 to 3] | 0.803 | not measured | no swing to search | `20261224-214852-2f74c8c` | `20261228-005707-843c4a1` |
-| `l050-3s-ob` | nominal | 13.47 | 7.771 fJ | 658.3 ps | 5 [5] | 1.015 | not resolved (`up` 9.96 ps; `down` not bracketed) | n/a | `20261228-002950-843c4a1` | `20261228-012736-843c4a1` |
+| `l050-3s-ob` | nominal | 13.47 | 7.771 fJ | 658.3 ps | 5 [5] | 1.015 | 53.95 ps | 5.95 (holds) | `20261228-002950-843c4a1` | `20261228-171600-d20d7d2` |
 | | slow/hot/low | 14.24 | 6.089 fJ | 1170.8 ps | 5 [4 to 6] | 1.014 | 83.02 ps | 6.90 (holds) | `20261228-002948-843c4a1` | `20261228-022623-ea04159` |
-| | fast/cold/high | 16.03 | 10.326 fJ | 414.0 ps | 4 [4 to 5] | 1.014 | not resolved (neither window bracketed) | n/a | `20261228-002954-843c4a1` | `20261228-022621-ea04159` |
+| | fast/cold/high | 16.03 | 10.326 fJ | 414.0 ps | 4 [4 to 5] | 1.014 | 34.90 ps | 5.76 (holds) | `20261228-002954-843c4a1` | `20261228-171600-d20d7d2` |
 | `l050-3s-puw030` | nominal | 9.16 | 5.670 fJ | 417.8 ps | 3 [3 to 4] | 0.895 | not measured | no swing to search | `20261228-002955-843c4a1` | `20261228-011208-843c4a1` |
 | | slow/hot/low | 9.66 | 4.550 fJ | 722.7 ps | 3 [3 to 4] | 0.930 | 29.04 ps | 14.53 (holds) | `20261228-002951-843c4a1` | `20261228-011208-843c4a1` |
 | | fast/cold/high | 10.27 | 7.039 fJ | 262.9 ps | 3 [3 to 4] | 0.858 | not measured | no swing to search | `20261228-002949-843c4a1` | `20261228-011208-843c4a1` |
@@ -152,19 +152,25 @@ sampler's load, as a fraction of VDD.
 Readings, from the records:
 
 - **At the tuple level two cells clear every check on both benches at
-  slow/hot/low; only `l050-3s-ob` does so with two characterized records,
-  and no cell does at all three tuples, so the committed cell still
-  stands.** At slow/hot/low `l050-3s-ob` (5 rings) and `l050-3s-puw030`
-  (3 rings) both pass every jitter-energy and sampler check. Both
-  `l050-3s-ob` records there are characterized. The `l050-3s-puw030` jitter
+  slow/hot/low, and since the sampler sweep was limited to the ring's own
+  half-period (issue #115) `l050-3s-ob` clears every check on both benches
+  at all three tuples; which cell stands is left to a decision record.** At
+  slow/hot/low `l050-3s-ob` (5 rings) and `l050-3s-puw030` (3 rings) both
+  pass every jitter-energy and sampler check. Both `l050-3s-ob` records there
+  are characterized. The `l050-3s-puw030` jitter
   record is too, but its sampler record covers all three tuples and has
   status `fail` (`20261228-011208-843c4a1`: no swing to search at nominal
   and fast/cold/high), so at record level, issue #103's measure, it is not a
   pass. `l050-3s-ob` passes every jitter-energy check at every tuple, needs
-  **5, 5 and 4 rings** and drives the sampler to its rails at every tuple;
-  at nominal its sampler record fails (`window_bracketed_down`) and at
-  fast/cold/high it brackets no window (below). `l050-3s-puw030` needs 3, 3
-  and 3 rings and is measured on both benches at every tuple.
+  **5, 5 and 4 rings** and drives the sampler to its rails at every tuple.
+  Its first sampler records failed at nominal (`window_bracketed_down`,
+  `20261228-012736-843c4a1`) and bracketed no window at fast/cold/high
+  (`20261228-022621-ea04159`), because the fixed ±200 ps sweep met the
+  ring's next edge (below); with each sweep limited to the ring's own
+  half-period, `20261228-171600-d20d7d2` resolves both windows at every
+  tuple and passes every check, so at record level too, reproducing the
+  slow/hot/low record exactly. `l050-3s-puw030` needs 3, 3 and 3 rings and
+  is measured on both benches at every tuple.
   `l050-3s-puw090` needs 3, 3 and 3 rings: its jitter record passes at
   nominal and slow/hot/low and fails at fast/cold/high
   (`pull_up_band_is_white`), and its sampler record fails at every tuple.
@@ -177,8 +183,8 @@ Readings, from the records:
   slow/hot/low and fast/cold/high. `DR-0002`'s allowance (at an assumed 2 to
   2.5 fF) also covers the sampler's pin, which the jitter bench does not
   load. Adding `C · VDD²` for the pin's rising-edge load from the
-  `l050-3s-ob` sampler records (0.97, 0.92 and 1.02 fF; the fast/cold/high
-  record measures it although it brackets no window) gives **estimated**
+  `l050-3s-ob` sampler records (0.97, 0.92 and 1.02 fF; `20261228-171600-d20d7d2`
+  measures the same three) gives **estimated**
   total increments of about 3.7 fJ at nominal (inside the range), 2.8 fJ at
   slow/hot/low (below it) and 5.2 fJ at fast/cold/high (above it).
   The ring counts in the
@@ -203,13 +209,21 @@ Readings, from the records:
   output inverter's own device noise is not modelled (above), so its `a` is
   the ring's, read at the inverter's output.
 - **Sampler.** `l050-3s-ob` drives the sampler to its rails at every tuple
-  (1.015, 1.014, 1.014). At slow/hot/low the bench resolved both windows:
-  `up` 2.00 ps, `down` 1.00 ps, union `A_s` 83.02 ps at a loaded 1145 ps,
-  `T₀ / (2 A_s)` 6.9 against the margin 1.5, every check passing. At
-  nominal the rising-edge window is resolved (`up` 9.96 ps) but the
-  falling-edge window is not bracketed inside the bench's ±200 ps sweep, so
-  `window_bracketed_down` fails and the record is a miss; at fast/cold/high
-  (loaded 402 ps) neither window is bracketed. `l050-3s-puw030` reaches 0.9
+  (1.015, 1.014, 1.014), and with each sweep limited to the ring's own
+  half-period (issue #115) the bench resolves both windows at every tuple,
+  every check passing (`20261228-171600-d20d7d2`). At nominal `up` is 1.00 ps
+  at 105.9 to 106.9 ps and `down` 1.00 ps at 53.0 to 54.0 ps, union `A_s`
+  53.95 ps at a loaded 642 ps, `T₀ / (2 A_s)` 5.95 against the margin 1.5;
+  at slow/hot/low `up` 2.00 ps, `down` 1.00 ps, union `A_s` 83.02 ps at a
+  loaded 1145 ps, `T₀ / (2 A_s)` 6.90, the same edges as
+  `20261228-022623-ea04159`; at fast/cold/high (loaded 402 ps) `up` is
+  0.99 ps at 52.9 to 53.9 ps and `down` 1.00 ps at 19.0 to 20.0 ps, union
+  `A_s` 34.90 ps, `T₀ / (2 A_s)` 5.76. The earlier records stand as written:
+  at nominal (`20261228-012736-843c4a1`) the rising-edge window was bracketed
+  by the coarse grid alone (`up` 9.96 ps, from 100 to 110 ps), the
+  falling-edge one was not bracketed, so `window_bracketed_down` failed and
+  no fine pass ran; at fast/cold/high (`20261228-022621-ea04159`) neither
+  window was bracketed. `l050-3s-puw030` reaches 0.9
   of VDD only at slow/hot/low (0.930; 0.895 at nominal, 0.858 at
   fast/cold/high), and there the bench resolved both windows: `A_s` 29.04 ps
   at a loaded 843.7 ps, `T₀ / (2 A_s)` 14.5. `l050-3s-puw090` reaches the
@@ -217,20 +231,32 @@ Readings, from the records:
   slow/hot/low the rising-edge window is resolved (`up` 10.00 ps) and the
   falling-edge one is not bracketed, and at nominal and fast/cold/high
   (loaded 375 ps and 237 ps) neither is.
-- **Why the windows are missed: the sweep outruns the ring's half-period.**
-  In the two records that fail only `window_bracketed_down`, a falling edge
-  150 ps or more ahead of the clock pin's crossing is not captured. The
+- **Why the windows were missed: the sweep outran the ring's half-period
+  (a bench limit, mended in issue #115).**
+  In the two records that failed only `window_bracketed_down`, a falling edge
+  150 ps or more ahead of the clock pin's crossing was not captured. The
   loaded ring's low half-period (284 ps of 642 ps for `l050-3s-ob` at
   nominal, whose output inverter is driven by a starved node; 321 ps of
   645 ps for `l050-3s-puw090` at slow/hot/low; read from the retained ring
   decks' waveforms) is shorter than the clock buffer's delay plus the
-  sweep, so the latch meets the next rising edge instead. The sweep
-  presumes the next edge is out of reach; the five-stage rings' 450 ps
-  half-periods satisfy that, and a three-stage ring's 190 to 320 ps do not:
-  at a loaded 237 to 402 ps (`l050-3s-puw090` at nominal and fast/cold/high,
-  `l050-3s-ob` at fast/cold/high) the ±200 ps sweep spans most of a
-  half-period and brackets nothing. Whether that is a bench limit or a cell
-  one is for a decision record to say.
+  sweep, so the latch met the next rising edge instead. The fixed sweep
+  presumed the next edge was out of reach; the committed five-stage ring's
+  loaded half-periods (333 to 1045 ps over the three tuples,
+  `20261228-161601-d20d7d2`) satisfy that, and `l050-3s-ob`'s 177 to 357 ps
+  at nominal and fast/cold/high do not: at a loaded 237 to 402 ps
+  (`l050-3s-puw090` at nominal and fast/cold/high, `l050-3s-ob` at
+  fast/cold/high) the ±200 ps sweep spans most of a half-period and brackets
+  nothing. So the misses were the bench's limit, not the cell's. The bench
+  now measures each direction's clock delay at the latch with a probe deck
+  and sweeps a direction only where the ring's next edge reaches the latch
+  at least 30 ps after the clock and its previous edge at least 50 ps before
+  it, inside the same ±200 ps: `l050-3s-ob`'s `up` and `down` sweeps run
+  −200 to 200 and −100 to 200 ps at nominal, the whole extent at
+  slow/hot/low, and −130 to 180 and −60 to 200 ps at fast/cold/high, and
+  its windows sit inside them. The committed ring's sweeps keep the whole
+  extent at every tuple and its window edges are unchanged
+  (`20261228-161601-d20d7d2` reproduces `20261220-030837-0cbe769` to the
+  picosecond). `l050-3s-puw090` has not been re-measured.
 
 ## Not decided here
 
