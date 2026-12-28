@@ -105,7 +105,6 @@ from .jitter_energy import (
     _number,
     _object,
     cli_main,
-    design_hook as design_hook,
     phase_lines,
     read_wrdata_pairs,
     run_decks,
@@ -371,7 +370,6 @@ def sampled_bits(edges, fs_hz: float, count: int) -> list[int]:
     """The bits an ideal sampler at ``fs_hz`` reads on the ring output: a
     rising edge at ``t_k`` and its falling edge halfway to ``t_{k+1}``; the
     first sample lands half a sample period after the first edge."""
-    half_period = 0.5 / fs_hz
     bits = []
     for j in range(count):
         t = edges[0] + (j + 0.5) / fs_hz
@@ -1024,7 +1022,6 @@ def analyse_tuple(bench: Bench, tup: Tuple, decks: list[dict]) -> dict:
         residuals = v.pop("_residuals_rad")
         if tone.noise and v["locked"]:
             v["ar1"] = ar1_fit(residuals)
-        period = v["mean_period_s"]
         points.append(
             {
                 "id": d["id"],
@@ -1210,7 +1207,7 @@ def health_case(kind: str, point: dict | None, period0_s: float, bench: Bench, *
         f_lock = None
         source = noisy["id"]
     else:
-        n, m = point["n"], point["m"]
+        n = point["n"]
         locked_period = point["locked_period_s"]
         fit = point.get("ar1") or {"a": 0.0, "innovation_rad": 0.0}
         classes = [
@@ -1503,7 +1500,7 @@ def render_evidence(record_id: str, design: dict, results, dispatches, bench: Be
         "series-starved `sg13_lv` inverters in the ring (`sro_ring`), one shunt-current `trnoise` "
         "source per node",
         f"- **Harness**: v{HARNESS_VERSION}; bench `sim/{EXPERIMENT}/testbench/bench.json`",
-        f"- **Stimulus**: `Vrip vdd vddc sin(0 amp freq)` in series with the ideal supply, "
+        "- **Stimulus**: `Vrip vdd vddc sin(0 amp freq)` in series with the ideal supply, "
         "`amp` the ripple's amplitude and `freq` the tone, present from time zero; the tone's "
         "phase at time t is `2 pi freq t`; `amp = 0` is the same ring without ripple",
         f"- **Noise**: {design['calibration']}; interval `nt` = {r0['nt_s']:g} s; "
@@ -1517,7 +1514,7 @@ def render_evidence(record_id: str, design: dict, results, dispatches, bench: Be
         "that to the tone reads locked in the noise-free deck, whose noise-on twin is then the "
         "verdict. The row's band, 10 kHz to 200 MHz, is applied to every frequency as inside or "
         "outside.",
-        f"- **Where each phase ran**: " + phase_lines(dispatches),
+        "- **Where each phase ran**: " + phase_lines(dispatches),
         "",
     ]
     for r in results:
