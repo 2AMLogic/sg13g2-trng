@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "status": "pass",
+  "t1_item": 2,
+  "summary": "T1 item 2 (Layout): 3/3 attestation checks passed (klt signoff --attest)",
+  "source": "flow/par/route/trng_digital.gds",
+  "attestation": {
+    "producer": "klt signoff --attest",
+    "hash_algorithm": "sha256-raw-bytes",
+    "check_count": 3,
+    "passed_count": 3,
+    "checks": [
+      {
+        "check": "stream_readable",
+        "role": "layout",
+        "passed": true,
+        "content_hash": "sha256:e3eee4e4e3c7bfeff7e536193f326127a9ef0938ff9de3757c3af40ee04e1667"
+      },
+      {
+        "check": "top_cell_non_empty",
+        "role": "layout",
+        "passed": true,
+        "top_cells": [
+          "trng_digital"
+        ]
+      },
+      {
+        "check": "dbu_on_grid",
+        "role": "layout",
+        "passed": true,
+        "dbu": 0.001
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.10.6.dev12+g7e828bd94292",
+    "klt_git_commit": "7e828bd942921e45841a7eec6bd02011212700d8",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@7e828bd942921e45841a7eec6bd02011212700d8",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "path": {
+        "path": "flow/par/route/trng_digital.gds",
+        "scope": "repo"
+      },
+      "content_hash": "sha256:e3eee4e4e3c7bfeff7e536193f326127a9ef0938ff9de3757c3af40ee04e1667"
+    }
+  }
+}

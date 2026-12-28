@@ -1,30 +1,48 @@
 #!/usr/bin/env python3
 """Cold-start freshness and schema tests for the signoff manifest's citations.
 
-``signoff/block-manifest.json`` cites three committed ``klt`` envelopes for
-the digital partition: the item 1 (Design sources) attestation
-``signoff/item1-digital-attestation.json`` and, for item 5 (Full corner
-verification), ``flow/sta-report.json`` beside
-``flow/functional-verification-report.json``. A citation is evidence only
-while it still describes the committed tree, so this module re-derives, in
-pure Python, what the pinned ``klt signoff`` grades about them (klayout-tools
-``docs/cli/signoff.md``, "Items 1, 2, 9, and 10: bind them to an audited
-artifact" and "Digital-flow evidence"):
+``signoff/block-manifest.json`` cites committed ``klt`` envelopes: the
+item 1 (Design sources) attestation ``signoff/item1-digital-attestation.json``,
+for item 5 (Full corner verification) ``flow/sta-report.json`` beside
+``flow/functional-verification-report.json``, repository hygiene (item 10)
+through ``signoff/item10-attestation.json`` on both partitions, and for the
+layout rows the place-and-route record under ``flow/par/`` (#80): the item 2
+(Layout) attestation ``signoff/item2-digital-attestation.json`` of the routed
+GDS, item 3 (DRC clean) ``flow/par/drc.json``, item 4 (LVS clean)
+``flow/par/lvs.json`` and item 11 (Power delivery, structural) the list
+``flow/par/erc.json``, ``flow/par/par.json``, ``flow/par/lvs.json``. A
+citation is evidence only while it still describes the committed tree, so
+this module re-derives, in pure Python, what the pinned ``klt signoff``
+grades about them (klayout-tools ``docs/cli/signoff.md``, "Items 1, 2, 9,
+and 10: bind them to an audited artifact", "Digital-flow evidence" and
+"Item 11 is compound"):
 
 - the manifest declares both halves of the partition boundary of
-  ``spec/target-spec.md`` and cites digital rows only, so every analog row
-  stays ``unmet`` until analog evidence exists;
-- the item 1 envelope is a passing item 1 attestation whose set binding
-  re-hashes to the manifest's pin: every member is the committed bytes and
-  the combined digest is the one ``klt`` records;
+  ``spec/target-spec.md``, cites exactly the rows of ``CITED_KEYS``, and
+  pins the same repository hygiene attestation on both of its item 10
+  rows, an attestation CI re-checks with the pinned grader;
+- each item 1 and item 2 envelope is a passing attestation that still binds
+  the committed bytes: item 1's set binding re-hashes to the manifest's
+  pin (every member is the committed bytes and the combined digest is the
+  one ``klt`` records), and item 2 attests the routed GDS at the hash the
+  manifest pins;
 - each item 5 citation pins the ``provenance.input.content_hash`` of a
   passing envelope of an accepted kind: the STA report over the committed
   netlist, and a functional-verification report whose source and request
   digests and per-source hashes re-derive from the committed request, bench
   and RTL, whose counts agree, and which ran every case of the bench at the
-  smoke bench's ``digital`` parameter set.
+  smoke bench's ``digital`` parameter set;
+- each place-and-route citation is the report ``flow/par/record.json``
+  bound, pins the input hash its envelope records, and names committed
+  inputs that hash to it: the GDS for DRC and ERC, the router's gate-level
+  netlist (and, as the reference, its as-built Verilog) for LVS, the
+  synthesis netlist for the ``place-and-route`` response. Each passes on
+  the terms ``flow/par/check_record.py`` grades it, item 11 cites one
+  envelope of each of its three kinds, its ERC spec's stackup covers the
+  PDN's strap layers, and the stream item 2 attests is the one the cited
+  DRC and ERC reports ran on.
 
-so CI runs them on a cold checkout with no ``klt``, no cocotb and no
+CI runs these tests on a cold checkout with no ``klt``, no cocotb and no
 simulator. Every check returns problem strings (empty means clean), so the
 negative controls below can pin each refusal against a mutated copy of the
 tree: a checker that cannot fail is not evidence.
@@ -37,6 +55,7 @@ Standard library only. Run from ``verification/``::
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import re
 import shutil
@@ -65,6 +84,8 @@ import smoke  # noqa: E402
 MANIFEST = "signoff/block-manifest.json"
 INVENTORY = "signoff/item1-digital-inventory.json"
 ATTESTATION = "signoff/item1-digital-attestation.json"
+HYGIENE_ATTESTATION = "signoff/item10-attestation.json"
+ITEM2_ATTESTATION = "signoff/item2-digital-attestation.json"
 SYNTH_REQUEST = "flow/synthesize-request.json"
 SYNTH_REPORT = "flow/synthesize-report.json"
 NETLIST = "flow/trng_digital_synth.v"
@@ -80,15 +101,54 @@ FV_SOURCES = (
     "rtl/trng_digital.v",
     "rtl/trng_conditioner.v",
 )
+#: The place-and-route record (issue #80) the layout rows cite.
+PAR_DIR = "flow/par"
+PAR_ROUTE = f"{PAR_DIR}/route"
+PAR_RECORD = f"{PAR_DIR}/record.json"
+GDS = f"{PAR_ROUTE}/trng_digital.gds"
+GATE_SPICE = f"{PAR_ROUTE}/trng_digital.gate.spice"
+AS_BUILT = f"{PAR_ROUTE}/trng_digital.v"
+DRC_REPORT = f"{PAR_DIR}/drc.json"
+LVS_REPORT = f"{PAR_DIR}/lvs.json"
+ERC_REPORT = f"{PAR_DIR}/erc.json"
+PAR_REPORT = f"{PAR_DIR}/par.json"
+ERC_SPEC = f"{PAR_DIR}/erc-spec.json"
 ITEM1_KEY = "1.digital"
+ITEM2_KEY = "2.digital"
+ITEM3_KEY = "3.digital"
+ITEM4_KEY = "4.digital"
 ITEM5_KEY = "5.digital"
-CITED_KEYS = (ITEM1_KEY, ITEM5_KEY)
+ITEM10_KEYS = ("10.analog", "10.digital")
+ITEM11_KEY = "11.digital"
+CITED_KEYS = (ITEM1_KEY, ITEM2_KEY, ITEM3_KEY, ITEM4_KEY, ITEM5_KEY, *ITEM10_KEYS, ITEM11_KEY)
 PARTITIONS = ("analog", "digital")
 ITEM5_KINDS = ("sta", "functional-verification")
-DIGITAL_KEY = re.compile(r"[1-9][0-9]*\.digital")
+ITEM11_KINDS = ("erc", "place-and-route", "lvs")
+ITEM2_CHECKS = ("stream_readable", "top_cell_non_empty", "dbu_on_grid")
+#: The ``provenance.input.role`` of each cited place-and-route envelope.
+PAR_INPUT_ROLES = {
+    "drc": "layout",
+    "erc": "layout",
+    "lvs": "netlist",
+    "place-and-route": "netlist",
+}
 SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 FV_COUNTS = ("test_count", "passed_count", "failed_count", "skipped_count")
 COUNT_OF = {"passed": "passed_count", "failed": "failed_count", "skipped": "skipped_count"}
+
+# The record checker is loaded, not imported, so this module and
+# ``test_par_evidence.py`` judge a cited report by one definition: each
+# function below is the gate ``flow/par/check_record.py`` holds that report
+# to (the ``place-and-route`` response through its power gate).
+_par_spec = importlib.util.spec_from_file_location("par_check_record", REPO_ROOT / PAR_DIR / "check_record.py")
+par_check = importlib.util.module_from_spec(_par_spec)
+_par_spec.loader.exec_module(par_check)
+PAR_GATES = {
+    "drc": par_check.drc_problems,
+    "lvs": par_check.lvs_problems,
+    "erc": par_check.erc_problems,
+    "place-and-route": par_check.power_problems,
+}
 
 
 def set_digest(members: Iterable[dict]) -> str:
@@ -155,8 +215,7 @@ def _pinned_klt(root: Path, problems: list[str]) -> tuple[str | None, str | None
 
 
 def _manifest_problems(root: Path, problems: list[str]) -> dict | None:
-    """The manifest, once its kind, partition boundary and evidence keys are
-    what a block with digital evidence only may declare."""
+    """Check the block kind, both sides of the boundary and the cited rows."""
     manifest = _read_json(root, MANIFEST, problems)
     if not isinstance(manifest, dict):
         return None
@@ -172,12 +231,8 @@ def _manifest_problems(root: Path, problems: list[str]) -> dict | None:
     if not isinstance(evidence, dict):
         _refuse(problems, MANIFEST, "evidence", evidence, "an object")
         return manifest
-    for key in sorted(evidence):
-        if DIGITAL_KEY.fullmatch(key) is None:
-            problems.append(
-                f"{MANIFEST}: evidence key {key!r} is not a digital row: a bare item or an analog "
-                "row would credit the analog partition, which has no evidence"
-            )
+    for key in sorted(evidence.keys() - CITED_KEYS):
+        problems.append(f"{MANIFEST}: unsupported evidence key {key!r}")
     for key in CITED_KEYS:
         if key not in evidence:
             problems.append(f"{MANIFEST}: evidence does not cite {key}")
@@ -358,13 +413,42 @@ def _item1_problems(root: Path, entry: object, commit: str | None, install: str 
 
 
 def _envelope_kind(doc: dict) -> str | None:
-    """The evidence kind ``klt signoff`` recognises structurally, among the two
-    item 5 (digital) accepts."""
+    """The evidence kind ``klt signoff`` recognises structurally, among the
+    kinds the cited rows accept (klayout-tools ``signoff_classify.py``)."""
+    if isinstance(doc.get("violations"), list):
+        return "drc"
+    if isinstance(doc.get("mismatches"), list):
+        return "lvs"
     if "geometry_source" in doc and ("corners" in doc or "timing_status" in doc):
         return "sta"
     if "tests" in doc and "test_count" in doc:
         return "functional-verification"
+    if isinstance(doc.get("gates"), list) and "gate_role" in doc:
+        return "erc"
+    if isinstance(doc.get("stage_reached"), str) and isinstance(doc.get("power"), dict):
+        return "place-and-route"
     return None
+
+
+def _citations(entry: object) -> list:
+    """``entry`` as the grader reads it: a list of citations, or one."""
+    return entry if isinstance(entry, list) else [entry]
+
+
+def _named_input_problems(
+    root: Path, file: str, label: str, named: object, recorded: object, problems: list[str]
+) -> tuple[str | None, str | None]:
+    """The envelope names ``named`` (a ``{path, scope}`` object) as an input
+    and records ``recorded`` as its hash: the committed bytes at that path
+    must hash to it. Returns the path and the digest of its committed bytes."""
+    if not isinstance(named, dict) or not isinstance(named.get("path"), str):
+        _refuse(problems, file, label, named, "a {path, scope} object")
+        return None, None
+    _expect(problems, file, f"{label} scope", named.get("scope"), "repo")
+    digest = _file_hash(root, named["path"], problems)
+    if digest is not None:
+        _expect(problems, file, f"{label} hash over the committed {named['path']}", recorded, digest)
+    return named["path"], digest
 
 
 def _sta_problems(root: Path, file: str, doc: dict, block: dict, problems: list[str]) -> None:
@@ -543,8 +627,12 @@ def _item5_problems(root: Path, entry: object, commit: str | None, problems: lis
         if not isinstance(doc, dict):
             continue
         kind = _envelope_kind(doc)
-        if kind is None:
-            problems.append(f"{file}: neither a klt sta nor a klt functional-verification envelope")
+        if kind not in ITEM5_KINDS:
+            problems.append(
+                f"{file}: not a klt sta or a klt functional-verification envelope"
+                if kind is None
+                else f"{file}: a klt {kind} envelope, which item 5 does not accept"
+            )
             continue
         if kind in kinds:
             problems.append(f"{where}: cites two {kind} envelopes: {kinds[kind][0]} and {file}")
@@ -560,6 +648,239 @@ def _item5_problems(root: Path, entry: object, commit: str | None, problems: lis
             _sta_problems(root, file, doc, block, problems)
         else:
             _fv_problems(root, file, doc, block, problems)
+
+
+def _item2_problems(root: Path, entry: object, commit: str | None, problems: list[str]) -> list[str]:
+    """The item 2 (digital) citation is a passing attestation of one committed
+    stream, still at the hash the envelope bound and the manifest pins.
+
+    Returns the stream digest the envelope records, for the comparison with
+    the physical rows' reports (``signoff_evidence_problems``).
+    """
+    cited = _citation(entry, f"{MANIFEST}: {ITEM2_KEY}", problems)
+    if cited is None:
+        return []
+    file, pin = cited
+    envelope = _read_json(root, file, problems)
+    if not isinstance(envelope, dict):
+        return []
+    _expect(problems, file, "kind", envelope.get("kind"), "generic")
+    _expect(problems, file, "t1_item", envelope.get("t1_item"), 2)
+    _expect(problems, file, "status", envelope.get("status"), "pass")
+    attestation = envelope.get("attestation")
+    checks = attestation.get("checks") if isinstance(attestation, dict) else None
+    if not isinstance(checks, list) or not checks:
+        _refuse(problems, file, "attestation.checks", checks, "a non-empty list")
+        return []
+    _expect(problems, file, "attestation.producer", attestation.get("producer"), "klt signoff --attest")
+    _expect(problems, file, "attestation.check_count", attestation.get("check_count"), len(checks))
+    _expect(problems, file, "attestation.passed_count", attestation.get("passed_count"), len(checks))
+    _expect(problems, file, "attestation checks run", [check.get("check") for check in checks], list(ITEM2_CHECKS))
+    for index, check in enumerate(checks):
+        if not isinstance(check, dict) or check.get("passed") is not True:
+            problems.append(f"{file}: attestation.checks[{index}] did not pass: {check!r}")
+    block = _provenance(envelope, file, pin, commit, problems)
+    if block is None:
+        return []
+    binding = block["input"]
+    if not isinstance(binding.get("path"), dict) or "paths" in binding:
+        _refuse(problems, file, "provenance.input", binding, "a single-stream binding: path and no paths")
+        return []
+    recorded = binding.get("content_hash")
+    stream, _ = _named_input_problems(root, file, "provenance.input.path", binding["path"], recorded, problems)
+    _expect(problems, file, "source", envelope.get("source"), stream)
+    for index, check in enumerate(checks):
+        if isinstance(check, dict) and "content_hash" in check:
+            _expect(problems, file, f"attestation.checks[{index}].content_hash", check.get("content_hash"), recorded)
+    return [recorded] if _is_digest(recorded) else []
+
+
+def _prefixed(value: object) -> object:
+    """``sha256:<hex>`` for a bare hex digest ``klt lvs`` records in its
+    ``environment``; anything else is returned as it is, to be refused."""
+    if isinstance(value, str) and SHA256_HEX.fullmatch(value):
+        return f"sha256:{value}"
+    return value
+
+
+def _par_part_problems(
+    root: Path,
+    kind: str,
+    file: str,
+    doc: dict,
+    block: dict,
+    bound: dict,
+    problems: list[str],
+) -> str | None:
+    """A cited envelope of the place-and-route record, of ``kind``: the report
+    ``flow/par/record.json`` bound, passing what ``flow/par/check_record.py``
+    grades it, and naming committed inputs that hash to what it recorded.
+
+    Returns the layout-stream digest the envelope records when its input is
+    one, else ``None``.
+    """
+    if file not in bound:
+        problems.append(f"{file}: not bound by {PAR_RECORD}")
+    elif (root / file).is_file():
+        _expect(problems, file, f"sha256 bound by {PAR_RECORD}", sha256_file(root / file), bound[file])
+    for problem in PAR_GATES[kind](doc):
+        problems.append(f"{file}: {problem}")
+    _expect(problems, file, "provenance.input.role", block["input"].get("role"), PAR_INPUT_ROLES[kind])
+    recorded = block["input"].get("content_hash")
+    environment = doc.get("environment") if isinstance(doc.get("environment"), dict) else {}
+    if kind in ("drc", "erc"):
+        _named_input_problems(root, file, "file", doc.get("file"), recorded, problems)
+    if kind == "lvs":
+        _, digest = _named_input_problems(root, file, "layout", doc.get("layout"), recorded, problems)
+        if digest is not None:
+            _expect(
+                problems,
+                file,
+                "environment.layout_sha256",
+                environment.get("layout_sha256"),
+                digest[len("sha256:") :],
+            )
+        _named_input_problems(
+            root, file, "reference", doc.get("reference"), _prefixed(environment.get("reference_sha256")), problems
+        )
+    if kind == "place-and-route":
+        _named_input_problems(root, file, "netlist", doc.get("netlist"), recorded, problems)
+    return recorded if PAR_INPUT_ROLES[kind] == "layout" and _is_digest(recorded) else None
+
+
+def _single_kind_problems(
+    root: Path, entry: object, key: str, kind: str, commit: str | None, bound: dict, problems: list[str]
+) -> list[str]:
+    """Items 3 and 4: every citation (a list for a per-cell library, all of
+    which must pass) is a ``kind`` envelope of the place-and-route record.
+    Returns the layout-stream digests the envelopes record."""
+    streams: list[str] = []
+    citations = _citations(entry)
+    for index, citation in enumerate(citations):
+        where = f"{MANIFEST}: {key}" + (f"[{index}]" if len(citations) > 1 else "")
+        cited = _citation(citation, where, problems)
+        if cited is None:
+            continue
+        file, pin = cited
+        doc = _read_json(root, file, problems)
+        if not isinstance(doc, dict):
+            continue
+        found = _envelope_kind(doc)
+        if found != kind:
+            problems.append(
+                f"{file}: not a klt {kind} envelope"
+                if found is None
+                else f"{file}: a klt {found} envelope, which item {key.split('.')[0]} does not accept"
+            )
+            continue
+        block = _provenance(doc, file, pin, commit, problems)
+        if block is None:
+            continue
+        stream = _par_part_problems(root, kind, file, doc, block, bound, problems)
+        if stream is not None:
+            streams.append(stream)
+    return streams
+
+
+def _erc_spec_problems(root: Path, file: str, doc: dict, block: dict, problems: list[str]) -> dict:
+    """The ERC part's spec is the committed one, the run checked every tie it
+    declares, and each supply it declares is one island. Returns the spec."""
+    spec_path = doc.get("spec")
+    if not isinstance(spec_path, str) or not spec_path:
+        _refuse(problems, file, "spec", spec_path, "a path")
+        return {}
+    digest = _file_hash(root, spec_path, problems)
+    spec_block = block.get("spec")
+    if digest is not None:
+        _expect(
+            problems,
+            file,
+            "provenance.spec.content_hash over the committed spec",
+            spec_block.get("content_hash") if isinstance(spec_block, dict) else spec_block,
+            digest,
+        )
+    spec = _read_json(root, spec_path, problems)
+    if not isinstance(spec, dict):
+        return {}
+    coverage = doc.get("erc_coverage")
+    checked = coverage.get("checked") if isinstance(coverage, dict) else None
+    declared = spec.get("ties") if isinstance(spec.get("ties"), list) else []
+    ties = [tie.get("name") for tie in declared if isinstance(tie, dict)]
+    if not ties:
+        problems.append(f"{file}: the spec {spec_path} declares no ties[] entry")
+    for name in ties:
+        if not isinstance(checked, list) or f'erc.missing_tie:["{name}"]' not in checked:
+            problems.append(
+                f"{file}: erc_coverage.checked has no erc.missing_tie for {name!r}, a tie the spec {spec_path} declares"
+            )
+    nets = doc.get("nets") if isinstance(doc.get("nets"), list) else []
+    islands = {net.get("name"): net.get("matched_islands") for net in nets if isinstance(net, dict)}
+    for net in spec.get("nets", []) if isinstance(spec.get("nets"), list) else []:
+        if isinstance(net, dict) and net.get("kind") == "supply":
+            _expect(problems, f"{file} {net.get('name')!r}", "matched_islands", islands.get(net.get("name")), 1)
+    return spec
+
+
+def _item11_problems(
+    root: Path, entry: object, commit: str | None, bound: dict, problems: list[str]
+) -> list[str]:
+    """The item 11 (digital) citation, one group per stream: each group cites
+    one ``erc``, one ``place-and-route`` and one ``lvs`` envelope of the
+    place-and-route record, and the ERC spec's stackup covers every strap
+    layer of the cited PDN. Returns the layout-stream digests recorded."""
+    citations = _citations(entry)
+    groups = citations if citations and all(isinstance(part, list) for part in citations) else [citations]
+    streams: list[str] = []
+    for group_index, group in enumerate(groups):
+        where = f"{MANIFEST}: {ITEM11_KEY}" + (f"[{group_index}]" if len(groups) > 1 else "")
+        parts: dict[str, tuple[str, dict, dict]] = {}
+        for index, citation in enumerate(group):
+            cited = _citation(citation, f"{where}[{index}]", problems)
+            if cited is None:
+                continue
+            file, pin = cited
+            doc = _read_json(root, file, problems)
+            if not isinstance(doc, dict):
+                continue
+            kind = _envelope_kind(doc)
+            if kind not in ITEM11_KINDS:
+                problems.append(
+                    f"{file}: not an envelope item 11 accepts"
+                    if kind is None
+                    else f"{file}: a klt {kind} envelope, which item 11 does not accept"
+                )
+                continue
+            if kind in parts:
+                problems.append(f"{where}: cites two {kind} envelopes: {parts[kind][0]} and {file}")
+                continue
+            block = _provenance(doc, file, pin, commit, problems)
+            if block is not None:
+                parts[kind] = (file, doc, block)
+        for kind in ITEM11_KINDS:
+            if kind not in parts:
+                problems.append(f"{where}: no {kind} part, which item 11 of a routed digital partition needs")
+        spec: dict = {}
+        for kind, (file, doc, block) in parts.items():
+            stream = _par_part_problems(root, kind, file, doc, block, bound, problems)
+            if stream is not None:
+                streams.append(stream)
+            if kind == "erc":
+                spec = _erc_spec_problems(root, file, doc, block, problems)
+        if spec and "place-and-route" in parts:
+            entries = spec.get("stackup") if isinstance(spec.get("stackup"), list) else []
+            stackup = {entry.get("name") for entry in entries if isinstance(entry, dict)}
+            straps = parts["place-and-route"][1]["power"].get("straps")
+            uncovered = [
+                strap.get("layer")
+                for strap in (straps if isinstance(straps, list) else [])
+                if isinstance(strap, dict) and strap.get("layer") not in stackup
+            ]
+            if uncovered:
+                problems.append(
+                    f"{parts['erc'][0]}: its spec {parts['erc'][1].get('spec')} stackup does not cover the "
+                    f"straps {uncovered} of {parts['place-and-route'][0]}"
+                )
+    return streams
 
 
 def signoff_evidence_problems(root: Path = REPO_ROOT) -> list[str]:
@@ -579,6 +900,32 @@ def signoff_evidence_problems(root: Path = REPO_ROOT) -> list[str]:
         _item1_problems(root, evidence[ITEM1_KEY], commit, install, problems)
     if ITEM5_KEY in evidence:
         _item5_problems(root, evidence[ITEM5_KEY], commit, problems)
+    hygiene = _read_json(root, HYGIENE_ATTESTATION, problems)
+    if isinstance(hygiene, dict):
+        for key in ITEM10_KEYS:
+            where = f"{MANIFEST}: {key}"
+            citation = _citation(evidence.get(key), where, problems)
+            if citation is not None:
+                file, pin = citation
+                _expect(problems, where, "file", file, HYGIENE_ATTESTATION)
+                _provenance(hygiene, where, pin, commit, problems)
+    attested = _item2_problems(root, evidence[ITEM2_KEY], commit, problems) if ITEM2_KEY in evidence else []
+    if not any(key in evidence for key in (ITEM3_KEY, ITEM4_KEY, ITEM11_KEY)):
+        return problems
+    record = _read_json(root, PAR_RECORD, problems)
+    bound = record.get("sha256") if isinstance(record, dict) and isinstance(record.get("sha256"), dict) else {}
+    physical: list[str] = []
+    for key, kind in ((ITEM3_KEY, "drc"), (ITEM4_KEY, "lvs")):
+        if key in evidence:
+            physical += _single_kind_problems(root, evidence[key], key, kind, commit, bound, problems)
+    if ITEM11_KEY in evidence:
+        physical += _item11_problems(root, evidence[ITEM11_KEY], commit, bound, problems)
+    # Item 2's stream must be the one the cited physical reports ran on.
+    stray = sorted(set(physical) - set(attested))
+    if attested and stray:
+        problems.append(
+            f"{MANIFEST}: {ITEM2_KEY} attests {attested} but the physical rows cite reports that ran on {stray}"
+        )
     return problems
 
 
@@ -606,8 +953,14 @@ class CommittedSignoffEvidenceTests(unittest.TestCase):
             self.assertIn(needle, digital)
         self.assertIn("ring_bit", analog + digital)
 
-    def test_only_digital_rows_are_cited(self):
-        self.assertEqual(sorted(self.manifest["evidence"]), sorted(CITED_KEYS))
+    def test_item10_attests_the_hygiene_files_and_runs_the_ci_check(self):
+        inventory = json.loads((REPO_ROOT / "signoff/item10-inventory.json").read_text(encoding="utf-8"))
+        for path in ("README.md", "LICENSE", ".github/workflows/ci.yml"):
+            self.assertIn(path, inventory["hygiene"])
+        self.assertIn(
+            (["python3", "-m", "harness.repo_hygiene"], "sim"),
+            [(check["argv"], check.get("cwd")) for check in inventory["checks"]],
+        )
 
     def test_item1_binds_every_rtl_file_the_netlist_was_synthesized_from(self):
         paths = sorted(member["path"]["path"] for member in self.attestation["provenance"]["input"]["paths"])
@@ -616,6 +969,56 @@ class CommittedSignoffEvidenceTests(unittest.TestCase):
     def test_item5_cites_sta_and_functional_verification(self):
         entry = self.manifest["evidence"][ITEM5_KEY]
         self.assertEqual([citation["file"] for citation in entry], [STA_REPORT, FV_REPORT])
+
+    def test_item2_attests_the_routed_gds(self):
+        envelope = json.loads((REPO_ROOT / ITEM2_ATTESTATION).read_text(encoding="utf-8"))
+        binding = envelope["provenance"]["input"]
+        self.assertEqual(binding["path"], {"path": GDS, "scope": "repo"})
+        self.assertEqual([check["check"] for check in envelope["attestation"]["checks"]], list(ITEM2_CHECKS))
+        self.assertEqual(binding["content_hash"], "sha256:" + sha256_file(REPO_ROOT / GDS))
+        self.assertEqual(self.manifest["evidence"][ITEM2_KEY], {"file": ITEM2_ATTESTATION, "content_hash": binding["content_hash"]})
+
+    def test_layout_rows_cite_the_place_and_route_record(self):
+        """Items 3, 4 and 11 cite the committed reports of ``flow/par/``, each
+        naming the artifact of that record it ran on."""
+        evidence = self.manifest["evidence"]
+        self.assertEqual(evidence[ITEM3_KEY]["file"], DRC_REPORT)
+        self.assertEqual(evidence[ITEM4_KEY]["file"], LVS_REPORT)
+        self.assertEqual([part["file"] for part in evidence[ITEM11_KEY]], [ERC_REPORT, PAR_REPORT, LVS_REPORT])
+
+        def read(rel: str) -> dict:
+            return json.loads((REPO_ROOT / rel).read_text(encoding="utf-8"))
+
+        self.assertEqual(read(DRC_REPORT)["file"]["path"], GDS)
+        self.assertEqual(read(ERC_REPORT)["file"]["path"], GDS)
+        lvs = read(LVS_REPORT)
+        self.assertEqual(lvs["layout"]["path"], GATE_SPICE)
+        self.assertEqual(lvs["reference"]["path"], AS_BUILT)
+        self.assertEqual(read(PAR_REPORT)["netlist"]["path"], NETLIST)
+
+    def test_the_readme_states_the_drc_coverage_gaps_and_the_lvs_limits(self):
+        """Item 3's text makes disclosing the deck's gaps the claim's duty,
+        and item 4's its warnings and its limits: ``signoff/README.md`` quotes
+        the cited envelopes, not a recollection of them."""
+        flat = " ".join((REPO_ROOT / "signoff" / "README.md").read_text(encoding="utf-8").split())
+        coverage = json.loads((REPO_ROOT / DRC_REPORT).read_text(encoding="utf-8"))["coverage"]
+        for field in ("deck_scope", "layers_in_stream_without_rules", "rules_skipped", "unchecked_rules", "unmodeled_rules"):
+            self.assertRegex(flat, rf"`{field}` \({len(coverage[field])}\)")
+        quoted = [f"`{entry}`" for field in ("deck_scope", "layers_in_stream_without_rules", "rules_skipped") for entry in coverage[field]]
+        quoted += [f"`{entry['rule']}`" for entry in coverage["unchecked_rules"]]
+        quoted += [entry["description"] for entry in coverage["implant_warnings"]]
+        for text in quoted:
+            self.assertIn(text, flat, text)
+        density = json.loads((REPO_ROOT / PAR_REPORT).read_text(encoding="utf-8"))["coverage"]["density_compliance"]
+        self.assertEqual(density["status"], "unsupported")
+        self.assertIn(density["reason"], flat)
+        lvs = json.loads((REPO_ROOT / LVS_REPORT).read_text(encoding="utf-8"))
+        self.assertEqual(lvs["body_verification"]["status"], "unchecked")
+        self.assertIn(f"`{lvs['reference']['path']}`", flat)
+        self.assertIn("device bodies are not verified", flat)
+        for record in lvs["mismatches"]:
+            self.assertEqual(record["severity"], "warning")
+            self.assertIn(f"`{record['category']}`", flat)
 
     def test_the_readme_states_the_liveness_cutoffs_each_item5_citation_covers(self):
         """Item 5's two citations are not runs of one configuration: the STA
@@ -723,14 +1126,15 @@ class NegativeControlTests(unittest.TestCase):
                 else:
                     self.assertEqual(len(problems), 1, problems)
 
-    def test_edited_netlist_stales_item1_and_the_sta_citation(self):
+    def test_edited_netlist_stales_item1_and_the_sta_and_par_citations(self):
         self.append(NETLIST)
         problems = self.problems()
-        self.assertEqual(len(problems), 2, problems)
+        self.assertEqual(len(problems), 3, problems)
         self.assert_names(
             problems,
             f"bound member {NETLIST} content_hash is",
             "content_hash over the committed netlist",
+            f"{PAR_REPORT}: netlist hash over the committed {NETLIST} is",
         )
 
     def test_edited_inventory_stales_item1(self):
@@ -805,25 +1209,29 @@ class NegativeControlTests(unittest.TestCase):
                 self.assert_names(self.problems(), *needles)
 
     def test_manifest_pin_must_equal_each_envelope_hash(self):
+        """A moved pin is refused for every citation, the four layout rows'
+        included: the grader would compare it with the envelope's own record
+        and say `met` only when they agree."""
         zeros = "sha256:" + "0" * 64
         committed = json.loads((REPO_ROOT / MANIFEST).read_text(encoding="utf-8"))
-        for key, index in ((ITEM1_KEY, None), (ITEM5_KEY, 0), (ITEM5_KEY, 1)):
-            with self.subTest(key=key, index=index):
-                manifest = json.loads(json.dumps(committed))
-                entry = manifest["evidence"][key]
-                citation = entry if index is None else entry[index]
-                citation["content_hash"] = zeros
-                (self.root / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-                problems = self.problems()
-                self.assertEqual(len(problems), 1, problems)
-                self.assert_names(problems, "content_hash pinned by the manifest")
+        for key in CITED_KEYS:
+            for index in range(len(_citations(committed["evidence"][key]))):
+                with self.subTest(key=key, index=index):
 
-    def test_analog_or_bare_evidence_key_is_refused(self):
-        for key in ("5", "1.analog", "5.analog"):
+                    def move(manifest, key=key, index=index):
+                        _citations(manifest["evidence"][key])[index]["content_hash"] = zeros
+
+                    self.mutate(MANIFEST, move)
+                    problems = self.problems()
+                    self.assertEqual(len(problems), 1, problems)
+                    self.assert_names(problems, "content_hash pinned by the manifest")
+
+    def test_unrelated_analog_or_bare_evidence_key_is_refused(self):
+        for key in ("5", "10", "1.analog", "5.analog"):
             with self.subTest(key=key):
                 self.restore(MANIFEST)
                 self.mutate(MANIFEST, lambda manifest, key=key: manifest["evidence"].update({key: STA_REPORT}))
-                self.assert_names(self.problems(), f"evidence key {key!r} is not a digital row")
+                self.assert_names(self.problems(), f"unsupported evidence key {key!r}")
 
     def test_missing_or_one_sided_partition_boundary_is_refused(self):
         for name, edit in (
@@ -903,6 +1311,122 @@ class NegativeControlTests(unittest.TestCase):
                 )
                 self.assert_names(self.problems(), f"no {kind} citation")
 
+    def test_edited_gds_stales_items_2_3_and_11(self):
+        """A changed byte of the routed stream moves every citation that
+        hashes it: the attestation, the DRC report and item 11's ERC part."""
+        self.append(GDS)
+        problems = self.problems()
+        self.assertEqual(len(problems), 3, problems)
+        self.assert_names(problems, f"{ITEM2_ATTESTATION}: provenance.input.path hash over the committed {GDS} is")
+        self.assert_names(problems, f"{DRC_REPORT}: file hash over the committed {GDS} is")
+        self.assert_names(problems, f"{ERC_REPORT}: file hash over the committed {GDS} is")
+
+    def test_edited_lvs_input_stales_items_4_and_11(self):
+        """Each input of the LVS compare, the gate-level netlist the manifest
+        pin hashes and the as-built reference the report names, moves item 4
+        and item 11's LVS part."""
+        for rel, count, needles in (
+            (GATE_SPICE, 4, ("layout hash over the committed", "environment.layout_sha256")),
+            (AS_BUILT, 2, ("reference hash over the committed",)),
+        ):
+            with self.subTest(rel=rel):
+                self.restore(GATE_SPICE)
+                self.restore(AS_BUILT)
+                self.append(rel)
+                problems = self.problems()
+                self.assertEqual(len(problems), count, problems)
+                self.assert_names(problems, *needles)
+
+    def test_changed_cited_report_is_a_problem(self):
+        """A cited report that is no longer the one the place-and-route record
+        bound, or that no longer passes, is refused; the manifest grade
+        compares its pin with the envelope's own record and says `met`."""
+        self.append(DRC_REPORT)
+        problems = self.problems()
+        self.assertEqual(len(problems), 1, problems)
+        self.assert_names(problems, f"{DRC_REPORT}: sha256 bound by {PAR_RECORD} is")
+        for name, rel, edit, needle in (
+            ("DRC violations", DRC_REPORT, lambda d: d.update(status="violations"), f"{DRC_REPORT}: drc: status"),
+            ("LVS mismatch", LVS_REPORT, lambda d: d.update(status="mismatch"), f"{LVS_REPORT}: lvs: status"),
+            (
+                "LVS power mismatch",
+                LVS_REPORT,
+                lambda d: d["power_connectivity"].update(status="mismatch"),
+                f"{LVS_REPORT}: lvs: power_connectivity.status",
+            ),
+            (
+                "ERC finding",
+                ERC_REPORT,
+                lambda d: d.update(erc_status="violations", erc_finding_count=1),
+                f"{ERC_REPORT}: erc: erc_status",
+            ),
+            ("no PDN", PAR_REPORT, lambda d: d["power"].update(pdn=False), f"{PAR_REPORT}: par: power.pdn"),
+        ):
+            with self.subTest(name=name):
+                self.mutate(rel, edit)
+                self.assert_names(self.problems(), needle)
+
+    def test_item11_needs_all_three_parts(self):
+        for drop, kind in ((ERC_REPORT, "erc"), (PAR_REPORT, "place-and-route"), (LVS_REPORT, "lvs")):
+            with self.subTest(drop=drop):
+                self.restore(MANIFEST)
+                self.mutate(
+                    MANIFEST,
+                    lambda manifest, drop=drop: manifest["evidence"].update(
+                        {ITEM11_KEY: [c for c in manifest["evidence"][ITEM11_KEY] if c["file"] != drop]}
+                    ),
+                )
+                problems = self.problems()
+                self.assertEqual(len(problems), 1, problems)
+                self.assert_names(problems, f"no {kind} part")
+
+    def test_item11_refuses_a_part_of_another_kind_or_two_of_one_kind(self):
+        self.restore(MANIFEST)
+        self.mutate(MANIFEST, lambda manifest: manifest["evidence"][ITEM11_KEY][1].update(file=DRC_REPORT))
+        self.assert_names(self.problems(), "a klt drc envelope, which item 11 does not accept")
+        self.mutate(
+            MANIFEST,
+            lambda manifest: manifest["evidence"][ITEM11_KEY].insert(1, dict(manifest["evidence"][ITEM11_KEY][0])),
+        )
+        self.assert_names(self.problems(), "cites two erc envelopes")
+
+    def test_erc_spec_stackup_must_cover_the_pdn_straps(self):
+        """The spec is re-pinned to the edited file, so the refusal is the
+        grader's own rule and not the spec's content hash."""
+        self.restore(ERC_SPEC)
+        self.restore(ERC_REPORT)
+        spec = json.loads((self.root / ERC_SPEC).read_text(encoding="utf-8"))
+        spec["stackup"] = [entry for entry in spec["stackup"] if entry["name"] != "TopMetal2"]
+        (self.root / ERC_SPEC).write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+        digest = "sha256:" + sha256_file(self.root / ERC_SPEC)
+
+        def repin(erc):
+            erc["provenance"]["spec"]["content_hash"] = digest
+
+        self.mutate(ERC_REPORT, repin)
+        self.assert_names(self.problems(), "stackup does not cover the straps ['TopMetal2']")
+
+    def test_item2_stream_must_be_the_one_the_physical_rows_ran_on(self):
+        """A self-consistent attestation of another stream is refused while
+        the DRC and ERC rows cite reports that ran on the routed GDS."""
+        other = f"{PAR_ROUTE}/other.gds"
+        shutil.copyfile(self.root / GDS, self.root / other)
+        with (self.root / other).open("ab") as handle:
+            handle.write(b"\0\0")
+        digest = "sha256:" + sha256_file(self.root / other)
+
+        def rebind(envelope):
+            envelope["provenance"]["input"]["path"]["path"] = other
+            envelope["provenance"]["input"]["content_hash"] = digest
+            envelope["source"] = other
+            envelope["attestation"]["checks"][0]["content_hash"] = digest
+
+        self.mutate(ITEM2_ATTESTATION, rebind)
+        self.mutate(MANIFEST, lambda manifest: manifest["evidence"][ITEM2_KEY].update(content_hash=digest))
+        problems = self.problems()
+        self.assertEqual(len(problems), 1, problems)
+        self.assert_names(problems, f"{ITEM2_KEY} attests")
+
     def test_unpinned_citation_is_refused(self):
         self.mutate(MANIFEST, lambda manifest: _cite(manifest, ITEM1_KEY).pop("content_hash"))
         self.assert_names(self.problems(), "content_hash is None, not a sha256: digest")
@@ -917,7 +1441,7 @@ class NegativeControlTests(unittest.TestCase):
         self.assert_names(problems, "provenance.klt_git_commit", "freshness command interpreter")
 
     def test_missing_file_is_a_problem_not_a_skip(self):
-        for rel in (FV_REPORT, FV_REQUEST, ATTESTATION, INVENTORY):
+        for rel in (FV_REPORT, FV_REQUEST, ATTESTATION, INVENTORY, ITEM2_ATTESTATION, DRC_REPORT, LVS_REPORT, ERC_REPORT, PAR_REPORT):
             with self.subTest(rel=rel):
                 (self.root / rel).unlink()
                 self.assert_names(self.problems(), f"{rel}: cannot read")

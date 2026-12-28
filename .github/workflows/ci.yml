@@ -44,11 +44,13 @@ jobs:
       - name: Unit tests (sim/tests, verification/tests and views/tests, at any depth)
         run: python3 .github/scripts/run_unit_tests.py
 
-      - name: Repo hygiene (README status fence, FILL markers, JSON syntax)
-        working-directory: sim
-        run: python3 -m harness.repo_hygiene
-
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Re-check item 10 (repo hygiene)
+        run: |
+          klt_install="$(jq -er '.klt_install' layout/toolchain.json)"
+          uvx --from "$klt_install" klt signoff --attest 10 \
+            --inventory signoff/item10-inventory.json --check signoff/item10-attestation.json
 
       - name: Signoff manifest graded by the pinned klt signoff
         working-directory: sim

@@ -16,13 +16,28 @@
     "            what the two partitions denote, from spec/target-spec.md",
     "            (\"Partition boundary\"). The grader reports it and grades",
     "            nothing on it.",
-    "  evidence  item id -> evidence entry, keyed `<item>.<partition>` for a",
-    "            per-kind item. Each entry cites a committed `klt` JSON",
-    "            envelope and pins the `provenance.input.content_hash` the",
-    "            envelope records, so a stale citation fails loudly instead",
-    "            of passing silently. Only digital rows are cited; every",
-    "            analog row stays `unmet` until analog evidence exists",
-    "            (signoff/README.md).",
+    "  evidence  Each <item>.<partition> entry cites a committed klt",
+    "            envelope and pins its provenance.input.content_hash, so a",
+    "            stale citation fails loudly instead of passing silently.",
+    "            8 of the 22 rows grade met: digital items 1, 2, 3, 4, 5, 10",
+    "            and 11, and item 10 of the analog partition. Every other",
+    "            row is `unmet` / `no_evidence`; the analog rows other than",
+    "            item 10 stay uncited until analog evidence exists.",
+    "",
+    "            Item 10 cites the same repository hygiene attestation on",
+    "            both rows. Items 2, 3, 4 and 11 rest on the",
+    "            place-and-route record under flow/par/ (#80): the item 2",
+    "            attestation binds the routed GDS flow/par/route/",
+    "            trng_digital.gds, the DRC report (item 3) and the ERC report",
+    "            (item 11) hash that same GDS, the LVS report (items 4 and",
+    "            11) hashes the router's gate-level netlist flow/par/route/",
+    "            trng_digital.gate.spice, and the place-and-route response",
+    "            (item 11) hashes the synthesis netlist. Item 11 cites its",
+    "            three parts as a list and needs all of them. Nothing here",
+    "            shows the synthesis netlist equivalent to the router's",
+    "            as-built netlist, and the whole record is evidence at",
+    "            N = 3, K = 4: regenerate it, re-attest and move these pins",
+    "            when N is chosen (signoff/README.md).",
     "",
     "Tiers are graded per block per PDK; this one is IHP SG13G2",
     "(IHP-GmbH/IHP-Open-PDK). The grader is installed at the exact commit",
@@ -41,6 +56,18 @@
       "file": "signoff/item1-digital-attestation.json",
       "content_hash": "sha256:c0ac253feae9ab01000d11f690e234379258a2540e73e6ff68b2a314fabc128e"
     },
+    "2.digital": {
+      "file": "signoff/item2-digital-attestation.json",
+      "content_hash": "sha256:e3eee4e4e3c7bfeff7e536193f326127a9ef0938ff9de3757c3af40ee04e1667"
+    },
+    "3.digital": {
+      "file": "flow/par/drc.json",
+      "content_hash": "sha256:e3eee4e4e3c7bfeff7e536193f326127a9ef0938ff9de3757c3af40ee04e1667"
+    },
+    "4.digital": {
+      "file": "flow/par/lvs.json",
+      "content_hash": "sha256:fef093ad9e1d8ae8762767f0e0bc2df0e321f02d880720a6a8724fbace515666"
+    },
     "5.digital": [
       {
         "file": "flow/sta-report.json",
@@ -49,6 +76,28 @@
       {
         "file": "flow/functional-verification-report.json",
         "content_hash": "sha256:966646f20f7cc7a239c25bfe16e75c423eee1e325f52584009d0d82972c8451e"
+      }
+    ],
+    "10.analog": {
+      "file": "signoff/item10-attestation.json",
+      "content_hash": "sha256:199be58c5a471c31601ea45d9b3cabaa22b1b0f9b65a5fe59542eea1356aa797"
+    },
+    "10.digital": {
+      "file": "signoff/item10-attestation.json",
+      "content_hash": "sha256:199be58c5a471c31601ea45d9b3cabaa22b1b0f9b65a5fe59542eea1356aa797"
+    },
+    "11.digital": [
+      {
+        "file": "flow/par/erc.json",
+        "content_hash": "sha256:e3eee4e4e3c7bfeff7e536193f326127a9ef0938ff9de3757c3af40ee04e1667"
+      },
+      {
+        "file": "flow/par/par.json",
+        "content_hash": "sha256:6b84076386dc8b57be0a90a780b916c3c71d4605ebe20d67507f7fbc15a714fc"
+      },
+      {
+        "file": "flow/par/lvs.json",
+        "content_hash": "sha256:fef093ad9e1d8ae8762767f0e0bc2df0e321f02d880720a6a8724fbace515666"
       }
     ]
   }
