@@ -19,7 +19,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from test_flow_evidence import combined_content_hash, sha256_file
+from _evidence_helpers import combined_content_hash, sha256_file
 
 REPO = Path(__file__).resolve().parents[2]
 STUDY = REPO / "flow" / "conditioner-study"
