@@ -125,9 +125,11 @@ tuple, and the sampler-aperture bench with `--ring`, which ran plain
 `l050-3s` again in the same campaign as the control. The control reproduces
 its recorded loaded swing exactly, 0.841, 0.868 and 0.803 of VDD at
 nominal, slow/hot/low and fast/cold/high (`20261228-005707-843c4a1`). The
-fleet granted no launch for four of the candidate sampler tuples
-(`batch_no_capacity` outlasted a 2700 s wait), so those cells are measured
-on the jitter bench only there; every record is append-only under
+fleet granted no launch for four of the nine candidate sampler tuples
+(`batch_no_capacity` outlasted a 2700 s wait): `l050-3s-ob` at slow/hot/low
+and fast/cold/high, and `l050-3s-puw090` at nominal and fast/cold/high.
+Those four have a jitter-energy record and no sampler result, and their
+sampler measurement remains open on #103. Every record is append-only under
 [`sim/jitter-energy/records/`](../../sim/jitter-energy/records/) and
 [`sim/sampler-aperture/records/`](../../sim/sampler-aperture/records/).
 "Rings" is the count at the mean `a`, with the count over `a`'s 95 %
@@ -151,29 +153,37 @@ sampler's load, as a fraction of VDD.
 
 Readings, from the records:
 
-- **No candidate passes both benches, so the committed cell still stands.**
-  `l050-3s-ob` passes every jitter-energy check at every tuple and drives
-  the sampler to its rails at the tuple the bench measured of it; it needs
-  **5, 5 and 4 rings**. Its one sampler record fails, though
-  (`window_bracketed_down`, below). `l050-3s-puw030` needs 3, 3 and 3 rings
-  and passes the sampler bench at slow/hot/low only; `l050-3s-puw090` needs
-  3, 3 and 3 and fails one bench at every tuple it was measured on. Adoption
-  is left to a decision record.
-- **Energy: the output stage costs what `DR-0002` estimated, or a little
-  less.** `l050-3s-ob` measures `E_cycle` 7.771, 6.089 and 10.326 fJ where
-  `l050-3s` measures 5.497, 4.389 and 6.880 fJ: the output inverter adds
-  2.3, 1.7 and 3.5 fJ per cycle against the 3 to 4 fJ `DR-0002` assumed at
-  2 to 2.5 fF. The count follows: 5, 5 and 4 at the mean `a` (5, 4 to 6 and
-  4 to 5 over the interval), where `DR-0002` put it at about 4 to 6, and 6
-  or 7 at the slow/hot/low lower end. **The sampler pin load is not in these
-  numbers**: the jitter bench leaves `out` unloaded, and the sampler's data
-  pin, measured in the sampler records at 0.97 fF (`l050-3s-ob`) and
-  0.92 fF (`l050-3s-puw090`), would add `C · VDD²`, about 1.4 fJ per cycle
-  at 1.2 V, to a cell that drives it. The inverter costs in a second way
+- **No candidate has passed both benches at all three tuples, so the
+  committed cell still stands.** `l050-3s-ob` passes every jitter-energy
+  check at every tuple and needs **5, 5 and 4 rings**; its one sampler
+  record, at nominal, drives the sampler to its rails and fails
+  (`window_bracketed_down`, below), and its other two sampler tuples are
+  unmeasured. `l050-3s-puw030` needs 3, 3 and 3 rings and is measured on
+  both benches at every tuple; it passes the sampler bench at slow/hot/low
+  only. `l050-3s-puw090` needs 3, 3 and 3 rings: at nominal its jitter
+  record passes and its sampler is unmeasured; at slow/hot/low its sampler
+  record fails (`window_bracketed_down`); at fast/cold/high its jitter
+  record fails (`pull_up_band_is_white`) and its sampler is unmeasured.
+  Adoption is left to a decision record.
+- **Energy: at nominal, an estimate with the sampler pin included falls
+  inside `DR-0002`'s 3 to 4 fJ.** Measured with `out` unloaded on both cells,
+  `l050-3s-ob` has `E_cycle` 7.771, 6.089 and 10.326 fJ where `l050-3s` has
+  5.497, 4.389 and 6.880 fJ: the output inverter adds 2.3, 1.7 and 3.5 fJ
+  per cycle. `DR-0002`'s allowance (at an assumed 2 to 2.5 fF) also covers
+  the sampler's pin, which the jitter bench does not load. At nominal, the
+  pin's 0.97 fF (from the `l050-3s-ob` sampler record) would add
+  `C · VDD²`, about 1.4 fJ at 1.2 V, for an **estimated** total increment of
+  about 3.7 fJ over the measured unloaded 2.27 fJ. The other two tuples have
+  no `l050-3s-ob` sampler record, and no total is estimated there. The ring
+  counts in the table are from the unloaded `E_cycle`: 5, 5 and 4 at the
+  mean `a` (5, 4 to 6 and 4 to 5 over the interval), where `DR-0002` put it
+  at about 4 to 6, and 6 or 7 at the slow/hot/low lower end.
+  The inverter costs in a second way
   that `DR-0002` did not assume ("the ring itself is unchanged"): its gate,
   about 0.8 fF, loads the ring's third node, a starved one, so the period
-  lengthens by 25, 23 and 26 % and `a` rises by 17, 23 and 3 %, and both
-  raise the count.
+  lengthens by 25, 23 and 26 % and `a` rises by 17, 23 and 3 %. The count
+  goes as `E_cycle · T₀ / a`, so the longer period (and the added energy)
+  raises it and the higher `a` offsets part of that rise.
 - **The wider pull-up starve keeps the ring count and buys speed the
   sampler cannot use.** Both sizes need 3 rings at every tuple that passes,
   with periods 20 to 41 % shorter than `l050-3s`'s. `l050-3s-puw090` fails

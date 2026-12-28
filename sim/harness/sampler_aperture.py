@@ -1765,6 +1765,21 @@ def tuple_result(
     }
 
 
+def check_max_workers(backend, max_workers) -> None:
+    """Refuse a ``--max-workers`` that no klt request could carry; both of
+    the bench's modes stage it on the fleet's pool or a local-parallel one."""
+    if max_workers is not None and (
+        backend == klt_request.LOCAL
+        or isinstance(max_workers, bool)
+        or not isinstance(max_workers, int)
+        or max_workers < 1
+    ):
+        raise BenchError(
+            "--max-workers stages a worker limit on a klt request: it needs "
+            "--backend batch or local-parallel, and a positive integer"
+        )
+
+
 def run_bench(
     sim_dir: Path | None = None,
     workdir: Path | None = None,
@@ -1836,20 +1851,12 @@ def run_bench(
             draws=draws,
             max_units_per_job=max_units_per_job,
             max_concurrent_jobs=max_concurrent_jobs,
+            capacity_wait_s=capacity_wait_s,
             resume=resume,
         )
 
     def tune(bench):
-        if max_workers is not None and (
-            backend == klt_request.LOCAL
-            or isinstance(max_workers, bool)
-            or not isinstance(max_workers, int)
-            or max_workers < 1
-        ):
-            raise BenchError(
-                "--max-workers stages a worker limit on a klt request: it needs "
-                "--backend batch or local-parallel, and a positive integer"
-            )
+        check_max_workers(backend, max_workers)
         if ring is not None:
             netlist = Path(ring).resolve()
             if not netlist.is_file():

@@ -221,6 +221,7 @@ class SeededFleet(fx.FakeFleet):
         self.backends.append(backend)
         self.pdk_roots.append(pdk_root)
         self.outdirs.append(outdir)
+        self.capacity_waits.append(capacity_wait_s)
         units = []
         for deck in request["decks"]:
             unit_id = deck["id"]
@@ -1170,6 +1171,16 @@ class ResumeTests(unittest.TestCase):
             **dict(INJECTIONS, run_point=mock.Mock(side_effect=AssertionError("fleet")),
                    submitter=fleet, **kwargs),
         )
+
+    def test_a_fleet_campaign_carries_the_worker_limit_and_capacity_wait(self):
+        fleet = SeededFleet()
+        report = self._fleet_run(fleet, tuples="nominal", max_workers=2, capacity_wait_s=2700)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertGreater(len(fleet.calls), 1)
+        for request in fleet.calls:
+            self.assertEqual(request["options"]["max_workers"], 2)
+            self.assertEqual(request["batch"]["capacity_wait_s"], 2700)
+        self.assertEqual(fleet.capacity_waits, [2700] * len(fleet.calls))
 
     @staticmethod
     def _deck_counts(fleet):
