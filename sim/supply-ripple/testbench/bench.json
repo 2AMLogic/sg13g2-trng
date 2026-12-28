@@ -1,0 +1,170 @@
+{
+  "_comment": [
+    "Supply-ripple bench parameters (issue #105). CHARACTERIZATION ONLY: nothing",
+    "here accepts a spec row. Run from sim/ with `python3 -m harness.supply_ripple`.",
+    "The bench asks whether the starved ring locks to a sinusoidal tone on its",
+    "supply (spec/target-spec.md, INJ test condition: `30 mV x sin(2 pi f t)` in",
+    "series with VDD), and records locked or free at every point.",
+    "  design_netlist / fragment",
+    "                   paths relative to this directory. The design netlist is the",
+    "                   ring under design/; the fragment holds only the bench's own",
+    "                   stimulus (harness.supply_ripple inlines the design netlist",
+    "                   ahead of it so a fleet-bound deck is self-contained).",
+    "  candidates        the ring as a parameter: named netlists with the committed",
+    "                   cell's interface (sro_ring with na and nt). `--candidate",
+    "                   NAME` measures one in place of design_netlist; nodes is its",
+    "                   stage count. The calibrated noise amplitude below is the",
+    "                   committed cell's alone, so another candidate needs `--na`.",
+    "  tuples            the three fixed tuples of spec/target-spec.md (Mismatch",
+    "                   corner selection); corner is a harness corner name.",
+    "                   period_s is the committed cell's noise-free period at the",
+    "                   tuple (sim/jitter-energy/records/20261219-023203-028e888),",
+    "                   used only to size the control deck: the control deck's own",
+    "                   measured period sizes every tone deck.",
+    "  noise             trnoise interval nt_s (the jitter-energy bench's) and the",
+    "                   calibrated amplitude per tuple, the `amplitude used` of the",
+    "                   record named: specific to the committed cell. A run with",
+    "                   the sources on is the physical case; na = 0 is the",
+    "                   deterministic control.",
+    "  transient         solver settings shared with the jitter-energy bench. The",
+    "                   deck exports v(out) on the tstep_s grid (.options interp).",
+    "                   Every deck runs settle_s, then holds `periods` ring periods",
+    "                   at the longer of the control's period and the locked period",
+    "                   the tone asks for, times margin, rounded up to 1 ps. The",
+    "                   verdict window is the first `periods` edges after settle_s.",
+    "  ripple            spec_amplitude_v is the INJ row's 30 mV; band_hz is the",
+    "                   row's 10 kHz to 200 MHz, which every frequency is labelled",
+    "                   against. amplitudes_v is the lock-range sweep (noise-free):",
+    "                   lock range against amplitude, at the ratios in range_ratios.",
+    "                   A tone is named n:m for f_osc,i = m f_i / n, i.e. n tone",
+    "                   cycles per m ring periods in one beat (1:1 is f, 1:2 is f/2,",
+    "                   2:1 is 2f, 1:5 is f/5). Each ratio takes its offsets from",
+    "                   the named offset set: fractions of the free-running",
+    "                   frequency. At spec_amplitude_v every point of `ratios` runs",
+    "                   noise-on (the verdict) and noise-free (the deterministic",
+    "                   control beside it); control is the large-tone positive",
+    "                   control (noise-on). halve.noise names the noise states of",
+    "                   the spec-amplitude decks that run again at half the step.",
+    "  criterion         the lock criterion, stated numerically in every record.",
+    "                   quiet_bound_deg: the noise-free deck's peak phase deviation",
+    "                   from its beat-phase class means. walk_fraction: the",
+    "                   noise-on bound as a fraction of the free ring's expected",
+    "                   random-walk spread sqrt(N) x 2 pi sigma_1 / T over the",
+    "                   window (a free random walk stays inside 0.4 of its rms",
+    "                   spread with probability about 6e-4; a lock holds its phase).",
+    "  health            the health-test model fed with sampled bits of one locked",
+    "                   and one free case (spec: f_s 8.0 MHz, C_RCT 87, C_APT 828,",
+    "                   window 1024; samples is how many samples are fed).",
+    "  checks            rail-to-rail swing of every deck (min_high_fraction,",
+    "                   max_low_fraction) and the edges a window must hold.",
+    "  sweep             the spec's own INJ sweep, for the cost line only: points",
+    "                   per decade of the geometric sweep, the dense set around",
+    "                   every f_osc/m and f_s/m for m <= 16, and the runs per point."
+  ],
+  "design_netlist": "../../design/starved-ring/sro_ring.sp",
+  "fragment": "testbench/ripple.sp",
+  "candidates": [
+    {
+      "name": "committed",
+      "design_netlist": "../../design/starved-ring/sro_ring.sp",
+      "nodes": 5,
+      "note": "the committed five-stage cell (W/L 0.15/0.50 starves); the calibrated noise amplitude is its own"
+    },
+    {
+      "name": "l035-5s",
+      "design_netlist": "../../design/starved-ring/candidates/l035-5s.sp",
+      "nodes": 5,
+      "note": "five stages, 0.35 um starves at the committed width; needs its own --na"
+    },
+    {
+      "name": "l070-5s",
+      "design_netlist": "../../design/starved-ring/candidates/l070-5s.sp",
+      "nodes": 5,
+      "note": "five stages, 0.70 um starves at the committed width; needs its own --na"
+    },
+    {
+      "name": "l100w030-5s",
+      "design_netlist": "../../design/starved-ring/candidates/l100w030-5s.sp",
+      "nodes": 5,
+      "note": "five stages, 1.0 um starves widened to 0.30 um; needs its own --na"
+    },
+    {
+      "name": "l050-3s",
+      "design_netlist": "../../design/starved-ring/candidates/l050-3s.sp",
+      "nodes": 3,
+      "note": "three stages of the committed cell; needs its own --na"
+    },
+    {
+      "name": "l035-3s",
+      "design_netlist": "../../design/starved-ring/candidates/l035-3s.sp",
+      "nodes": 3,
+      "note": "three stages of the 0.35 um starve cell; needs its own --na"
+    },
+    {
+      "name": "l050-3s-ob",
+      "design_netlist": "../../design/starved-ring/candidates/l050-3s-ob.sp",
+      "nodes": 3,
+      "note": "l050-3s with an output inverter outside the loop (issue #79); needs its own --na"
+    },
+    {
+      "name": "l050-3s-puw030",
+      "design_netlist": "../../design/starved-ring/candidates/l050-3s-puw030.sp",
+      "nodes": 3,
+      "note": "l050-3s with the pull-up starve widened to 0.30 um (issue #79); needs its own --na"
+    },
+    {
+      "name": "l050-3s-puw090",
+      "design_netlist": "../../design/starved-ring/candidates/l050-3s-puw090.sp",
+      "nodes": 3,
+      "note": "l050-3s with the pull-up starve widened to 0.90 um (issue #79); needs its own --na"
+    }
+  ],
+  "tuples": [
+    {"name": "nominal", "corner": "tt", "temp_c": 25, "vdd": 1.2, "period_s": 1011.006e-12},
+    {"name": "slow_hot_low", "corner": "ss", "temp_c": 125, "vdd": 1.08, "period_s": 1789.716e-12},
+    {"name": "fast_cold_high", "corner": "ff", "temp_c": -40, "vdd": 1.32, "period_s": 643.975e-12}
+  ],
+  "noise": {
+    "nt_s": 2.0e-12,
+    "calibration_record": "20261219-023203-028e888",
+    "amplitude_a": {
+      "nominal": 4.172e-07,
+      "slow_hot_low": 3.661e-07,
+      "fast_cold_high": 4.480e-07
+    }
+  },
+  "transient": {
+    "tstep_s": 2.0e-12,
+    "tmax_s": 1.0e-12,
+    "settle_s": 5.0e-8,
+    "periods": 250,
+    "margin": 1.03
+  },
+  "ripple": {
+    "spec_amplitude_v": 0.03,
+    "band_hz": [1.0e4, 2.0e8],
+    "amplitudes_v": [0.015, 0.03, 0.06, 0.12],
+    "range_ratios": ["1:2", "1:5"],
+    "offsets": {
+      "harmonic": [-0.02, -0.005, 0.0, 0.005, 0.02],
+      "sub": [-0.08, -0.03, -0.01, -0.003, 0.0, 0.003, 0.01, 0.03, 0.08],
+      "range": [-0.08, -0.03, -0.01, 0.0, 0.01, 0.03, 0.08],
+      "centre": [0.0]
+    },
+    "ratios": [
+      {"n:m": "1:1", "offsets": "harmonic"},
+      {"n:m": "2:1", "offsets": "harmonic"},
+      {"n:m": "1:2", "offsets": "sub"},
+      {"n:m": "1:5", "offsets": "sub"},
+      {"n:m": "1:6", "offsets": "centre"},
+      {"n:m": "1:7", "offsets": "centre"}
+    ],
+    "control": {"n:m": "1:2", "offsets": [-0.01, 0.0, 0.01]},
+    "halve": {"noise": ["on", "off"]}
+  },
+  "criterion": {"quiet_bound_deg": 0.5, "walk_fraction": 0.4},
+  "health": {"fs_hz": 8.0e6, "samples": 4096, "c_rct": 87, "c_apt": 828, "window": 1024},
+  "checks": {"min_high_fraction": 0.9, "max_low_fraction": 0.1, "min_edges": 200},
+  "sweep": {"points_per_decade": 20, "dense_points": 21, "dense_order": 16, "runs_per_point": 8},
+  "options": ["reltol=1e-5", "abstol=1e-14", "vntol=1e-9", "interp"]
+}
