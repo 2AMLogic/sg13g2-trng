@@ -54,11 +54,11 @@ has no checked relation to `clk`.
 | | Requirement | Set by |
 |---|---|---|
 | Earliest change after a rising edge | **not before 0.08 ns** (0.07507) | `raw_in`, slow corner |
-| Latest arrival for the next edge | **by 121.10 ns** (121.10704), *and* by the feed-through limit below | `enable` into the conditioner, slow corner |
+| Latest arrival for the next edge | **by 121.10 ns** (121.10704), estimated, subject to the feed-through limit below | `enable` into the conditioner, slow corner |
 
-The 0.08 ns is what `raw_in` and `ring_in[*]` need; the four host pins go
-through logic and would tolerate a change at the edge itself. The single
-figure above covers all eight inputs.
+The extracted model shows the four host pins can change at the clock edge.
+The `raw_in` and `ring_in[*]` timing sets the 0.08 ns minimum for all eight
+synchronous inputs.
 
 **Port-specific exception: inputs that reach an output in the same cycle.**
 A receiver that needs its input `S` ns before the next edge also requires
@@ -66,32 +66,38 @@ these inputs by `125 - S - d`:
 
 | Path | `d` (ns), slow corner |
 |---|---|
-| `enable` to `data_valid` | 2.083 |
+| `enable` to `data_valid` | 2.083 (estimate) |
 | `clear_fault` to `data_valid` | 1.878 |
 | `test_req` to `data_valid` | 1.926 |
-| `enable` to `raw_valid` | 0 (a wire) |
+| `enable` to `raw_valid` | 0 in the model (terminal delay unverified) |
 
-`data_valid` therefore follows these three inputs within the cycle: a late or
-glitching control shows on `data_valid`.
+`data_valid` follows these three inputs within the cycle. A late or
+glitching control shows on `data_valid`. The extracted model omits the
+boundary connections on the routed `enable` net. The `enable`-launched
+arrival and feed-through figures need terminal-level timing before they
+can serve as interface bounds.
 
 **Outputs**, launched by a register, change within this window after a rising
 edge (all corners):
 
 | Port | Earliest (ns) | Latest (ns) |
 |---|---|---|
-| `raw_bit` | 0.36 | 0.93 |
+| `raw_bit` | 0.36 (estimate) | 0.93 (estimate) |
 | `data[31:0]` | 0.34 | 0.91 |
-| `data_valid` | 0.42 | 5.05 |
+| `data_valid` | 0.42 | 5.05 (estimate) |
 | `fault`, `fault_src[2:0]` | 0.34 | 0.91 |
 | `trip_count[15:0]` | 0.34 | 0.94 |
 
-`raw_valid` has no register behind it; it is `enable`.
+The model omits the `raw_bit` terminal on `raw_s`, which also drives the
+late register-launched path to `data_valid`. The estimated output delays
+need terminal-level timing before they can serve as interface bounds.
+`raw_valid` follows `enable` along the same routed net.
 
 **Assumed, not specified.** The spec gives no arrival time. The timing run
 assumes inputs that change between 1 ns and 75 ns, a receiver that needs
 outputs 37.5 ns before the next edge, and none that needs an output held past
-the edge. All of these pass. A system that assumes otherwise must redo the
-sum from the limits above.
+the edge. These budgets pass in the extracted model. Recalculate the
+timing with the system's arrival and receiver requirements.
 
 ## Parameters
 

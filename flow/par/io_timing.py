@@ -32,12 +32,16 @@ slack. The ``edge-*`` runs check that reading. Standard library only.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
 import sys
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,7 +50,7 @@ IO = f"{PAR}/io"
 DEF = f"{PAR}/route/trng_digital.def"
 SPEF = f"{PAR}/route/trng_digital_route.spef"
 NETLIST = f"{PAR}/route/trng_digital.v"
-SUMMARY = f"{IO}/summary.json"
+SUMMARY = "summary.json"
 CORNERS = ("typ_1p20V_25C", "slow_1p08V_125C", "fast_1p32V_m40C")
 FAST = "fast_1p32V_m40C"
 PERIOD_NS = 125.0
@@ -89,6 +93,9 @@ OUT_MIN_NS = 0.0
 EDGE_NS = 0.01
 #: Far enough out that the probed kind of path is the worst one.
 THRU_IN_NS = 50.0
+# OpenROAD prints slack to five decimals. Allow for rounding in both
+# reports and in the delay derived from a probe.
+SLACK_TOL_NS = 3e-5
 BASE = {
     "clock_port": CLOCK,
     "clock_period_ns": PERIOD_NS,
@@ -236,6 +243,10 @@ def input_to_output(thru: dict[str, dict]) -> dict:
         for name, corner in corner_map(report).items():
             for output in OUTPUTS:
                 setup, hold = _path(corner, output, "setup"), _path(corner, output, "hold")
+                for path in (setup, hold):
+                    source = path["startpoint"]
+                    if source in INPUTS and source != port:
+                        raise ValueError(f"{name} thru-{slug(port)}: unexpected input {source} -> {output}")
                 pair = {}
                 if setup["startpoint"] == port:
                     pair["max_ns"] = _r(PERIOD_NS - setup["slack_ns"] - THRU_IN_NS)
@@ -343,76 +354,151 @@ def all_requests(summary_window: dict) -> dict[str, dict]:
     return {**first_requests(), **edge_requests(w["earliest_change_ns"], w["latest_arrival_ns"])}
 
 
-def record_problems(root: Path = ROOT) -> list[str]:
+def budget_port_problems(name: str, reports: dict, constraints: dict, thru: dict) -> list[str]:
+    """Reapply I/O delays to all probe paths and compare the worst path at each port."""
     problems: list[str] = []
-    io = root / IO
-    try:
-        summary = _load(root / SUMMARY)
-        wanted = all_requests(summary["host_register_window"])
-        ports = netlist_ports(root)
-        listed = {CLOCK: "input", **{p: "input" for p in (*ASYNC, *INPUTS)}, **{p: "output" for p in OUTPUTS}}
-        if ports != listed:
-            problems.append(f"coverage: netlist ports differ: {sorted(set(ports.items()) ^ set(listed.items()))}")
-        pin = _load(root / "layout/toolchain.json")["klt_last_verified_commit"]
-        reports = {}
-        for name, want in wanted.items():
-            if _load(io / f"request-{name}.json") != want:
-                problems.append(f"{name}: request differs from io_timing.py")
-            r = reports[name] = _load(io / f"{name}.json")
-            if summary["sha256"].get(f"{name}.json") != sha256(io / f"{name}.json"):
-                problems.append(f"{name}: report has changed since the run")
-            if summary["sha256"].get(f"request-{name}.json") != sha256(io / f"request-{name}.json"):
-                problems.append(f"{name}: request has changed since the run")
-            if r["provenance"]["input"]["content_hash"] != sha256(root / DEF):
-                problems.append(f"{name}: not timed on the committed DEF")
-            if r["spef_content_hash"] != sha256(root / SPEF):
-                problems.append(f"{name}: not timed on the committed SPEF")
-            if r["provenance"]["klt_git_commit"] != pin:
-                problems.append(f"{name}: not run with the pinned klt")
-            if r["status"] != "ok" or r["clock_mode"] != "propagated":
-                problems.append(f"{name}: status/clock mode")
-            if [c["corner"] for c in r["corners"]] != want["pdk"]["corners"]:
-                problems.append(f"{name}: corners")
-            for c in r["corners"]:
-                if c["spef_annotation"]["annotation_complete"] is not True:
-                    problems.append(f"{name} {c['corner']}: SPEF annotation incomplete")
-        if problems:
-            return problems
+    probe_in = corner_map(reports["probe-in"])
+    probe_out = corner_map(reports["probe-out"])
+    for corner, measured in corner_map(reports[name]).items():
+        for side, bound, sign in (("setup", "max_ns", -1), ("hold", "min_ns", 1)):
+            # A later arrival consumes setup slack and adds hold slack.
+            input_delay = {p: d[bound] for p, d in constraints["input_delays"].items()}
+            output_delay = {p: d[bound] for p, d in constraints["output_delays"].items()}
+            candidates = {p: [] for p in (*INPUTS, *OUTPUTS)}
+            for ports, probe, delay in (
+                (INPUTS, probe_in[corner], input_delay),
+                (OUTPUTS, probe_out[corner], output_delay),
+            ):
+                for port in ports:
+                    path = _path(probe, port, side)
+                    if path["status"] == "ok":
+                        candidates[port].append(path["slack_ns"] + sign * delay[port])
 
-        fresh = summarize(reports)
-        for key, value in fresh.items():
-            if summary.get(key) != value:
-                problems.append(f"summary: {key} does not follow from the reports")
-        for name in ("budget", "control"):
-            for c in reports[name]["corners"]:
-                for port in (*INPUTS, *OUTPUTS):
-                    for side in ("setup", "hold"):
-                        if _path(c, port, side)["status"] != "ok":
-                            problems.append(f"{name} {c['corner']}: {port} has no {side} path")
-        inside, outside = fresh["results"]["edge-inside"], fresh["results"]["edge-outside"]
-        window = fresh["host_register_window"]
-        if any(v["setup_violations"] or v["hold_violations"] for v in inside.values()):
-            problems.append("edge: the derived window itself violates")
-        if not outside[window["earliest_corner"]]["hold_violations"]:
-            problems.append("edge: no hold violation past the earliest bound")
-        if not outside[window["latest_corner"]]["setup_violations"]:
-            problems.append("edge: no setup violation past the latest bound")
+            # The feed-through slack competes with register slack at both ends.
+            feedthrough = {}
+            for pair, delays in thru[corner].items():
+                source, sink = pair.split(" -> ")
+                base = PERIOD_NS - delays[bound] if side == "setup" else delays[bound]
+                slack = base + sign * (input_delay[source] + output_delay[sink])
+                feedthrough[source, sink] = slack
+                candidates[source].append(slack)
+                candidates[sink].append(slack)
+
+            for port, slacks in candidates.items():
+                path = _path(measured, port, side)
+                label = f"{name} {corner}: {port}"
+                if path["status"] != "ok":
+                    problems.append(f"{label} has no {side} path")
+                    continue
+                start, end = path["startpoint"], path["endpoint"]
+                actual = path["slack_ns"]
+                if start in INPUTS and end in OUTPUTS:
+                    expected = feedthrough.get((start, end))
+                    if expected is None or not math.isclose(actual, expected, abs_tol=SLACK_TOL_NS, rel_tol=0):
+                        problems.append(f"{label}: {side} feed-through {start} -> {end} disagrees with probe")
+                        continue
+                expected = min(slacks, default=None)
+                if expected is None or not math.isclose(actual, expected, abs_tol=SLACK_TOL_NS, rel_tol=0):
+                    problems.append(f"{label}: {side} slack {actual} disagrees with probe slack {expected}")
+    return problems
+
+
+@contextmanager
+def record_lock(io: Path, mode: int):
+    """Serialize publication with other writers and readers of the record."""
+    fd = os.open(io, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, mode)
+        yield
+    finally:
+        os.close(fd)
+
+
+def record_problems(root: Path = ROOT, *, io: Path | None = None) -> list[str]:
+    io = root / IO if io is None else io
+    try:
+        with record_lock(io, fcntl.LOCK_SH):
+            return _record_problems(root, io)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return [f"record unreadable: {type(exc).__name__}: {exc}"]
+
+
+def _record_problems(root: Path, io: Path) -> list[str]:
+    problems: list[str] = []
+    summary = _load(io / SUMMARY)
+    wanted = all_requests(summary["host_register_window"])
+    ports = netlist_ports(root)
+    listed = {CLOCK: "input", **{p: "input" for p in (*ASYNC, *INPUTS)}, **{p: "output" for p in OUTPUTS}}
+    if ports != listed:
+        problems.append(f"coverage: netlist ports differ: {sorted(set(ports.items()) ^ set(listed.items()))}")
+    pin = _load(root / "layout/toolchain.json")["klt_last_verified_commit"]
+    def_hash, spef_hash = sha256(root / DEF), sha256(root / SPEF)
+    reports = {}
+    for name, want in wanted.items():
+        if _load(io / f"request-{name}.json") != want:
+            problems.append(f"{name}: request differs from io_timing.py")
+        r = reports[name] = _load(io / f"{name}.json")
+        if summary["sha256"].get(f"{name}.json") != sha256(io / f"{name}.json"):
+            problems.append(f"{name}: report has changed since the run")
+        if summary["sha256"].get(f"request-{name}.json") != sha256(io / f"request-{name}.json"):
+            problems.append(f"{name}: request has changed since the run")
+        if r["provenance"]["input"]["content_hash"] != def_hash:
+            problems.append(f"{name}: not timed on the committed DEF")
+        if r["spef_content_hash"] != spef_hash:
+            problems.append(f"{name}: not timed on the committed SPEF")
+        if r["provenance"]["klt_git_commit"] != pin:
+            problems.append(f"{name}: not run with the pinned klt")
+        if r["status"] != "ok" or r["clock_mode"] != "propagated":
+            problems.append(f"{name}: status/clock mode")
+        clock = want["constraints"]
+        if r["clock_targets"]["clocks"] != [{"port": clock["clock_port"], "period_ns": clock["clock_period_ns"]}]:
+            problems.append(f"{name}: reported clock target/period differs from request")
+        if [c["corner"] for c in r["corners"]] != want["pdk"]["corners"]:
+            problems.append(f"{name}: corners")
+        for c in r["corners"]:
+            label = f"{name} {c['corner']}"
+            if c["spef_annotation"]["annotation_complete"] is not True:
+                problems.append(f"{label}: SPEF annotation incomplete")
+            coverage = c["constraint_completeness"]
+            unclocked = coverage["unclocked_registers"]
+            if unclocked["status"] != "ok" or unclocked["count"] != 0:
+                problems.append(f"{label}: register clock coverage incomplete")
+            if name in ("budget", "control"):
+                endpoints = coverage["unconstrained_endpoints"]
+                if coverage["status"] != "complete" or endpoints["status"] != "ok" or endpoints["count"] != 0:
+                    problems.append(f"{label}: endpoint constraint coverage incomplete")
+    if problems:
+        return problems
+
+    fresh = summarize(reports)
+    for key, value in fresh.items():
+        if summary.get(key) != value:
+            problems.append(f"summary: {key} does not follow from the reports")
+    for name in ("budget", "control"):
+        problems.extend(budget_port_problems(name, reports, wanted[name]["constraints"], fresh["input_to_output"]))
+
+    inside, outside = fresh["results"]["edge-inside"], fresh["results"]["edge-outside"]
+    window = fresh["host_register_window"]
+    if any(v["setup_violations"] or v["hold_violations"] for v in inside.values()):
+        problems.append("edge: the derived window itself violates")
+    if not outside[window["earliest_corner"]]["hold_violations"]:
+        problems.append("edge: no hold violation past the earliest bound")
+    if not outside[window["latest_corner"]]["setup_violations"]:
+        problems.append("edge: no setup violation past the latest bound")
     return problems
 
 
 # --- running -----------------------------------------------------------------
 
 
-def run() -> None:
-    pin = _load(ROOT / "layout/toolchain.json")["klt_install"]
+def run(root: Path = ROOT) -> None:
+    pin = _load(root / "layout/toolchain.json")["klt_install"]
     env = dict(os.environ)
 
     def klt(args: list[str]) -> str:
         print("+ klt", " ".join(args), file=sys.stderr, flush=True)
         done = subprocess.run(
-            ["uvx", "--from", pin, "klt", *args], cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True
+            ["uvx", "--from", pin, "klt", *args], cwd=root, env=env, stdout=subprocess.PIPE, text=True
         )
         if done.returncode != 0:
             sys.stderr.write(done.stdout[-4000:])
@@ -422,38 +508,67 @@ def run() -> None:
     if not env.get("PDK_ROOT"):
         env["PDK_ROOT"] = json.loads(klt(["pdk", "find", "--pdk", "ihp-sg13g2", "--format", "json"]))["root"]
 
-    io = ROOT / IO
-    io.mkdir(exist_ok=True)
-    for old in io.glob("*.json"):
-        old.unlink()
     reports: dict[str, dict] = {}
 
-    def sta(name: str, req: dict) -> None:
-        (io / f"request-{name}.json").write_text(json.dumps(req, indent=2) + "\n")
-        text = klt([
-            "sta", f"{IO}/request-{name}.json", "--format", "json",
-        ])
+    def sta(staged: Path, name: str, req: dict) -> None:
+        req_path = staged / f"request-{name}.json"
+        req_path.write_text(json.dumps(req, indent=2) + "\n")
+        text = klt(["sta", str(req_path.relative_to(root)), "--format", "json"])
         # Host paths only: repository paths become repo-relative.
-        text = text.replace(str(ROOT) + "/", "").replace(env["PDK_ROOT"], "$PDK_ROOT")
+        text = text.replace(str(root) + "/", "").replace(env["PDK_ROOT"], "$PDK_ROOT")
         reports[name] = json.loads(text)
-        (io / f"{name}.json").write_text(text if text.endswith("\n") else text + "\n")
+        (staged / f"{name}.json").write_text(text if text.endswith("\n") else text + "\n")
 
-    for name, req in first_requests().items():
-        sta(name, req)
-    window = host_window(register_limits(reports["probe-in"]))
-    for name, req in edge_requests(window["earliest_change_ns"], window["latest_arrival_ns"]).items():
-        sta(name, req)
+    # Use a sibling of io/ so the request's ../route paths still resolve.
+    with tempfile.TemporaryDirectory(dir=root / PAR, prefix=".io-") as temp:
+        staged = Path(temp)
+        for name, req in first_requests().items():
+            sta(staged, name, req)
+        window = host_window(register_limits(reports["probe-in"]))
+        for name, req in edge_requests(window["earliest_change_ns"], window["latest_arrival_ns"]).items():
+            sta(staged, name, req)
 
-    write_summary(reports)
+        files = write_summary(reports, staged)
+        problems = record_problems(root, io=staged)
+        if problems:
+            raise SystemExit("New I/O timing record failed validation:\n" + "\n".join(problems))
+        publish(staged, root / IO, files)
 
 
-def write_summary(reports: dict[str, dict]) -> None:
+def write_summary(reports: dict[str, dict], io: Path) -> list[str]:
     summary = summarize(reports)
-    io = ROOT / IO
-    summary["sha256"] = {
-        p.name: sha256(p) for p in sorted(io.glob("*.json")) if p.name != "summary.json"
-    }
-    (ROOT / SUMMARY).write_text(json.dumps(summary, indent=1) + "\n")
+    files = sorted(f"{prefix}{name}.json" for name in reports for prefix in ("", "request-"))
+    summary["sha256"] = {name: sha256(io / name) for name in files}
+    (io / SUMMARY).write_text(json.dumps(summary, indent=1) + "\n")
+    return [*files, SUMMARY]
+
+
+def publish(staged: Path, io: Path, files: list[str]) -> None:
+    """Replace the generated files and restore the previous ones on error."""
+    io.mkdir(exist_ok=True)
+    previous = staged / "previous"
+    previous.mkdir()
+    with record_lock(io, fcntl.LOCK_EX):
+        backed_up = set()
+        for name in files:
+            target = io / name
+            if target.exists() or target.is_symlink():
+                os.link(target, previous / name, follow_symlinks=False)
+                backed_up.add(name)
+
+        try:
+            for name in files:
+                (staged / name).replace(io / name)
+        except BaseException:
+            for name in reversed(files):
+                # A file still in staging never replaced its destination.
+                if (staged / name).exists():
+                    continue
+                if name in backed_up:
+                    (previous / name).replace(io / name)
+                else:
+                    (io / name).unlink()
+            raise
 
 
 def main(argv: list[str] | None = None) -> int:

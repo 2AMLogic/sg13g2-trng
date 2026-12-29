@@ -23,6 +23,7 @@ flow/.klt/
 flow/conditioner-study/requests/.klt/
 flow/par/.klt/
 flow/par/io/.klt/
+flow/par/.io-*/
 # local klt install, created by the setup script
 .venv/
 # >>> loom-managed (do not edit) >>>
