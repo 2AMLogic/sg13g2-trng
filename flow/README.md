@@ -663,6 +663,116 @@ X. Icarus applies no timing check, so a setup or hold violation cannot itself
 produce an X in this simulation. The committed bench shows no X in any case at
 either corner.
 
+## Power from simulated switching activity (issue #132)
+
+```sh
+python3 flow/par/power_activity.py            # ~1 min; publishes a validated flow/par/power/ record
+python3 flow/par/power_activity.py --check    # no tools; CI runs this
+python3 flow/par/power_activity.py --stage    # write the generated inputs, and print the klt commands, for a replay
+```
+
+Nominal digital-only characterization of the routed partition at the committed
+bench parameters (`N = 3`, `K = 4`, `C_LIVE = 1076` per ring): the PWR row's
+digital term at its typical deck, and **no whole-block `PWR` verdict**. It
+takes `klt` from the pin through `uvx` and
+
+1. runs `flow/par/power_activity_bench.v` on `par/route/trng_digital.v` with
+   `klt functional-verification` (Verilog bench, Icarus 13.0), the committed
+   slow-corner SDF annotated at `bench.dut` and the committed
+   `trng_digital_bench.v` underneath it unchanged. The bench feeds the first
+   4096 samples of the digital bench's vector stream (`uniform_samples`, seed
+   29029: a healthy source) with `data_ready` high and `stall` low. A monitor
+   generated from the netlist counts every change of every one of the DUT's
+   997 named net bits and samples each twice per cycle, over 2048 clock edges
+   from the edge that accepts the first conditioned word. The 17 words the
+   bench logs equal the normative model's.
+2. runs `klt sta` on the unchanged `par/route/` DEF and SPEF at
+   `sg13g2_stdcell_typ_1p20V_25C`, 125 ns `clk`, 0.75 ns input slew and 50 fF
+   on every output (the committed `par/sta.json` setup), with
+   `constraints.power_activity_pins`: one entry per matched net, its simulated
+   toggles per cycle and duty on every pin of the net. The switching,
+   internal and leakage terms are read from the OpenROAD metrics file each
+   response names (committed as `metrics-*.json`), because the pinned `klt` reports only `estimated_power_mw`.
+
+The record (`par/power/`) holds the two sim requests and reports, the per-net
+activity of each run (`activity-*.json`), the five `klt sta` responses and
+their OpenROAD metrics files (`metrics-*.json`), and `summary.json`, which binds them and every input by SHA-256. The `klt sta`
+requests are generated from the activity files and not committed; the
+summary records each request's hash and `--check` regenerates and compares
+it. `--check` also matches each sim report's `provenance.request_sha256` to
+its regenerated request and derives the breakdown from the metrics files. A
+run works in its own `par/.power-*` directory and publishes only a validated
+record; a failed run leaves that directory behind and the record untouched.
+The monitor latches any X or Z read on a net at the window's opening, on a
+change or at a sample, and the bench fails on one even if the net recovers.
+`verification/tests/test_power_activity_evidence.py` runs `--check` and
+pins its refusals.
+
+**Recorded result** (2026-12-29; klt `0.10.6.dev12+g7e828bd94292`, OpenROAD
+`26Q3-1510-g6cb3f2b704`, Icarus 13.0; PDK `ihp-sg13g2` `fetched:0.3.0`).
+
+*Window.* Edges 1204 to 3251 after the reset (151.06 µs to 407.06 µs, 256 µs):
+qualification takes 1076 samples and the first block 128 more. `data_ready`
+was high on every edge, 16 words were accepted, and `fault` and `trip_count`
+stayed 0. The DUT transferred 401 466 toggles in the window, the clock tree
+135 168 of them.
+
+*Activity coverage.* 995 of 995 eligible nets (every SPEF `*D_NET` but
+`VDD` and `VSS`) matched by name, 3464 pins overridden, no fallback needed.
+`raw_valid` and `raw_bit` are `assign` aliases of `enable` and `raw_s` and are
+not DEF nets; the unconnected `u_conditioner/crc_next[*]` are declared only.
+
+| Power at `typ_1p20V_25C`, 8 MHz, 50 fF per output | Switching | Internal | Leakage | Total |
+|---|---|---|---|---|
+| nominal, simulated activity | 26.22 µW | 146.28 µW | 0.240 µW | **172.7 µW** |
+| engine-default activity (`power_basis.activity_source: engine_default`) | 20.38 µW | 132.64 µW | 0.229 µW | 153.3 µW |
+
+The default-activity figure is the `par/sta.json` estimate: the captured
+workload raises it by 12.7 %, three quarters of the switching in the clock
+tree (the quiescent run below switches 18.84 µW).
+
+*Ingestion.* `power_basis.activity_source` is `pins` with 3464 overrides in
+each nominal response. The same toggles, the SPEF totals and the Liberty
+pins' largest capacitance give `Σ ½ C V² a f` = 26.29 µW, 1.0027 times the
+engine's switching (quiescent: 1.00001; 2× clock: 1.0027): the engine
+switches what the simulation counted. The 33 clock nets toggled exactly
+twice per cycle at a duty of 0.500; the engine takes a clock net's activity
+from the clock definition, and a per-pin override on a clock net changes
+nothing (run `clockzero`, below, equals nominal).
+
+*Controls*, same route, loads and Liberty.
+
+| Run | Switching | Total | Against nominal |
+|---|---|---|---|
+| `quiescent`: `enable`, `raw_in`, `ring_in` low, the nominal window's edges | 18.84 µW | 148.5 µW | switching × 0.718, lower |
+| `clock2x`: nominal activity at a 62.5 ns clock | 52.45 µW | 345.2 µW | switching × 2.000, higher |
+| `clockzero`: nominal activity with the clock tree's pins at 0 | 26.22 µW | 172.7 µW | unchanged |
+
+*Outputs in the window.* Toggling: `raw_bit` (1000 toggles, duty 0.493),
+`data[31:0]` (9 to 25 toggles each), `data_valid` (32). **Static: `raw_valid`
+(held high while enabled), `fault`, `fault_src[2:0]` and `trip_count[15:0]`,
+21 of the 55 output bits.** The PWR row's all-outputs-toggling condition is
+therefore not met by a healthy block: these bits move only on a trip.
+
+**Limits.**
+
+- Digital partition only, at one deck, clock and load set: no corner
+  envelope, no analog term, no roll-up, no `PWR` verdict.
+- Timing annotation is the committed slow-corner SDF's `max` triplet under
+  Icarus, partial as in "Delay-annotated simulation" above (602 conditional
+  arcs, 20 unsupported conditions, 214 timing checks, 509 interconnects
+  dropped): glitch activity is what Icarus transports through the retained
+  arcs, not a characterized figure. A zero-delay capture is not recorded.
+- One stimulus: the data-path share depends on the stream, the clock tree's
+  does not. The quiescent control is the disabled block (`enable` low), the
+  one steady state this design has with its inputs static: an enabled block
+  with a static source trips its liveness and APT tests inside 1076 samples.
+- The hand sum reproduces the switching term only; the internal term is the
+  Liberty's, driven by the same activity, and is not cross-checked.
+- Under `iverilog -ginterconnect` a net that also feeds a top-level port
+  aborts `vvp` 13.0 when read by name; the monitor reads every net at its
+  driving pin for that reason.
+
 ## Structural power delivery (T1 item 11)
 
 **Every `klt place-and-route` request in this directory carries a `power`
