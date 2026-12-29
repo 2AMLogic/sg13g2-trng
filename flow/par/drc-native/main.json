@@ -1,0 +1,3780 @@
+{
+ "schema": "sg13g2-trng/native-drc/1",
+ "deck": "main",
+ "completed": true,
+ "problems": [],
+ "input": {
+  "path": "flow/par/route/trng_digital.gds",
+  "sha256": "e3eee4e4e3c7bfeff7e536193f326127a9ef0938ff9de3757c3af40ee04e1667",
+  "top": "trng_digital"
+ },
+ "pdk": {
+  "name": "ihp-sg13g2",
+  "release": "0.3.0",
+  "commit": "5cccb161f7492697cfa52eb14dc03beb00bdca9e"
+ },
+ "deck_file": "libs.tech/klayout/tech/drc/ihp-sg13g2.drc",
+ "loaded_files_sha256": {
+  "libs.tech/klayout/python/sg13g2_pycell_lib/sg13g2_tech_mod.json": "cfb576915468d94d01dc26b6f3dded18ffa004e8c978777141d3866661e33c8f",
+  "libs.tech/klayout/tech/drc/ihp-sg13g2.drc": "0620b737538af7c86dfb7c6ca0ba3a38f8410b0d51412978ca977ea3df3fb693",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/5_16_metal1.drc": "746ff072f8e03c4786a55c2b5863ec8fae3770c6e4b81f3259f11cd4e0dfa7dc",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/5_17_metaln.drc": "46e0f48feb5bf5bb9e97df3973e7d52dd31d8a02e8f1fcd8d7bea530270a6eac",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/5_18_metalnfiller.drc": "75db77192540e65fa5065a614b6872a90d967447b5a3dade0e0d2cc1630ee83d",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/5_19_via1.drc": "d86d04e1f8cda3c045dc8caafe85cec64bde15413d0ab521765021153a59ec0e",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/5_20_vian.drc": "769a1169bf187d88c14e989dd7be8e3e3204cd72edb2a3d70eb45c943a56e2bd",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/5_21_topvia1.drc": "2a749744b68134b5fd9686dcdf6180a0d3acbed5ecdb1e4d5ac8499f8071e813",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/5_22_topmetal1.drc": "6ef50ca0a1c0bc58e99b3a600a4d8557024eaa2e45d3bf5123f2bc6778c15505",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/5_23_topmetal1filler.drc": "0a3bf97c0a34cd5be5cefb3259994f53800a16ba86f69d54aa80e7aa366375fa",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/5_24_topvia2.drc": "0d5124c2fd6ddefe7161bb55c82cd738db6236feaa7bb39901f08c77145021d1",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/5_25_topmetal2.drc": "120560b473b5c035936e12d299598daf63d7be3c3e92886e7c8ebbe1bb56a313",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/5_26_topmetal2filler.drc": "da26c6b473924538a0d9fc3e98b1fb77d5496c494de7d3738520d5daed39793e",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/5_27_passiv.drc": "eb6565030fddb0789be4f4fadb4c4fa3ed690f0d52f83c4b8bfe6780298a3574",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/6_10_sealring.drc": "15802b4d6e32ceb262c1a0c042660f667cf93f804491d73151c4a24de05aa5d4",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/6_11_mim.drc": "0b41a9e4ff1342940920ff6763093aff39f986a8b2f7bfcf2b5dad47fa9da40d",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/6_9_copperpillar.drc": "4ff342d047743695f3ce5c2a9daddd011752489097b7337c24401de2b56e4bbb",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/6_9_pad.drc": "a9a8f450ea73bff364a2c6312575038ef023577d28d1196563d5a834a2790047",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/6_9_solderbump.drc": "57931abfc4d186fd6ae9b54a6c1683679de6f34b21ab225abdb098d7f3aeb9cb",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/7_3_metalslits.drc": "51457f1a8c6e312e9dbb39a65adf8fe716f57978a4a213f038b2473ae4bb8e4c",
+  "libs.tech/klayout/tech/drc/rule_decks/beol/9_1_lbe.drc": "c501e565e2bc172143e048c19bc8c36813972e8604c307977112b1e1791cf2af",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/5_10_psd.drc": "66ef753d801e82ab43e930d46f90fe9b4c84085ce62f71e7ea502acac5ab3d62",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/5_14_cont.drc": "34a05d4e05bbbe3c55ceed9b38ef6801df335cf6a09463458322436c4b4ffba4",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/5_15_contbar.drc": "e6dd3e79bd1c73f04c92a241aee1057082949578566768abc0e500b0365e5f65",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/5_1_nwell.drc": "7f0d27bd5507fbc530d55f5b7b2e1adeb65b39294b76b1c85530bc3e9338035d",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/5_2_pwellblock.drc": "3dfb01b5b353013f6b322ab0ff20d52d3325f925504e7cd6e85a0615792d60d7",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/5_3_nbulay.drc": "31a92ec448a6948d7400850f2bc37bb5a7590c0f7cce787ce46c731022edb5cb",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/5_5_activ.drc": "a1114344afb9a42b37ed232edc0fb3c72ffa92a7fb14c938d7e6cacabb6c1909",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/5_6_activfiller.drc": "c48ec245d0bf36dac15e55db4865b05e6cee96c258607d75e386bc8e3fcf783d",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/5_7_thickgateox.drc": "aa42686a8d1468f549afcbaea2311cb38c893c0cc1d11b5a09a488af76d64ae0",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/5_8_gatpoly.drc": "c5882260dc6b227fa0d7f44dfe89da2abab89a261222f839b92373706c06dfa9",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/5_9_gatpolyfiller.drc": "288a02299408399ccd94573200948cf01bfb3500915c021d2bedaa355bd2016f",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/6_1_npnsubstratetie.drc": "4826fe274df4f16f8310bee5f3933375fa8a675de691283ae28675fb512e6bfc",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/6_7_schottkydiode.drc": "7e48869e6d92679f5a877f02a7c48f9ca77826fc1121cfc290eb962fd71e8052",
+  "libs.tech/klayout/tech/drc/rule_decks/feol/7_2_latchup.drc": "5af4cf3116bb9da31a739191076a6110377d79de57f175dcea3fd961a1f511d5",
+  "libs.tech/klayout/tech/drc/rule_decks/forbidden/3_2_forbidden.drc": "1e4aba916a0ebbddc58533cf641401f12da8da4959387f693d4e278786cd0486",
+  "libs.tech/klayout/tech/drc/rule_decks/geometry/3_1_offgrid.drc": "8622d8aae0069b6183d3f59458c2abaa243b459347be26dc1d9ede8fe8676896",
+  "libs.tech/klayout/tech/drc/rule_decks/geometry/3_2_angle.drc": "f1a4d08eb5c2b617d04cf73013700a450a3668dae9b5293c0d4c7d988d73efb4",
+  "libs.tech/klayout/tech/drc/rule_decks/layers_def.drc": "83cdf3c0b69dc52c6433d5876b5154c0f9001ce50997e82102fa4f041f8acf98",
+  "libs.tech/klayout/tech/drc/rule_decks/pin/7_4_pin.drc": "508ee712c468f14bd5458b276af3449fcfd167707fc0efb72e27e13189fe5742",
+  "libs.tech/klayout/tech/drc/rule_decks/sg13g2_tech_default.json": "07930b016cdffe14c2cb82b47fbec193643347607db6d44aa1abfdece056cd2f"
+ },
+ "klt_deck_tree": {
+  "file_count": 39,
+  "content_hash": "sha256:3715ff58fe756495cc81d793d61becd12b7e061415d49a3bdeacef987ae3fc41",
+  "release": null
+ },
+ "switches": {
+  "tables": "main",
+  "threads": "2",
+  "run_mode": "deep",
+  "precheck_drc": "false",
+  "no_feol": "false",
+  "no_beol": "false",
+  "no_offgrid": "false",
+  "no_angle": "false",
+  "no_forbidden": "false",
+  "no_pin": "false",
+  "no_recommended": "false"
+ },
+ "klayout_version": "0.30.12",
+ "klt_version": "0.10.6.dev12+g7e828bd94292",
+ "klt_status": "coverage_unknown",
+ "exit_code": 4,
+ "violation_count": 0,
+ "rule_counts": {},
+ "summary": {
+  "zero_markers": 195,
+  "markers": 0,
+  "inapplicable": 395,
+  "no_execution_evidence": 2
+ },
+ "attribution": {
+  "standard_cell_library": 0,
+  "router_or_pdn": 0,
+  "fill": 0,
+  "unresolved": 0
+ },
+ "markers": [],
+ "rules": {
+  "AFil.c": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_filler"
+   ]
+  },
+  "AFil.c1": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_filler"
+   ]
+  },
+  "AFil.d": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_filler"
+   ]
+  },
+  "AFil.e": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_filler"
+   ]
+  },
+  "AFil.j": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_filler"
+   ]
+  },
+  "Act.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Act.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Cnt.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Cnt.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Cnt.c": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Cnt.c.SRAM": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "sram_drw"
+   ]
+  },
+  "Cnt.c.digibnd": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "digibnd_drw"
+   ]
+  },
+  "Cnt.d": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Cnt.e": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Cnt.g1": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Cnt.g2": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "CntB.b1": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "CntB.h1": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "GFil.d": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_filler"
+   ]
+  },
+  "GFil.e": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_filler"
+   ]
+  },
+  "GFil.i": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Gat.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Gat.a1": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Gat.a2": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Gat.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Gat.d": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Gat.g": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "LBE.a": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "lbe_drw"
+   ]
+  },
+  "LBE.b": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "lbe_drw"
+   ]
+  },
+  "LBE.b1": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "lbe_drw"
+   ]
+  },
+  "LBE.c": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "lbe_drw"
+   ]
+  },
+  "LBE.d": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "lbe_drw"
+   ]
+  },
+  "LBE.h": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "lbe_drw"
+   ]
+  },
+  "LU.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M1.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M1.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M1.e": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M1.f": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M1.g": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M1.i": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M1Fil.a2": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_filler"
+   ]
+  },
+  "M1Fil.c": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_filler"
+   ]
+  },
+  "M2.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M2.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M2.e": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M2.f": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M2.g": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M2.i": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M2Fil.a2": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_filler"
+   ]
+  },
+  "M2Fil.c": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_filler"
+   ]
+  },
+  "M3.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M3.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M3.e": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M3.f": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M3.g": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M3.i": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M3Fil.a2": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_filler"
+   ]
+  },
+  "M3Fil.c": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_filler"
+   ]
+  },
+  "M4.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M4.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M4.e": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M4.f": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M4.g": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M4.i": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M4Fil.a2": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_filler"
+   ]
+  },
+  "M4Fil.c": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_filler"
+   ]
+  },
+  "M5.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M5.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M5.e": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M5.f": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M5.g": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M5.i": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "M5Fil.a2": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_filler"
+   ]
+  },
+  "M5Fil.c": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_filler"
+   ]
+  },
+  "MIM.c": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "mim_drw"
+   ]
+  },
+  "MIM.d": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "mim_drw"
+   ]
+  },
+  "MIM.gR": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "mim_drw"
+   ]
+  },
+  "NBL.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "NBL.c": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "NBL.d": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "NBL.e": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "NBL.f": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "NW.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "NW.b1": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "NW.f1": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "NW.f1.digibnd": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "digibnd_drw"
+   ]
+  },
+  "PWB.e": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pwell_block"
+   ]
+  },
+  "PWB.e1": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pwell_block"
+   ]
+  },
+  "PWB.f": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pwell_block"
+   ]
+  },
+  "PWB.f1": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pwell_block"
+   ]
+  },
+  "Pad.fR_M1": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pad.fR_M2": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pad.fR_M3": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pad.fR_M4": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pad.fR_M5": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pad.fR_TM1": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pad.fR_TM2": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pad.i": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pad.m": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Padb.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Padb.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Padb.c": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Padb.d": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Padc.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Padc.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Padc.c": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pas.a": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "passiv_drw"
+   ]
+  },
+  "Pas.b": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "passiv_drw"
+   ]
+  },
+  "Pas.c": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "passiv_drw"
+   ]
+  },
+  "Pin.a": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_pin"
+   ]
+  },
+  "Pin.b": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_pin"
+   ]
+  },
+  "Pin.e": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pin.f_M2": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pin.f_M3": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pin.f_M4": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pin.f_M5": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pin.g": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Pin.h": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Sdiod.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Sdiod.c": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Sdiod.d": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Sdiod.e": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Seal.b_activ": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Seal.b_metal1": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Seal.b_metal2": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Seal.b_metal3": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Seal.b_metal4": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Seal.b_metal5": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Seal.b_psd": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Seal.b_topmetal1": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Seal.b_topmetal2": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Seal.k": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Seal.l": {
+   "status": "no_execution_evidence",
+   "markers": 0,
+   "why": "logged, no report category"
+  },
+  "Seal.m": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Seal.n": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "Slt.e1_M1": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_slit",
+    "metal2_slit",
+    "metal3_slit",
+    "metal4_slit",
+    "metal5_slit",
+    "topmetal1_slit",
+    "topmetal2_slit"
+   ]
+  },
+  "Slt.e1_M2": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_slit",
+    "metal2_slit",
+    "metal3_slit",
+    "metal4_slit",
+    "metal5_slit",
+    "topmetal1_slit",
+    "topmetal2_slit"
+   ]
+  },
+  "Slt.e1_M3": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_slit",
+    "metal2_slit",
+    "metal3_slit",
+    "metal4_slit",
+    "metal5_slit",
+    "topmetal1_slit",
+    "topmetal2_slit"
+   ]
+  },
+  "Slt.e1_M4": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_slit",
+    "metal2_slit",
+    "metal3_slit",
+    "metal4_slit",
+    "metal5_slit",
+    "topmetal1_slit",
+    "topmetal2_slit"
+   ]
+  },
+  "Slt.e1_M5": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_slit",
+    "metal2_slit",
+    "metal3_slit",
+    "metal4_slit",
+    "metal5_slit",
+    "topmetal1_slit",
+    "topmetal2_slit"
+   ]
+  },
+  "Slt.e1_TM1": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_slit",
+    "metal2_slit",
+    "metal3_slit",
+    "metal4_slit",
+    "metal5_slit",
+    "topmetal1_slit",
+    "topmetal2_slit"
+   ]
+  },
+  "Slt.e1_TM2": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_slit",
+    "metal2_slit",
+    "metal3_slit",
+    "metal4_slit",
+    "metal5_slit",
+    "topmetal1_slit",
+    "topmetal2_slit"
+   ]
+  },
+  "TGO.f": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "thickgateox_drw"
+   ]
+  },
+  "TM1.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "TM1.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "TM1Fil.a1": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_filler"
+   ]
+  },
+  "TM1Fil.c": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_filler"
+   ]
+  },
+  "TM2.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "TM2.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "TM2.bR": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "TM2Fil.a1": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_filler"
+   ]
+  },
+  "TM2Fil.c": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_filler"
+   ]
+  },
+  "TV1.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "TV1.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "TV1.c": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "TV1.d": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "TV2.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "TV2.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "TV2.c": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "TV2.d": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "V1.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "V1.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "V1.c": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "V2.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "V2.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "V2.c": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "V3.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "V3.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "V3.c": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "V4.a": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "V4.b": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "V4.c": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "activ_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "activ_drw_Angle45": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "activ_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "activ_filler_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_filler"
+   ]
+  },
+  "activ_filler_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_filler"
+   ]
+  },
+  "activ_iopc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_iopc"
+   ]
+  },
+  "activ_iopc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_iopc"
+   ]
+  },
+  "activ_mask_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_mask"
+   ]
+  },
+  "activ_mask_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_mask"
+   ]
+  },
+  "activ_nofill_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_nofill"
+   ]
+  },
+  "activ_nofill_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_nofill"
+   ]
+  },
+  "activ_noqrc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_noqrc"
+   ]
+  },
+  "activ_noqrc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_noqrc"
+   ]
+  },
+  "activ_opc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_opc"
+   ]
+  },
+  "activ_opc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_opc"
+   ]
+  },
+  "activ_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_pin"
+   ]
+  },
+  "activ_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "activ_pin"
+   ]
+  },
+  "alcustop_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "alcustop_drw"
+   ]
+  },
+  "alcustop_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "alcustop_drw"
+   ]
+  },
+  "antmetal1_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "antmetal1_drw"
+   ]
+  },
+  "antmetal1_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "antmetal1_drw"
+   ]
+  },
+  "backmetal1_diffprb_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_diffprb"
+   ]
+  },
+  "backmetal1_diffprb_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_diffprb"
+   ]
+  },
+  "backmetal1_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_drw"
+   ]
+  },
+  "backmetal1_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_drw"
+   ]
+  },
+  "backmetal1_filler_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_filler"
+   ]
+  },
+  "backmetal1_filler_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_filler"
+   ]
+  },
+  "backmetal1_iprobe_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_iprobe"
+   ]
+  },
+  "backmetal1_iprobe_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_iprobe"
+   ]
+  },
+  "backmetal1_mask_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_mask"
+   ]
+  },
+  "backmetal1_mask_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_mask"
+   ]
+  },
+  "backmetal1_nofill_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_nofill"
+   ]
+  },
+  "backmetal1_nofill_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_nofill"
+   ]
+  },
+  "backmetal1_noqrc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_noqrc"
+   ]
+  },
+  "backmetal1_noqrc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_noqrc"
+   ]
+  },
+  "backmetal1_opc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_opc"
+   ]
+  },
+  "backmetal1_opc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_opc"
+   ]
+  },
+  "backmetal1_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_pin"
+   ]
+  },
+  "backmetal1_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_pin"
+   ]
+  },
+  "backmetal1_res_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_res"
+   ]
+  },
+  "backmetal1_res_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_res"
+   ]
+  },
+  "backmetal1_slit_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_slit"
+   ]
+  },
+  "backmetal1_slit_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backmetal1_slit"
+   ]
+  },
+  "backpassiv_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backpassiv_drw"
+   ]
+  },
+  "backpassiv_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "backpassiv_drw"
+   ]
+  },
+  "baspoly_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "baspoly_drw"
+   ]
+  },
+  "baspoly_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "baspoly_drw"
+   ]
+  },
+  "baspoly_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "baspoly_pin"
+   ]
+  },
+  "baspoly_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "baspoly_pin"
+   ]
+  },
+  "biwind_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "biwind_drw"
+   ]
+  },
+  "biwind_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "biwind_drw"
+   ]
+  },
+  "biwind_opc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "biwind_opc"
+   ]
+  },
+  "biwind_opc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "biwind_opc"
+   ]
+  },
+  "colopen_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "colopen_drw"
+   ]
+  },
+  "colopen_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "colopen_drw"
+   ]
+  },
+  "colwind_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "colwind_drw"
+   ]
+  },
+  "colwind_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "colwind_drw"
+   ]
+  },
+  "cont_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "cont_drw_Angle90": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "cont_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "cont_opc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "cont_opc"
+   ]
+  },
+  "cont_opc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "cont_opc"
+   ]
+  },
+  "ctrgat_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "ctrgat_drw"
+   ]
+  },
+  "ctrgat_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "ctrgat_drw"
+   ]
+  },
+  "deepco_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "deepco_drw"
+   ]
+  },
+  "deepco_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "deepco_drw"
+   ]
+  },
+  "deepvia_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "deepvia_drw"
+   ]
+  },
+  "deepvia_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "deepvia_drw"
+   ]
+  },
+  "empoly_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "empoly_drw"
+   ]
+  },
+  "empoly_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "empoly_drw"
+   ]
+  },
+  "emwihv_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "emwihv_drw"
+   ]
+  },
+  "emwihv_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "emwihv_drw"
+   ]
+  },
+  "emwind_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "emwind_drw"
+   ]
+  },
+  "emwind_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "emwind_drw"
+   ]
+  },
+  "emwind_opc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "emwind_opc"
+   ]
+  },
+  "emwind_opc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "emwind_opc"
+   ]
+  },
+  "exchange0_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange0_drw"
+   ]
+  },
+  "exchange0_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange0_drw"
+   ]
+  },
+  "exchange0_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange0_pin"
+   ]
+  },
+  "exchange0_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange0_pin"
+   ]
+  },
+  "exchange1_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange1_drw"
+   ]
+  },
+  "exchange1_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange1_drw"
+   ]
+  },
+  "exchange1_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange1_pin"
+   ]
+  },
+  "exchange1_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange1_pin"
+   ]
+  },
+  "exchange2_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange2_drw"
+   ]
+  },
+  "exchange2_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange2_drw"
+   ]
+  },
+  "exchange2_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange2_pin"
+   ]
+  },
+  "exchange2_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange2_pin"
+   ]
+  },
+  "exchange3_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange3_drw"
+   ]
+  },
+  "exchange3_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange3_drw"
+   ]
+  },
+  "exchange3_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange3_pin"
+   ]
+  },
+  "exchange3_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange3_pin"
+   ]
+  },
+  "exchange4_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange4_drw"
+   ]
+  },
+  "exchange4_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange4_drw"
+   ]
+  },
+  "exchange4_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange4_pin"
+   ]
+  },
+  "exchange4_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "exchange4_pin"
+   ]
+  },
+  "extblock_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "extblock_drw"
+   ]
+  },
+  "extblock_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "extblock_drw"
+   ]
+  },
+  "fbe_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "fbe_drw"
+   ]
+  },
+  "fbe_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "fbe_drw"
+   ]
+  },
+  "fgetch_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "fgetch_drw"
+   ]
+  },
+  "fgetch_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "fgetch_drw"
+   ]
+  },
+  "fgimp_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "fgimp_drw"
+   ]
+  },
+  "fgimp_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "fgimp_drw"
+   ]
+  },
+  "flm_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "flm_drw"
+   ]
+  },
+  "flm_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "flm_drw"
+   ]
+  },
+  "forbidden.baspoly": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "forbidden.biwind": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "forbidden.colwind": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "forbidden.deepco": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "forbidden.empoly": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "forbidden.flash": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "forbidden.ldmos": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "forbidden.nodrc": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "forbidden.pbiwind": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "forbidden.pempoly": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "forbidden.pemwind": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "gatpoly_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "gatpoly_drw_Angle45": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "gatpoly_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "gatpoly_filler_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_filler"
+   ]
+  },
+  "gatpoly_filler_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_filler"
+   ]
+  },
+  "gatpoly_iopc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_iopc"
+   ]
+  },
+  "gatpoly_iopc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_iopc"
+   ]
+  },
+  "gatpoly_nofill_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_nofill"
+   ]
+  },
+  "gatpoly_nofill_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_nofill"
+   ]
+  },
+  "gatpoly_noqrc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_noqrc"
+   ]
+  },
+  "gatpoly_noqrc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_noqrc"
+   ]
+  },
+  "gatpoly_opc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_opc"
+   ]
+  },
+  "gatpoly_opc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_opc"
+   ]
+  },
+  "gatpoly_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_pin"
+   ]
+  },
+  "gatpoly_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "gatpoly_pin"
+   ]
+  },
+  "graphgate_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "graphgate_drw"
+   ]
+  },
+  "graphgate_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "graphgate_drw"
+   ]
+  },
+  "hafniumox_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "hafniumox_drw"
+   ]
+  },
+  "hafniumox_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "hafniumox_drw"
+   ]
+  },
+  "ic_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "ic_drw"
+   ]
+  },
+  "ic_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "ic_drw"
+   ]
+  },
+  "inldpwl_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "inldpwl_drw"
+   ]
+  },
+  "inldpwl_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "inldpwl_drw"
+   ]
+  },
+  "isonwell_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "isonwell_drw"
+   ]
+  },
+  "isonwell_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "isonwell_drw"
+   ]
+  },
+  "lbe_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "lbe_drw"
+   ]
+  },
+  "lbe_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "lbe_drw"
+   ]
+  },
+  "ldmos_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "ldmos_drw"
+   ]
+  },
+  "ldmos_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "ldmos_drw"
+   ]
+  },
+  "mempad_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "mempad_drw"
+   ]
+  },
+  "mempad_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "mempad_drw"
+   ]
+  },
+  "memvia_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "memvia_drw"
+   ]
+  },
+  "memvia_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "memvia_drw"
+   ]
+  },
+  "metal1_diffprb_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_diffprb"
+   ]
+  },
+  "metal1_diffprb_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_diffprb"
+   ]
+  },
+  "metal1_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal1_drw_Angle45": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal1_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal1_filler_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_filler"
+   ]
+  },
+  "metal1_filler_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_filler"
+   ]
+  },
+  "metal1_iprobe_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_iprobe"
+   ]
+  },
+  "metal1_iprobe_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_iprobe"
+   ]
+  },
+  "metal1_mask_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_mask"
+   ]
+  },
+  "metal1_mask_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_mask"
+   ]
+  },
+  "metal1_nofill_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_nofill"
+   ]
+  },
+  "metal1_nofill_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_nofill"
+   ]
+  },
+  "metal1_noqrc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_noqrc"
+   ]
+  },
+  "metal1_noqrc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_noqrc"
+   ]
+  },
+  "metal1_opc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_opc"
+   ]
+  },
+  "metal1_opc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_opc"
+   ]
+  },
+  "metal1_pin_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal1_pin_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal1_res_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_res"
+   ]
+  },
+  "metal1_res_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_res"
+   ]
+  },
+  "metal1_slit_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_slit"
+   ]
+  },
+  "metal1_slit_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal1_slit"
+   ]
+  },
+  "metal2_diffprb_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_diffprb"
+   ]
+  },
+  "metal2_diffprb_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_diffprb"
+   ]
+  },
+  "metal2_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal2_drw_Angle45": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal2_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal2_filler_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_filler"
+   ]
+  },
+  "metal2_filler_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_filler"
+   ]
+  },
+  "metal2_iprobe_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_iprobe"
+   ]
+  },
+  "metal2_iprobe_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_iprobe"
+   ]
+  },
+  "metal2_mask_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_mask"
+   ]
+  },
+  "metal2_mask_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_mask"
+   ]
+  },
+  "metal2_nofill_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_nofill"
+   ]
+  },
+  "metal2_nofill_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_nofill"
+   ]
+  },
+  "metal2_noqrc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_noqrc"
+   ]
+  },
+  "metal2_noqrc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_noqrc"
+   ]
+  },
+  "metal2_opc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_opc"
+   ]
+  },
+  "metal2_opc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_opc"
+   ]
+  },
+  "metal2_pin_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal2_pin_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal2_res_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_res"
+   ]
+  },
+  "metal2_res_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_res"
+   ]
+  },
+  "metal2_slit_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_slit"
+   ]
+  },
+  "metal2_slit_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal2_slit"
+   ]
+  },
+  "metal3_diffprb_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_diffprb"
+   ]
+  },
+  "metal3_diffprb_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_diffprb"
+   ]
+  },
+  "metal3_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal3_drw_Angle45": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal3_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal3_filler_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_filler"
+   ]
+  },
+  "metal3_filler_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_filler"
+   ]
+  },
+  "metal3_iprobe_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_iprobe"
+   ]
+  },
+  "metal3_iprobe_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_iprobe"
+   ]
+  },
+  "metal3_mask_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_mask"
+   ]
+  },
+  "metal3_mask_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_mask"
+   ]
+  },
+  "metal3_nofill_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_nofill"
+   ]
+  },
+  "metal3_nofill_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_nofill"
+   ]
+  },
+  "metal3_noqrc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_noqrc"
+   ]
+  },
+  "metal3_noqrc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_noqrc"
+   ]
+  },
+  "metal3_opc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_opc"
+   ]
+  },
+  "metal3_opc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_opc"
+   ]
+  },
+  "metal3_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_pin"
+   ]
+  },
+  "metal3_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_pin"
+   ]
+  },
+  "metal3_res_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_res"
+   ]
+  },
+  "metal3_res_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_res"
+   ]
+  },
+  "metal3_slit_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_slit"
+   ]
+  },
+  "metal3_slit_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal3_slit"
+   ]
+  },
+  "metal4_diffprb_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_diffprb"
+   ]
+  },
+  "metal4_diffprb_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_diffprb"
+   ]
+  },
+  "metal4_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal4_drw_Angle45": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal4_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal4_filler_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_filler"
+   ]
+  },
+  "metal4_filler_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_filler"
+   ]
+  },
+  "metal4_iprobe_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_iprobe"
+   ]
+  },
+  "metal4_iprobe_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_iprobe"
+   ]
+  },
+  "metal4_mask_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_mask"
+   ]
+  },
+  "metal4_mask_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_mask"
+   ]
+  },
+  "metal4_nofill_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_nofill"
+   ]
+  },
+  "metal4_nofill_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_nofill"
+   ]
+  },
+  "metal4_noqrc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_noqrc"
+   ]
+  },
+  "metal4_noqrc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_noqrc"
+   ]
+  },
+  "metal4_opc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_opc"
+   ]
+  },
+  "metal4_opc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_opc"
+   ]
+  },
+  "metal4_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_pin"
+   ]
+  },
+  "metal4_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_pin"
+   ]
+  },
+  "metal4_res_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_res"
+   ]
+  },
+  "metal4_res_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_res"
+   ]
+  },
+  "metal4_slit_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_slit"
+   ]
+  },
+  "metal4_slit_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal4_slit"
+   ]
+  },
+  "metal5_diffprb_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_diffprb"
+   ]
+  },
+  "metal5_diffprb_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_diffprb"
+   ]
+  },
+  "metal5_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal5_drw_Angle45": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal5_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "metal5_filler_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_filler"
+   ]
+  },
+  "metal5_filler_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_filler"
+   ]
+  },
+  "metal5_iprobe_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_iprobe"
+   ]
+  },
+  "metal5_iprobe_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_iprobe"
+   ]
+  },
+  "metal5_mask_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_mask"
+   ]
+  },
+  "metal5_mask_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_mask"
+   ]
+  },
+  "metal5_nofill_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_nofill"
+   ]
+  },
+  "metal5_nofill_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_nofill"
+   ]
+  },
+  "metal5_noqrc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_noqrc"
+   ]
+  },
+  "metal5_noqrc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_noqrc"
+   ]
+  },
+  "metal5_opc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_opc"
+   ]
+  },
+  "metal5_opc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_opc"
+   ]
+  },
+  "metal5_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_pin"
+   ]
+  },
+  "metal5_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_pin"
+   ]
+  },
+  "metal5_res_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_res"
+   ]
+  },
+  "metal5_res_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_res"
+   ]
+  },
+  "metal5_slit_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_slit"
+   ]
+  },
+  "metal5_slit_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "metal5_slit"
+   ]
+  },
+  "mim_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "mim_drw"
+   ]
+  },
+  "mim_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "mim_drw"
+   ]
+  },
+  "nbulay_block_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nbulay_block"
+   ]
+  },
+  "nbulay_block_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nbulay_block"
+   ]
+  },
+  "nbulay_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nbulay_drw"
+   ]
+  },
+  "nbulay_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nbulay_drw"
+   ]
+  },
+  "nbulay_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nbulay_pin"
+   ]
+  },
+  "nbulay_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nbulay_pin"
+   ]
+  },
+  "nbulaycut_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nbulaycut_drw"
+   ]
+  },
+  "nbulaycut_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nbulaycut_drw"
+   ]
+  },
+  "next_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "next_drw"
+   ]
+  },
+  "next_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "next_drw"
+   ]
+  },
+  "nexthv_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nexthv_drw"
+   ]
+  },
+  "nexthv_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nexthv_drw"
+   ]
+  },
+  "nldb_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nldb_drw"
+   ]
+  },
+  "nldb_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nldb_drw"
+   ]
+  },
+  "nldd_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nldd_drw"
+   ]
+  },
+  "nldd_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nldd_drw"
+   ]
+  },
+  "npn13G2.bR": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "npn13G2L.cR": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "npn13G2V.cR": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "nsd_block_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nsd_block"
+   ]
+  },
+  "nsd_block_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nsd_block"
+   ]
+  },
+  "nsd_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nsd_drw"
+   ]
+  },
+  "nsd_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nsd_drw"
+   ]
+  },
+  "nwell_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "nwell_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "nwell_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nwell_pin"
+   ]
+  },
+  "nwell_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "nwell_pin"
+   ]
+  },
+  "pSD.c1": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "padb.f": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "padc.f": {
+   "status": "no_execution_evidence",
+   "markers": 0,
+   "why": "report category, no log line"
+  },
+  "passiv_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "passiv_drw"
+   ]
+  },
+  "passiv_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "passiv_drw"
+   ]
+  },
+  "passiv_pdl_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "passiv_pdl"
+   ]
+  },
+  "passiv_pdl_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "passiv_pdl"
+   ]
+  },
+  "passiv_pillar_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "passiv_pillar"
+   ]
+  },
+  "passiv_pillar_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "passiv_pillar"
+   ]
+  },
+  "passiv_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "passiv_pin"
+   ]
+  },
+  "passiv_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "passiv_pin"
+   ]
+  },
+  "passiv_sbump_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "passiv_sbump"
+   ]
+  },
+  "passiv_sbump_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "passiv_sbump"
+   ]
+  },
+  "pbiwind_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pbiwind_drw"
+   ]
+  },
+  "pbiwind_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pbiwind_drw"
+   ]
+  },
+  "pempoly_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pempoly_drw"
+   ]
+  },
+  "pempoly_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pempoly_drw"
+   ]
+  },
+  "pemwind_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pemwind_drw"
+   ]
+  },
+  "pemwind_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pemwind_drw"
+   ]
+  },
+  "pext_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pext_drw"
+   ]
+  },
+  "pext_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pext_drw"
+   ]
+  },
+  "pexthv_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pexthv_drw"
+   ]
+  },
+  "pexthv_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pexthv_drw"
+   ]
+  },
+  "pldb_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pldb_drw"
+   ]
+  },
+  "pldb_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pldb_drw"
+   ]
+  },
+  "pldd_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pldd_drw"
+   ]
+  },
+  "pldd_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pldd_drw"
+   ]
+  },
+  "polyres_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "polyres_drw"
+   ]
+  },
+  "polyres_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "polyres_drw"
+   ]
+  },
+  "polyres_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "polyres_pin"
+   ]
+  },
+  "polyres_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "polyres_pin"
+   ]
+  },
+  "prboundary_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "prboundary_drw"
+   ]
+  },
+  "prboundary_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "prboundary_drw"
+   ]
+  },
+  "psd_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "psd_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "pwell_block_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pwell_block"
+   ]
+  },
+  "pwell_block_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pwell_block"
+   ]
+  },
+  "pwell_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pwell_drw"
+   ]
+  },
+  "pwell_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pwell_drw"
+   ]
+  },
+  "pwell_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pwell_pin"
+   ]
+  },
+  "pwell_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "pwell_pin"
+   ]
+  },
+  "rfmem_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "rfmem_drw"
+   ]
+  },
+  "rfmem_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "rfmem_drw"
+   ]
+  },
+  "salblock_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "salblock_drw"
+   ]
+  },
+  "salblock_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "salblock_drw"
+   ]
+  },
+  "sensor_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "sensor_drw"
+   ]
+  },
+  "sensor_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "sensor_drw"
+   ]
+  },
+  "snsarms_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "snsarms_drw"
+   ]
+  },
+  "snsarms_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "snsarms_drw"
+   ]
+  },
+  "snsbotvia_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "snsbotvia_drw"
+   ]
+  },
+  "snsbotvia_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "snsbotvia_drw"
+   ]
+  },
+  "snscmosvia_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "snscmosvia_drw"
+   ]
+  },
+  "snscmosvia_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "snscmosvia_drw"
+   ]
+  },
+  "snsring_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "snsring_drw"
+   ]
+  },
+  "snsring_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "snsring_drw"
+   ]
+  },
+  "snstopvia_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "snstopvia_drw"
+   ]
+  },
+  "snstopvia_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "snstopvia_drw"
+   ]
+  },
+  "substrate_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "substrate_drw"
+   ]
+  },
+  "substrate_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "substrate_drw"
+   ]
+  },
+  "thickgateox_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "thickgateox_drw"
+   ]
+  },
+  "thickgateox_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "thickgateox_drw"
+   ]
+  },
+  "thinfilmres_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "thinfilmres_drw"
+   ]
+  },
+  "thinfilmres_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "thinfilmres_drw"
+   ]
+  },
+  "topmetal1_diffprb_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_diffprb"
+   ]
+  },
+  "topmetal1_diffprb_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_diffprb"
+   ]
+  },
+  "topmetal1_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "topmetal1_drw_Angle45": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "topmetal1_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "topmetal1_filler_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_filler"
+   ]
+  },
+  "topmetal1_filler_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_filler"
+   ]
+  },
+  "topmetal1_iprobe_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_iprobe"
+   ]
+  },
+  "topmetal1_iprobe_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_iprobe"
+   ]
+  },
+  "topmetal1_mask_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_mask"
+   ]
+  },
+  "topmetal1_mask_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_mask"
+   ]
+  },
+  "topmetal1_nofill_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_nofill"
+   ]
+  },
+  "topmetal1_nofill_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_nofill"
+   ]
+  },
+  "topmetal1_noqrc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_noqrc"
+   ]
+  },
+  "topmetal1_noqrc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_noqrc"
+   ]
+  },
+  "topmetal1_pin_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_pin"
+   ]
+  },
+  "topmetal1_pin_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_pin"
+   ]
+  },
+  "topmetal1_res_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_res"
+   ]
+  },
+  "topmetal1_res_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_res"
+   ]
+  },
+  "topmetal1_slit_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_slit"
+   ]
+  },
+  "topmetal1_slit_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal1_slit"
+   ]
+  },
+  "topmetal2_diffprb_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_diffprb"
+   ]
+  },
+  "topmetal2_diffprb_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_diffprb"
+   ]
+  },
+  "topmetal2_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "topmetal2_drw_Angle45": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "topmetal2_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "topmetal2_filler_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_filler"
+   ]
+  },
+  "topmetal2_filler_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_filler"
+   ]
+  },
+  "topmetal2_iprobe_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_iprobe"
+   ]
+  },
+  "topmetal2_iprobe_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_iprobe"
+   ]
+  },
+  "topmetal2_mask_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_mask"
+   ]
+  },
+  "topmetal2_mask_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_mask"
+   ]
+  },
+  "topmetal2_nofill_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_nofill"
+   ]
+  },
+  "topmetal2_nofill_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_nofill"
+   ]
+  },
+  "topmetal2_noqrc_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_noqrc"
+   ]
+  },
+  "topmetal2_noqrc_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_noqrc"
+   ]
+  },
+  "topmetal2_pin_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "topmetal2_pin_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "topmetal2_res_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_res"
+   ]
+  },
+  "topmetal2_res_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_res"
+   ]
+  },
+  "topmetal2_slit_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_slit"
+   ]
+  },
+  "topmetal2_slit_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "topmetal2_slit"
+   ]
+  },
+  "topvia1_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "topvia1_drw_Angle90": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "topvia1_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "topvia2_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "topvia2_drw_Angle90": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "topvia2_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "via1_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "via1_drw_Angle90": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "via1_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "via2_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "via2_drw_Angle90": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "via2_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "via3_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "via3_drw_Angle90": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "via3_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "via4_drw_Acute": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "via4_drw_Angle90": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "via4_drw_Offgrid": {
+   "status": "zero_markers",
+   "markers": 0
+  },
+  "vmim_drw_Acute": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "vmim_drw"
+   ]
+  },
+  "vmim_drw_Angle90": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "vmim_drw"
+   ]
+  },
+  "vmim_drw_Offgrid": {
+   "status": "inapplicable",
+   "markers": 0,
+   "empty_layers": [
+    "vmim_drw"
+   ]
+  }
+ },
+ "control": {
+  "rule": "M1.b",
+  "planted_fault": "two Metal1 squares 0.10 um apart (minimum space 0.18 um); twin 0.50 um",
+  "expect_um": [
+   1.0,
+   0.0,
+   1.1,
+   1.0
+  ],
+  "fault": {
+   "shapes": [
+    {
+     "layer": [
+      8,
+      0
+     ],
+     "rect_um": [
+      0,
+      0,
+      1,
+      1
+     ]
+    },
+    {
+     "layer": [
+      8,
+      0
+     ],
+     "rect_um": [
+      1.1,
+      0,
+      2.1,
+      1
+     ]
+    }
+   ],
+   "gds_sha256": "e03b57c7f8f1c1f48d99c763e41115d994a0350b72558017fb312c6bd6255a62",
+   "rule_executed": true,
+   "target_markers": 1,
+   "target_bboxes_um": [
+    [
+     1.0,
+     0.0,
+     1.1,
+     1.0
+    ]
+   ],
+   "problems": []
+  },
+  "clean": {
+   "shapes": [
+    {
+     "layer": [
+      8,
+      0
+     ],
+     "rect_um": [
+      0,
+      0,
+      1,
+      1
+     ]
+    },
+    {
+     "layer": [
+      8,
+      0
+     ],
+     "rect_um": [
+      1.5,
+      0,
+      2.5,
+      1
+     ]
+    }
+   ],
+   "gds_sha256": "04bc16364cd9bfd4c9ed37e9979e7edb92f180ddfa354d8a9017edbd50a8ef80",
+   "rule_executed": true,
+   "target_markers": 0,
+   "target_bboxes_um": [],
+   "problems": []
+  },
+  "passed": true
+ }
+}

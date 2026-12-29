@@ -473,7 +473,8 @@ layout fails the freshness test.
 - **DRC** is klt's curated deck, not IHP's signoff deck. `par/drc.json`
   `coverage` lists 8 skipped rules (MIM, nActiv), the unchecked and
   unmodelled rules, and no density rules. It also carries one implant
-  warning (gate-crossed Activ in NWell with no `pSD`/`nSD` drawn).
+  warning (gate-crossed Activ in NWell with no `pSD`/`nSD` drawn). The PDK's
+  own main and maximal decks are run separately, below.
 - **LVS** compares the layout with the router's as-built netlist. It does
   not show that netlist equivalent to the synthesis netlist, and device
   bodies are not verified (cells are abstracted). The as-built netlist is
@@ -488,6 +489,104 @@ layout fails the freshness test.
   3, 4 and 11 of the signoff manifest, each on its own terms and within the
   limits above ([`signoff/README.md`](../signoff/README.md)), and it
   changes no spec row's status.
+
+## PDK-native DRC of the routed block (issue #131)
+
+```sh
+python3 flow/par/drc_native.py --pdk-dir <IHP-Open-PDK>/ihp-sg13g2   # ~3 min
+python3 flow/par/drc_native.py --check                               # no tools; CI
+```
+
+This runs IHP's own `ihp-sg13g2.drc` (tables `main`) and
+`rule_decks/sg13g2_maximal.drc` through `klt drc --engine klayout` on top cell
+`trng_digital` of the committed `par/route/trng_digital.gds`, then each deck on
+a planted-violation fixture and its twin. It needs `uvx`, the KLayout
+application 0.30.12 and IHP-Open-PDK v0.3.0 (commit
+`5cccb161f7492697cfa52eb14dc03beb00bdca9e`):
+
+```sh
+git clone --depth 1 --branch v0.3.0 --filter=blob:none --sparse \
+    https://github.com/IHP-GmbH/IHP-Open-PDK.git
+git -C IHP-Open-PDK sparse-checkout set ihp-sg13g2/libs.tech/klayout
+```
+
+The runner invokes `uvx --from <klt_install> klt` for both drawing and DRC.
+The install URL in `layout/toolchain.json` selects commit
+`7e828bd942921e45841a7eec6bd02011212700d8`. Use `--klt /path/to/klt` to
+supply an explicit executable. Use `--out DIR` to write to a different
+directory and `--check --out DIR` to validate those results against the
+repository pin and routed GDS.
+
+The command refuses a PDK whose deck files, includes or rule data differ from
+`par/drc-native/pin.json`. Both decks and their controls run from a read-only
+copy of the pinned files, verified after copying, so the recorded hashes are
+those of the files KLayout read. The pin, the provenance checks and the fault/twin
+design come from
+[`sg13g2-io-ring`](https://github.com/2AMLogic/sg13g2-io-ring/blob/9bae00d4c35913a830b4d331e20c3a365b30772c/layout/run_native_drc.py).
+Adapted for this block: two decks only; rules are classified from each deck's
+own log and report categories; markers are attributed by cell; the fixtures use
+the top-cell name `trng_digital`.
+
+**Records.** `par/drc-native/main.json` and `maximal.json` hold the input hash,
+PDK release and commit, hashes of every file the deck loads, KLayout and klt
+versions, switches, per-rule status and marker counts, each marker (rule, cell,
+cell-local bounding box, shapes, attribution) and the control. Both decks use
+the same GDS snapshot. If the source GDS changes before publication, both
+records fail. The maximal deck also reports counts in its log. The runner
+sums repeated entries and checks those counts against the report database for
+the block and each control fixture. A failed or partial run has
+`completed: false` and lists `problems`. `klt` reports these runs as
+`coverage_unknown`.
+
+**Result** (2026-12-29, KLayout 0.30.12, klt `0.10.6.dev12+g7e828bd94292`).
+
+| Deck | Markers | Evaluated, zero markers | Inapplicable | With markers | No execution evidence |
+|---|---|---|---|---|---|
+| main | 0 | 195 | 395 | 0 | 2 |
+| maximal | 0 | 168 | 104 | 0 | 0 |
+
+There are no findings to fix, reroute or report against the library. The
+attribution of each deck's 0 markers is 0 standard-cell library, 0 router/PDN,
+0 fill (none is inserted) and 0 unresolved.
+
+**Controls**, same switches as the block run:
+
+| Deck | Planted fault | Expected location (um) | Fault | Twin |
+|---|---|---|---|---|
+| main | Metal1 gap of 0.10 um (`M1.b`) | 1.0, 0.0 to 1.1, 1.0 | marker there | none |
+| maximal | p+ Activ in an NWell with no tie (`LU.a`) | 15, 5 to 25, 15 | marker there | none |
+
+**Coverage limits.**
+
+- *Evaluated* means the deck logged the rule and opened its report category. A
+  control exercises one rule per deck, not every rule.
+- *Inapplicable* is the runner's inference: every layer that the rule needs
+  in order to report a marker is empty in the block (fill, MIM, slits,
+  SalBlock, LBE and others, listed per rule id in `drc_native.py`), so a zero
+  there says nothing. Rules that read derived or other-datatype geometry
+  (pads, seal ring, resistors, bipolars, Schottky diodes, isolated NMOS) are
+  not excluded. Many rules counted as zero-marker may therefore have had no
+  geometry to read.
+- *No execution evidence* (main deck): `Seal.l` is logged but opens no report
+  category, and `padc.f` has a category but no log line. Neither counts as
+  evaluated.
+- Both decks generate nBuLay from NWell and combine it with drawn nBuLay.
+  The routed GDS has 0 µm² drawn and 10,854.283225 µm² after derivation in
+  each deck. The runner requires both source layers to be empty to exclude
+  `NBL.*`. Main `NBL.b` through `NBL.f` and maximal `NBL.a` ran with zero markers.
+- **Density was not evaluated.** Neither deck holds the density rules, the
+  PDK's `density.drc` was not run, and no metal or Activ fill is inserted.
+- **Antenna was not evaluated** by these decks or by `antenna.drc`. The
+  router's zero antenna violations is a separate, tool-side reading.
+- **Conclusions that need the composed chip:** density and fill (`*Fil.*` and
+  the density minima and maxima); antenna over complete nets; seal ring
+  (`Seal.*`), pads and passivation (`Pad.*`, `Pas.*`); metal slits (`Slt.*`)
+  once wide metal and pads exist; latch-up (`LU.*`) with I/O, taps and
+  neighbouring diffusion in place; spacing and enclosure across the block
+  boundary; and chip-total rules such as `MIM.gR`.
+
+This is supplemental evidence for the digital partition. The signoff manifest
+still cites the curated-deck `par/drc.json`, with its qualification unchanged.
 
 ## Input and output timing of the routed block (issue #128)
 
