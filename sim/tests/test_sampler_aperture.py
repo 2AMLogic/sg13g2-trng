@@ -13,6 +13,7 @@ The synthetic sampler, its waveforms and the fake fleet are the fixtures
 from __future__ import annotations
 
 import dataclasses
+import gzip
 import json
 import math
 import re
@@ -849,8 +850,49 @@ class SweepLimitTests(unittest.TestCase):
         self.assertEqual(unsearched["points"], [])
 
 # ---------------------------------------------------------------------------
-# configuration and decks
+# recorded controls, configuration and decks
 # ---------------------------------------------------------------------------
+
+
+class RecordedControlTests(unittest.TestCase):
+    def test_settled_controls_reproduce_the_recorded_windows(self):
+        corners = SIM_DIR / bench_mod.EXPERIMENT / "corners"
+        traces = corners / "20261229-010314-af2adc0" / "evidence"
+        sweeps = {}
+        for record_id in ("20261228-161601-d20d7d2", "20261228-171600-d20d7d2"):
+            source = corners / record_id / "evidence/sampler-aperture.json"
+            evidence = json.loads(source.read_text())
+            sweeps[record_id] = {t["tuple"]: t["directions"] for t in evidence["tuples"]}
+
+        bench = bench_mod.load_bench(BENCH_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            wave = Path(tmp) / bench_mod.WAVE_FILE
+            for tup in bench.tuples:
+                for d in bench_mod.DIRECTIONS:
+                    # Both ring configurations produced this same control trace.
+                    job = bench_mod.baseline_job(bench, tup, d)
+                    trace = traces / f"{job.point.corner_id}.txt.gz"
+                    wave.write_bytes(gzip.decompress(trace.read_bytes()))
+                    outcome = bench_mod.DeckOutcome(
+                        job, runner.PointResult(job.point, "ok"), {bench_mod.WAVE_FILE: wave}
+                    )
+                    control = bench_mod.read_baseline(outcome, bench)
+                    self.assertNotIn("error", control, job.point.corner_id)
+                    for record_id, directions in sweeps.items():
+                        with self.subTest(record=record_id, pvt=tup.name, direction=d):
+                            sweep = directions[tup.name][d]
+                            points = [
+                                bench_mod.Point(**{**p, "clean": None}) for p in sweep["points"]
+                            ]
+                            aperture = bench_mod.extract_aperture(
+                                points, bench_mod.NEW_BIT[d],
+                                nominal_clk_to_q_s=control["clk_to_q_s"],
+                            )
+                            self.assertEqual(
+                                [p.clean for p in points], [p["clean"] for p in sweep["points"]]
+                            )
+                            for edge in ("last_clean_capture_offset_s", "first_clean_hold_offset_s"):
+                                self.assertEqual(aperture[edge], sweep["aperture"][edge])
 
 
 class ConfigTests(unittest.TestCase):
@@ -866,6 +908,17 @@ class ConfigTests(unittest.TestCase):
         evidence = json.loads(
             (experiment / "corners" / record_id / "evidence" / "sampler-aperture.json").read_text()
         )
+
+        with self.subTest(field="source revision"):
+            # The run stamped its dirty parent d20d7d2. This clean commit
+            # contains the measured harness and the manifest used by the run.
+            # Keep the pair verifiable even in CI's shallow checkout.
+            pin = re.search(r"\bat commit `([0-9a-f]{40})`", intro)
+            self.assertIsNotNone(pin, "missing full source commit in the recipe")
+            self.assertEqual(
+                (record_id, pin.group(1)),
+                ("20261228-161601-d20d7d2", "77350853fec7a0dc85f2b1b585860c210d058d32"),
+            )
 
         with self.subTest(field="klt version"):
             version = re.search(r"\bklt `([^`]+)`", intro)

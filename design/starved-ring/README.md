@@ -262,7 +262,10 @@ Readings, from the records:
   loaded 1145 ps, `T₀ / (2 A_s)` 6.90, the same edges as
   `20261228-022623-ea04159`; at fast/cold/high (loaded 402 ps) `up` is
   0.99 ps at 52.9 to 53.9 ps and `down` 1.00 ps at 19.0 to 20.0 ps, union
-  `A_s` 34.90 ps, `T₀ / (2 A_s)` 5.76. The earlier records stand as written:
+  `A_s` 34.90 ps, `T₀ / (2 A_s)` 5.76. These sweeps used a setup-plateau
+  nominal clock-to-Q. [The settled-data control check](../../sim/sampler-aperture/records/20261229-010314-af2adc0.md)
+  re-graded all 267 offsets with independently measured clock-to-Q values
+  and recovered the same endpoints. The earlier records stand as written:
   at nominal (`20261228-012736-843c4a1`) the rising-edge window was bracketed
   by the coarse grid alone (`up` 9.96 ps, from 100 to 110 ps), the
   falling-edge one was not bracketed, so `window_bracketed_down` failed and

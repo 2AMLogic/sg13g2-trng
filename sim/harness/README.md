@@ -801,7 +801,8 @@ still ends the run without a record.
 
 ### Reproducing the committed-ring record
 
-From `sim/` at commit `7735085`, use the following command with IHP-Open-PDK
+From `sim/` at commit `77350853fec7a0dc85f2b1b585860c210d058d32`,
+use the following command with IHP-Open-PDK
 0.3.0, OSDI-capable ngspice 47 and klt `0.10.0` to reproduce the procedure
 for the committed ring, [record 20261228-161601-d20d7d2](../sampler-aperture/records/20261228-161601-d20d7d2.md)
 (it supersedes `20261220-030837-0cbe769`, whose window edges it reproduces).
@@ -814,8 +815,15 @@ python3 -m harness.sampler_aperture --backend batch --max-workers 2 --timeout-s 
   --capacity-wait-s 1800 --supersedes 20261220-030837-0cbe769
 ```
 
-On the current harness, the same command also measures the settled-data
-clock-to-Q for each direction and exports each clock-delay probe from startup.
+The record identifies its checkout as `d20d7d2` (dirty). The commit above
+contains the harness and bench manifest from that run. It graded each
+direction against a nominal clock-to-Q taken from the setup plateau.
+The current harness measures that nominal with a separate settled-data
+control at the same PVT and polarity and exports each clock-delay probe
+from startup. Re-grading both rings' retained points with the measured
+controls reproduced every published endpoint. The measurements and replay
+procedure are in [the settled-data control record](../sampler-aperture/records/20261229-010314-af2adc0.md).
+
 Under automatic routing, a multi-deck phase uses a `klt sim` request on
 the fleet and a single-deck phase uses local `ngspice -b`. Deck IDs encode
 offsets in whole picoseconds, so the fine step must be a positive whole
