@@ -207,7 +207,7 @@ class McvMinEntropyTests(unittest.TestCase):
         self.assertGreater(estimate["h_hat_bits"], 0.95)
 
     def test_stuck_tap_has_zero_entropy(self):
-        estimate = ent.mcv_min_entropy(synth.stuck_bits(1000, 1))
+        estimate = ent.mcv_min_entropy([1] * 1000)
         self.assertEqual(estimate["h_hat_bits"], 0.0)
         self.assertEqual(estimate["p_hat"], 1.0)
 
@@ -322,7 +322,7 @@ class GradeBitsTests(unittest.TestCase):
     def test_healthy_bitstream_passes_and_stuck_fails(self):
         healthy = ent.mcv_min_entropy(synth.biased_bits(20000, 0.5, seed=8))
         self.assertEqual(ent.grade_bits(healthy, min_h_bits=0.5)["status"], "pass")
-        stuck = ent.mcv_min_entropy(synth.stuck_bits(20000, 0))
+        stuck = ent.mcv_min_entropy([0] * 20000)
         verdict = ent.grade_bits(stuck, min_h_bits=0.5)
         self.assertEqual(verdict["status"], "fail")
         self.assertEqual([c["name"] for c in verdict["checks"]], ["h_mcv_min"])

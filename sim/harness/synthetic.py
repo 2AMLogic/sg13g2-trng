@@ -9,7 +9,7 @@ a test states its expected value or range independently of the estimator
 under test: a white-period-jitter ring whose edge-time variance grows
 linearly in the number of periods, a zero-noise ring, an injection-locked
 ring whose edges sit exactly on the injection grid, a flicker-dominated ring
-whose variance grows faster than linearly, and biased / stuck bitstreams.
+whose variance grows faster than linearly, and biased bitstreams.
 No PDK and no simulator is involved.
 """
 
@@ -85,15 +85,3 @@ def biased_bits(
     threshold = int(p_one * _UINT32)
     stream = uniform_words(domain, "biased", seed)
     return [1 if next(stream) < threshold else 0 for _ in range(n_bits)]
-
-
-def stuck_bits(n_bits: int, value: int = 1) -> list[int]:
-    """A raw tap stuck at ``value``."""
-    return [value & 1] * n_bits
-
-
-def periodic_bits(pattern: list[int], n_bits: int) -> list[int]:
-    """``pattern`` repeated to ``n_bits`` (a deterministic, locked source)."""
-    if not pattern:
-        raise ValueError("pattern must not be empty")
-    return [pattern[i % len(pattern)] & 1 for i in range(n_bits)]
