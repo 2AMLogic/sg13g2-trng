@@ -2,8 +2,9 @@
 mismatch of the sampler's own devices moves its resolution window.
 
 BLOCK-SPECIFIC campaign on top of the sampler-aperture bench
-(:mod:`harness.sampler_aperture`), whose decks, waveform readers and
-resolution criterion it shares.  It characterizes and accepts nothing.
+(:mod:`harness.sampler_aperture`), whose decks and waveform readers it
+shares; its nominal clock-to-Q is its own, per draw
+(:data:`RESOLUTION_RULE`).  It characterizes and accepts nothing.
 Per fixed PVT tuple it runs
 
 1. **a control search** with mismatch off: the same search as the draws,
@@ -1172,7 +1173,6 @@ def run_campaign(
             "record_id": run.record_id,
             "mode": MODE,
             "design_sha256": design_sha,
-            "criterion": bench_mod.CRITERION,
             "resolution_rule": RESOLUTION_RULE,
             "retention": retention_note(evidence_prefix),
             "campaign": campaign,
