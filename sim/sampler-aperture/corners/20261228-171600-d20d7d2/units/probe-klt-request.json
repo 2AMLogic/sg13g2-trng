@@ -1,0 +1,57 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 1800.0
+  },
+  "options": {
+    "timeout_s": 900,
+    "max_workers": 2
+  },
+  "decks": [
+    {
+      "id": "tt-p-up-p0000_25c_1.20v",
+      "deck": "tt-p-up-p0000_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-p-down-p0000_25c_1.20v",
+      "deck": "tt-p-down-p0000_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-p-up-p0000_125c_1.08v",
+      "deck": "ss-p-up-p0000_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-p-down-p0000_125c_1.08v",
+      "deck": "ss-p-down-p0000_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-p-up-p0000_-40c_1.32v",
+      "deck": "ff-p-up-p0000_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-p-down-p0000_-40c_1.32v",
+      "deck": "ff-p-down-p0000_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    }
+  ]
+}

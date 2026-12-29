@@ -567,7 +567,7 @@ and changes nothing in the core:
 | `jitter_energy.py` | The jitter-energy bench (`sim/jitter-energy/`): calibrates one shunt-current `trnoise` source per ring node against the delay cell's `.noise` band integral, measures what the sources deliver on the deck that runs, runs the transient-noise trials with a noise-off control and writes an append-only characterization record. It also holds the run scaffold the characterization benches share (`BenchRun`, `cli_main`): tuple selection, the prerequisites and the toolchain pins, the scratch workspace and the reserved bundle, each phase's decks, stimulus, logs and `klt` request and report retained in the bundle, the worker-drift check on every phase, and the record's build, write and finalize. | `runner.compose_deck`'s `extra_subckts` hook inlines the design netlist after the OSDI prelude; `klt_request` carries a multi-deck phase to the fleet as one request; `report.build_record` / `write_record` keep the record append-only. |
 | `sampler_aperture.py` | The sampler-aperture bench (`sim/sampler-aperture/`): runs the starved ring bare and with the sampler cell attached, sweeps the data-to-clock offset of a rising and a falling ring edge at a coarse then a fine step, and extracts each direction's resolution window from the captured bit and clock-to-Q of every point; reads the cell's energy, data-pin load and leakage and writes an append-only characterization record. Its deck running and fleet routing are `jitter_energy`'s, and so is its run: both benches call `jitter_energy.BenchRun`, so a bundle retains the same files and a worker's toolchain is judged the same way in each. `--mismatch` hands the run to `sampler_mismatch.py`. | The same three extension points, through `jitter_energy`'s run scaffold. |
 | `supply_ripple.py` | The supply-ripple bench (`sim/supply-ripple/`, issue #105): the ring on a supply that carries a tone in series with VDD, at ratios `n:m` near `f`, `f/2`, `2f` and the in-band sub-harmonics; the beat-phase lock criterion with a noise-free and a random-walk-scaled noise-on bound; the lock range against amplitude; every 30 mV deck again at half the time step; the health tests' response to a modelled locked and free sampled stream; and the cost of the `INJ` row's sweep. Its deck running and fleet routing are `jitter_energy`'s, and so is its run (`BenchRun`). | `runner.compose_deck`'s `extra_subckts` hook inlines the design netlist; `klt_request` carries the tone decks to the fleet as one request; `report.build_record` / `write_record` keep the record append-only; `verification/health_model.py` is loaded by path for the health tests. |
-| `sampler_mismatch.py` | The sampler-aperture bench's mismatch mode (issue #68): seeded local-mismatch draws of the sampler's devices with the ring held at `mm_ok = 0`, each window found by a bracketing search (`WindowSearch`) instead of a sweep, a mismatch-off control search against the control record and an `mm_ok = 0` negative control; the search follows a window past its grid up to a stated limit (issue #104); the normal fit of position and width with confidence intervals and the tail check (`normal_fit`, `t_quantile`, `chi2_quantile`); the draw-set digest (the sampler's device cards as `listing e` prints them) checked across every deck of a draw; the comparison with an earlier record; the campaign, its record and its checks. | The bench's own decks (`reference_job`, `sweep_jobs`), waveform readers and resolution criterion; the seeding path (`runner.compose_deck(seed=)`, `listing e`); `jitter_energy.BenchRun`. |
+| `sampler_mismatch.py` | The sampler-aperture bench's mismatch mode (issue #68): seeded local-mismatch draws of the sampler's devices with the ring held at `mm_ok = 0`, each window found by a bracketing search (`WindowSearch`) instead of a sweep, a mismatch-off control search against the control record and an `mm_ok = 0` negative control; the search follows a window past its grid up to a stated limit (issue #104); the normal fit of position and width with confidence intervals and the tail check (`normal_fit`, `t_quantile`, `chi2_quantile`); the draw-set digest (the sampler's device cards as `listing e` prints them) checked across every deck of a draw; the comparison with an earlier record; the campaign, its record and its checks. | The bench's own decks (`reference_job`, `sweep_jobs`), waveform readers (the resolution rule, with its per-draw nominal clock-to-Q, is the mode's own); the seeding path (`runner.compose_deck(seed=)`, `listing e`); `jitter_energy.BenchRun`. |
 
 **SG13G2 specifics the core could not know.** The PDK's `sg13_lv` devices are
 subcircuits called with the `X` prefix, and their PSP 103.6 models are
@@ -799,16 +799,30 @@ swing, a failed `ring_reaches_both_rails`, and `A_s` as not measured. The
 ring decks are then the record's grid. A bare ring that does not oscillate
 still ends the run without a record.
 
-From `sim/`, use the following command with IHP-Open-PDK 0.3.0, OSDI-capable
-ngspice 47 and klt `0.9.2.dev111+g978f7464fae1` to reproduce the procedure
-for [record 20261220-030837-0cbe769](../sampler-aperture/records/20261220-030837-0cbe769.md).
-It appends a new record. The seven retained requests specify six workers
-and a 900 s per-deck timeout.
+### Reproducing the committed-ring record
+
+From `sim/` at commit `77350853fec7a0dc85f2b1b585860c210d058d32`,
+use the following command with IHP-Open-PDK
+0.3.0, OSDI-capable ngspice 47 and klt `0.10.0` to reproduce the procedure
+for the committed ring, [record 20261228-161601-d20d7d2](../sampler-aperture/records/20261228-161601-d20d7d2.md)
+(it supersedes `20261220-030837-0cbe769`, whose window edges it reproduces).
+It appends a new record. The eight retained requests -- the ring decks, the
+clock-delay probes, and a coarse and a fine pass per tuple -- specify two
+workers, a 900 s per-deck timeout and a 1800 s capacity wait.
 
 ```sh
-python3 -m harness.sampler_aperture --backend local-parallel --max-workers 6 \
-  --timeout-s 900 --supersedes 20261220-011200-139b473
+python3 -m harness.sampler_aperture --backend batch --max-workers 2 --timeout-s 900 \
+  --capacity-wait-s 1800 --supersedes 20261220-030837-0cbe769
 ```
+
+The record identifies its checkout as `d20d7d2` (dirty). The commit above
+contains the harness and bench manifest from that run. It graded each
+direction against a nominal clock-to-Q taken from the setup plateau.
+The current harness measures that nominal with a separate settled-data
+control at the same PVT and polarity and exports each clock-delay probe
+from startup. Re-grading both rings' retained points with the measured
+controls reproduced every published endpoint. The measurements and replay
+procedure are in [the settled-data control record](../sampler-aperture/records/20261229-010314-af2adc0.md).
 
 Under automatic routing, a multi-deck phase uses a `klt sim` request on
 the fleet and a single-deck phase uses local `ngspice -b`. Deck IDs encode
@@ -819,37 +833,72 @@ number of picoseconds. The bench runs these phases.
    the loaded ring -- the ring with the cell attached and the clock parked --
    once per data direction, and the cell alone at both data levels. The
    loaded decks give the period `T₀` with the cell's load, the loaded output
-   slews, the ring edge each direction sweeps (the ring's fifth rising or
-   falling edge after start-up), and the power the cell draws while its
-   master tracks the ring; the bare deck gives the period to compare `T₀`
-   against. The cell-alone decks give its leakage, and later its data-pin
-   charge. The loaded decks are also the **reference decks**: the same ring
-   and cell without a sampling edge.
-2. **The coarse pass** (one request per tuple, the data-pin load deck
-   included). One deck per offset from `sweep.lo_s` to `sweep.hi_s` at
-   `coarse_step_s`, for a rising and for a falling data edge. In every deck
-   the clock pin gets the spec's external boundary -- rail to rail, 10-90 %
-   slew 1 ns, the slowest the boundary allows -- as one rising edge whose
-   50 % crossing is `t_clk`; the offset is `t_data - t_clk`, each deck's
-   measured 50 % crossings. The cell's slave latch starts holding the old
-   bit through `.ic` on its storage nodes (the state a previous sampling
-   edge leaves), so no priming pulse is needed and the ring's edge is the
-   free-running one. Each deck exports the ring node, the clock pin, the
-   buffered clock, the slave storage node, the output and the cell's supply
-   current from 0.7 ns before to 3 ns after `t_clk`.
-3. **The fine pass** (one request per tuple). The coarse pass brackets the
+   slews, the high and low half-periods, the ring edge each direction sweeps
+   (the ring's fifth rising or falling edge after start-up), and the power the
+   cell draws while its master tracks the ring; the bare deck gives the period
+   to compare `T₀` against. The cell-alone decks give its leakage, and later
+   its data-pin charge. The loaded decks are also the **reference decks**: the
+   same ring and cell without a sampling edge.
+2. **The clock-delay probes** (one request for all tuples that can be
+   searched; issue #115). One deck per tuple and data direction: a sweep deck
+   at offset 0 that exports the cell's data input buffer output `di` from
+   startup. The bench counts corresponding pin and inverted buffer crossings
+   from their known initial states. An ambiguous cycle leaves both sweeps
+   unsearched. Each valid probe shows where the sampling clock (the
+   buffered clock `c0`) and a ring edge of that kind (`di`) reach the latch
+   against the pins: the clock buffer's delay, the data buffer's, and their
+   difference, the **clock delay**, the `t_data - t_clk` at which an edge of
+   that kind and the clock reach the latch together.
+3. **The coarse pass** (one request per tuple, including the data-pin load
+   deck and a settled-data control per swept direction). One deck per offset
+   for a rising and for a falling data edge, each over its own limits (`sweep_limits`): the ring's next edge
+   falls half a period after the swept one and its previous edge half a
+   period before, and a fast ring's half-period is shorter than the sweep, so
+   over a fixed extent the latch would meet one of them instead of the swept
+   edge. The lower limit aims to keep the next edge's arrival at the latch
+   30 ps (`NEXT_EDGE_CLEARANCE_S`) after the clock's; the upper limit aims to
+   keep the previous edge's arrival 50 ps
+   (`PREVIOUS_EDGE_CLEARANCE_S`) before it. Both are design targets applied
+   to an estimate, not verified separations: the arrival delays come from the
+   probe at offset 0 and differ by a few picoseconds at the limit itself
+   (measured values for `l050-3s-ob` are in
+   `design/starved-ring/README.md`). The half-periods are not ring
+   averages: they are the distances from the direction's own reference edge
+   to the opposite crossings immediately before and after it, so a duty-cycle
+   change cannot hide inside a mean. Each limit is the clock delay of the
+   other edge kind, less the half-period after the swept edge plus the one
+   clearance or plus the half-period before it less the other, snapped inward
+   to the coarse grid and kept inside `sweep.lo_s` to `sweep.hi_s` -- the
+   most any sweep reaches, so the committed ring's sweeps are unchanged. A
+   range under three coarse offsets is recorded as not searched, with the
+   numbers that left it so. In every deck the clock pin gets the spec's
+   external boundary -- rail to rail, 10-90 % slew 1 ns, the slowest the
+   boundary allows -- as one rising edge whose 50 % crossing is `t_clk`; the
+   offset is `t_data - t_clk`, each deck's measured 50 % crossings. The
+   cell's slave latch starts holding the old bit through `.ic` on its storage
+   nodes (the state a previous sampling edge leaves), so no priming pulse is
+   needed and the ring's edge is the free-running one. Each deck exports the
+   ring node, the clock pin, the buffered clock, the slave storage node, the
+   output and the cell's supply current from 0.7 ns before to 3 ns after
+   `t_clk`.
+4. **The fine pass** (one request per tuple). The coarse pass brackets the
    window on each side with one coarse interval per boundary; the fine pass
    simulates the interior of those intervals at `fine_step_s`.
 
 Every point yields `captured_bit` (which rail the slave storage node ends
 on; `None` if it ends between the rails) and `clk_to_q` (the time after
 `t_clk` at which that node has entered and stays within 10 % of VDD of its
-final rail). `extract_aperture` is a pure function over those points. A
-point is *clean* when it captures the new value (setup side) or holds the
-old one (hold side) with a clock-to-Q at most 2.0 times the sweep's nominal
-clock-to-Q -- the median of the setup plateau, the new-value captures in the
-lowest quarter of the sweep within 1.25 times the fastest. The window lies
-between the last clean capture and the first clean hold. The loaded Q pin
+final rail). `extract_aperture` grades those points against the independently
+measured nominal clock-to-Q. A point is *clean* when it captures the new value (setup side) or holds the
+old one (hold side) with a clock-to-Q at most twice the nominal clock-to-Q.
+A separate control measures that delay for each tuple and toggle direction.
+Its data pin is held at the new rail from startup, its slave starts at the
+old rail, and it uses the same clock pulse and 50 fF output load as the
+sweep. Both the slave and Q must toggle to the new rail after the clock.
+Both passes use this one measured delay. A failed control or a sweep
+starting with a capture above the delay limit leaves the window unresolved.
+The balanced-stream energy is stated only when both directions have plateau
+energies. The window lies between the last clean capture and the first clean hold. The loaded Q pin
 must also toggle from the old rail and settle at the captured rail, or stay
 within 10 % of the old rail throughout a hold. The bench records Q's final
 voltage and maximum deviation during a hold. `A_s` is the distance between
@@ -1170,7 +1219,7 @@ PDK except the analog smoke's SPICE stage.
 
 | Command | Needs | What it covers |
 |---|---|---|
-| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms, the seeding path (deck lines, acknowledgement, draw-set capture, the `run` seed guard and record) against a stand-in simulator, and the `klt sim` batch dispatch — routing, request composition, the portable deck, the submit command line, the fleet report read back, the record's backend block and the CLI's refusal paths — with the one subprocess call patched and an injected submitter (`test_klt_request.py`). The jitter-energy estimators and bench are covered the same way (`test_jitter_energy.py`): densities, the `a` interval, the noise-off control and the DR-0001 planning window against closed-form answers; deck composition, calibration, routing and the record on synthetic data with an injected simulator, fleet and fake PDK; worker drift in any phase, refused or recorded against that phase; and every retained deck's stimulus resolving inside the bundle. The sampler-aperture bench is too (`test_sampler_aperture.py`): a synthetic sampler with a known window, recovered at the sweep grid's resolution and refused when the sweep does not bracket it; the waveform readers against closed-form answers; deck composition, the two-pass sweep, routing and the record on synthetic waveforms with an injected simulator, fleet and fake PDK. The supply-ripple bench is too (`test_supply_ripple.py`): the lock criterion, the AR(1) fit, the stream model and the health tests against closed-form answers, and the bench on synthetic waveforms with a known lock truth (an injected simulator and fleet): verdicts follow the truth at every tone, the controls read as the criterion's negative and positive controls, the halved decks keep every verdict, the lock range is bracketed as the truth sets it, the health cases state their model and cutoffs, the locked health case falls back to a labelled large-tone control deck when no 30 mV point locks and a ring that locks nowhere is said so, and the record carries the criterion's numbers. Its mismatch mode is covered the same way (`test_sampler_mismatch.py`): the bracketing search against a monotone truth, the grids it refuses, and the search that follows a window past its grid -- widening upward and downward, the reach doubling each round and stopping at the limit's lattice point, a window past the limit ending at the limit, no widening without limits, the round cap -- the Student's t and chi-square quantiles against the tables, the normal fit on a synthetic sample (intervals that cover the truth, tail counts and kurtosis, two-sided normality rejection, unmeasured draws excluded from the fit), the draw-set digests, the configuration, and the campaign with a window that moves with the seed -- an injected simulator and fleet that answer seeded decks with the acknowledgement and an expanded listing -- including the controls, a draw followed past the grid and one past the limit, a failed probe deck, a probe with another draw set, the comparison with an earlier record and the record's statements, and a round the fleet refuses resumed from the finished rounds' retained reports (only the refused round and the ones after it submitted again; another campaign's workspace refused; a report that lacks a deck not replayed). Tool-gated tests run the real deck against a fake level-1 PDK under the installed ngspice -- among them the same-seed replay of the mismatch point -- and skip, with a reason, without it. |
+| `python3 -m unittest discover -s sim/tests -t sim/tests` | Python only | Estimators, grader, SG13G2 binding (fake PDK tree, injected ngspice), analog smoke's skip / drift / grading paths with synthetic waveforms, the seeding path (deck lines, acknowledgement, draw-set capture, the `run` seed guard and record) against a stand-in simulator, and the `klt sim` batch dispatch — routing, request composition, the portable deck, the submit command line, the fleet report read back, the record's backend block and the CLI's refusal paths — with the one subprocess call patched and an injected submitter (`test_klt_request.py`). The jitter-energy estimators and bench are covered the same way (`test_jitter_energy.py`): densities, the `a` interval, the noise-off control and the DR-0001 planning window against closed-form answers; deck composition, calibration, routing and the record on synthetic data with an injected simulator, fleet and fake PDK; worker drift in any phase, refused or recorded against that phase; and every retained deck's stimulus resolving inside the bundle. The sampler-aperture bench is too (`test_sampler_aperture.py`): a synthetic sampler with a known window, recovered at the sweep grid's resolution and refused when the sweep does not bracket it; the waveform readers against closed-form answers; the per-direction settled-data control and a clipped sweep starting inside the true window; the half-periods, cycle-matched clock-delay probes and each direction's sweep limits against hand-derived values; a fast synthetic ring whose neighbouring edges the fixed extent caught at both ends of the sweep and the derived limits keep out (issue #115); deck composition, the two-pass sweep, routing and the record on synthetic waveforms with an injected simulator, fleet and fake PDK. The supply-ripple bench is too (`test_supply_ripple.py`): the lock criterion, the AR(1) fit, the stream model and the health tests against closed-form answers, and the bench on synthetic waveforms with a known lock truth (an injected simulator and fleet): verdicts follow the truth at every tone, the controls read as the criterion's negative and positive controls, the halved decks keep every verdict, the lock range is bracketed as the truth sets it, the health cases state their model and cutoffs, the locked health case falls back to a labelled large-tone control deck when no 30 mV point locks and a ring that locks nowhere is said so, and the record carries the criterion's numbers. Its mismatch mode is covered the same way (`test_sampler_mismatch.py`): the bracketing search against a monotone truth, the grids it refuses, and the search that follows a window past its grid -- widening upward and downward, the reach doubling each round and stopping at the limit's lattice point, a window past the limit ending at the limit, no widening without limits, the round cap -- the Student's t and chi-square quantiles against the tables, the normal fit on a synthetic sample (intervals that cover the truth, tail counts and kurtosis, two-sided normality rejection, unmeasured draws excluded from the fit), the draw-set digests, the configuration, and the campaign with a window that moves with the seed -- an injected simulator and fleet that answer seeded decks with the acknowledgement and an expanded listing -- including the controls, a draw followed past the grid and one past the limit, a failed probe deck, a probe with another draw set, the comparison with an earlier record and the record's statements, and a round the fleet refuses resumed from the finished rounds' retained reports (only the refused round and the ones after it submitted again; another campaign's workspace refused; a report that lacks a deck not replayed). Tool-gated tests run the real deck against a fake level-1 PDK under the installed ngspice -- among them the same-seed replay of the mismatch point -- and skip, with a reason, without it. |
 | `python3 -m unittest discover -s verification/tests -t verification/tests` | Python only | Reference RCT / APT models, cutoff formulas, fixture streams, RTL default parameters, digital smoke's verdict paths. One tool-gated test runs the real cocotb + Icarus bench and skips, with a reason, without them. |
 | `python3 -m pytest sim/tests verification/tests` | pytest | The same tests. `verification/conftest.py` keeps pytest out of the cocotb bench directory, which only runs inside a simulator. |
 | `cd sim && python3 -m harness.smoke --backend local` | pinned PDK + OSDI-capable ngspice; no `klt` | Analog smoke: estimator self-check, then `ro-smoke` at `tt`, `ss` and `tt_mismatch`, one local `ngspice -b` per point (`--backend local` is the smoke's only backend and the default). `--require-pdk` fails a skip; `--allow-toolchain-drift` runs despite a pin drift; `--json` prints the full report. |

@@ -1083,7 +1083,13 @@ class CampaignTests(unittest.TestCase):
         for p in seeded:
             by_seed.setdefault(p["seed"], set()).add(p["digest"])
         self.assertEqual({k: len(v) for k, v in by_seed.items()}, {s: 1 for s in self.seeds})
+        # one account of the timing rule: the per-draw one, never the sweep's
+        # settled-data control, which this campaign does not run
+        self.assertEqual(evidence["resolution_rule"], mm.RESOLUTION_RULE)
         self.assertIn(evidence["resolution_rule"], text)
+        self.assertNotIn("criterion", evidence)
+        for account in (text, json.dumps(evidence)):
+            self.assertNotIn("settled-data", account)
         self.assertEqual(evidence["retention"], mm.retention_note(f"corners/{report['record_id']}/evidence"))
         self.assertIn(f"`corners/{report['record_id']}/evidence/{mm.EVIDENCE_NAME}`", text)
         self.assertEqual(
