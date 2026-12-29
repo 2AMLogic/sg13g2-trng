@@ -76,15 +76,15 @@
   "no_recommended": "false"
  },
  "klayout_version": "0.30.12",
- "klt_version": "0.10.16.dev285+gf591fef18ab6",
+ "klt_version": "0.10.6.dev12+g7e828bd94292",
  "klt_status": "coverage_unknown",
  "exit_code": 4,
  "violation_count": 0,
  "rule_counts": {},
  "summary": {
-  "zero_markers": 153,
+  "zero_markers": 158,
   "markers": 0,
-  "inapplicable": 439,
+  "inapplicable": 434,
   "no_execution_evidence": 0
  },
  "attribution": {
@@ -491,39 +491,24 @@
    ]
   },
   "NBL.b": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "nbulay_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "NBL.c": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "nbulay_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "NBL.d": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "nbulay_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "NBL.e": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "nbulay_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "NBL.f": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "nbulay_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "NW.b": {
    "status": "zero_markers",

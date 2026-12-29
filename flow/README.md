@@ -500,7 +500,7 @@ python3 flow/par/drc_native.py --check                               # no tools;
 This runs IHP's own `ihp-sg13g2.drc` (tables `main`) and
 `rule_decks/sg13g2_maximal.drc` through `klt drc --engine klayout` on top cell
 `trng_digital` of the committed `par/route/trng_digital.gds`, then each deck on
-a planted-violation fixture and its twin. It needs `klt`, the KLayout
+a planted-violation fixture and its twin. It needs `uvx`, the KLayout
 application 0.30.12 and IHP-Open-PDK v0.3.0 (commit
 `5cccb161f7492697cfa52eb14dc03beb00bdca9e`):
 
@@ -509,6 +509,11 @@ git clone --depth 1 --branch v0.3.0 --filter=blob:none --sparse \
     https://github.com/IHP-GmbH/IHP-Open-PDK.git
 git -C IHP-Open-PDK sparse-checkout set ihp-sg13g2/libs.tech/klayout
 ```
+
+The runner invokes `uvx --from <klt_install> klt` for both drawing and DRC.
+The install URL in `layout/toolchain.json` selects commit
+`7e828bd942921e45841a7eec6bd02011212700d8`. Use `--klt /path/to/klt` to
+supply an explicit executable. The tool-free check reads the committed records.
 
 The command refuses a PDK whose deck files, includes or rule data differ from
 `par/drc-native/pin.json`. The pin, the provenance checks and the fault/twin
@@ -525,13 +530,12 @@ cell-local bounding box, shapes, attribution) and the control. A failed or
 partial run has `completed: false` and lists `problems`. `klt` itself reports
 these runs as `coverage_unknown`.
 
-**Result** (2026-12-29, KLayout 0.30.12, klt `0.10.16.dev285+gf591fef18ab6`).
-klt's build was tested against KLayout 0.30.14 and warns about the difference.
+**Result** (2026-12-29, KLayout 0.30.12, klt `0.10.6.dev12+g7e828bd94292`).
 
 | Deck | Markers | Evaluated, zero markers | Inapplicable | With markers | No execution evidence |
 |---|---|---|---|---|---|
-| main | 0 | 153 | 439 | 0 | 0 |
-| maximal | 0 | 86 | 186 | 0 | 0 |
+| main | 0 | 158 | 434 | 0 | 0 |
+| maximal | 0 | 87 | 185 | 0 | 0 |
 
 There are no findings to fix, reroute or report against the library. The
 attribution of each deck's 0 markers is 0 standard-cell library, 0 router/PDN,
@@ -554,6 +558,10 @@ attribution of each deck's 0 markers is 0 standard-cell library, 0 router/PDN,
   family list in `drc_native.py` is coarse. Some rules counted as zero-marker
   (for example `ThickGateOx` variants of a wider rule) may also have had no
   geometry to read.
+- Both decks generate nBuLay from NWell and combine it with drawn nBuLay.
+  The routed GDS has 0 µm² drawn and 10,854.283225 µm² after derivation in
+  each deck. The runner requires both source layers to be empty to exclude
+  `NBL.*`. Main `NBL.b` through `NBL.f` and maximal `NBL.a` ran with zero markers.
 - **Density was not evaluated.** Neither deck holds the density rules, the
   PDK's `density.drc` was not run, and no metal or Activ fill is inserted.
 - **Antenna was not evaluated** by these decks or by `antenna.drc`. The

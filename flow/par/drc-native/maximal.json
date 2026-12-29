@@ -26,15 +26,15 @@
   "no_recommended": "false"
  },
  "klayout_version": "0.30.12",
- "klt_version": "0.10.16.dev285+gf591fef18ab6",
+ "klt_version": "0.10.6.dev12+g7e828bd94292",
  "klt_status": "coverage_unknown",
  "exit_code": 4,
  "violation_count": 0,
  "rule_counts": {},
  "summary": {
-  "zero_markers": 86,
+  "zero_markers": 87,
   "markers": 0,
-  "inapplicable": 186,
+  "inapplicable": 185,
   "no_execution_evidence": 0
  },
  "attribution": {
@@ -493,11 +493,8 @@
    ]
   },
   "NBL.a": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "nbulay_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "NBLB.a": {
    "status": "inapplicable",

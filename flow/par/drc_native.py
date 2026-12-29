@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Run the IHP PDK's own main and maximal DRC decks on the routed digital block.
 
     python3 flow/par/drc_native.py --pdk-dir <IHP-Open-PDK>/ihp-sg13g2
@@ -29,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,7 +71,8 @@ _METALS = [f"metal{n}" for n in range(1, 6)] + ["topmetal1", "topmetal2"]
 FAMILIES = [
     (r"MIM\.", ["mim_drw"]),
     (r"PWB\.", ["pwell_block"]),
-    (r"NBL\.", ["nbulay_drw"]),
+    # Both decks OR drawn nBuLay with geometry generated from NWell.
+    (r"NBL\.", ["nbulay_drw", "nwell_drw"]),
     (r"NBLB\.", ["nbulay_block"]),
     (r"TGO\.", ["thickgateox_drw"]),
     (r"AFil\.", ["activ_filler"]),
@@ -155,7 +156,10 @@ def attribute(cell: str) -> str:
 def markers(lyrdb: Path) -> list[dict]:
     """Each report item with its cell, shapes and bounding box (cell-local um)."""
     found = []
-    for item in ET.parse(lyrdb).getroot().iter("item"):
+    database = ET.parse(lyrdb).getroot()
+    if database.tag != "report-database" or database.find("items") is None:
+        raise ValueError("invalid report database")
+    for item in database.iter("item"):
         cell = (item.findtext("cell") or "").strip()
         values = [v.text or "" for v in item.iter("value")]
         points = [
@@ -180,7 +184,7 @@ def markers(lyrdb: Path) -> list[dict]:
 
 
 def overlaps(a: list | None, b: list) -> bool:
-    return bool(a) and a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+    return bool(a) and len(a) == 4 and a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
 
 
 def load_pin() -> dict:
@@ -208,26 +212,30 @@ def run_deck(args, pin: dict, name: str, layout: Path) -> dict:
     deck = pin["decks"][name]
     path = args.pdk_dir / deck["file"]
     with tempfile.TemporaryDirectory(prefix="drc-native-") as scratch:
-        argv = [args.klt, "drc", "--engine", "klayout", "--backend", "local",
+        argv = [*args.klt, "drc", "--engine", "klayout", "--backend", "local",
                 "--deck-file", str(path), "--top", TOP, "--timeout-s", "1800",
                 "--expect-deck-hash", "sha256:" + pin["pdk"]["files"][deck["file"]],
                 "--keep-deck-artifacts", scratch, "--format", "json"]
         for key, value in deck["vars"].items():
             argv += ["--deck-var", f"{key}={value}"]
-        run = subprocess.run([*argv, str(layout)], capture_output=True, text=True)
+        run = subprocess.run([*argv, str(layout)], capture_output=True, text=True, check=False)
         log_file = Path(scratch) / "deck-stdout.log"
         lyrdb = Path(scratch) / "report.lyrdb"
         log = log_file.read_text(errors="replace") if log_file.is_file() else ""
-        items = markers(lyrdb) if lyrdb.is_file() else []
+        problems = []
+        try:
+            items = markers(lyrdb)
+        except (OSError, ET.ParseError, ValueError) as exc:
+            problems.append(f"cannot read report.lyrdb: {exc}")
+            items = []
     try:
         report = json.loads(run.stdout)
     except ValueError:
         report = None
-    problems = []
-    if run.returncode not in (0, 3, 4) or report is None:
+    if run.returncode not in (0, 3, 4) or not isinstance(report, dict):
         lines = run.stderr.strip().splitlines()
         problems.append(f"klt exited {run.returncode}: {lines[-1] if lines else 'no output'}")
-        report = report or {}
+        report = {}
     provenance = report.get("provenance", {})
     if not problems:
         expected = {
@@ -255,7 +263,7 @@ def draw(args, shapes: list, target: Path) -> None:
     source = target.with_suffix(".json")
     source.write_text(json.dumps(params))
     subprocess.run(
-        [args.klt, "draw", "--params", str(source), "--cell-name", TOP, "-o", str(target), "--format", "json"],
+        [*args.klt, "draw", "--params", str(source), "--cell-name", TOP, "-o", str(target), "--format", "json"],
         check=True, capture_output=True,
     )
 
@@ -266,7 +274,10 @@ def run_control(args, pin: dict, name: str) -> dict:
     with tempfile.TemporaryDirectory(prefix="drc-native-control-") as scratch:
         for side in ("fault", "clean"):
             gds = Path(scratch) / f"{side}.gds"
-            draw(args, control[side], gds)
+            try:
+                draw(args, control[side], gds)
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise ValueError(f"draw {side}: {exc}") from exc
             run = run_deck(args, pin, name, gds)
             hits = [m for m in run["markers"] if m["rule"] == control["rule"]]
             sides[side] = {
@@ -277,40 +288,67 @@ def run_control(args, pin: dict, name: str) -> dict:
                 "target_bboxes_um": [m["bbox_um"] for m in hits],
                 "problems": run["problems"],
             }
-    fault, clean = sides["fault"], sides["clean"]
-    passed = (
-        not fault["problems"] and not clean["problems"] and clean["rule_executed"]
-        and clean["target_markers"] == 0
-        and any(overlaps(b, control["expect_um"]) for b in fault["target_bboxes_um"])
+    result = {k: control[k] for k in ("rule", "planted_fault", "expect_um")} | sides
+    result["passed"] = control_passed(name, result)
+    return result
+
+
+def control_passed(name: str, result: dict) -> bool:
+    control = CONTROLS[name]
+    if result["rule"] != control["rule"] or result["expect_um"] != control["expect_um"]:
+        return False
+    for side in ("fault", "clean"):
+        observed = result[side]
+        if observed["problems"] or not observed["rule_executed"]:
+            return False
+        boxes = observed.get("target_bboxes_um")
+        if not isinstance(boxes, list) or observed.get("target_markers") != len(boxes):
+            return False
+    return result["clean"]["target_markers"] == 0 and any(
+        overlaps(box, control["expect_um"]) for box in result["fault"]["target_bboxes_um"]
     )
-    return {k: control[k] for k in ("rule", "planted_fault", "expect_um")} | sides | {"passed": passed}
 
 
 def layer_counts(main_log: str) -> dict[str, int]:
     return {name: int(n) for name, n in re.findall(r": (\S+) has (\d+) polygons", main_log)}
 
 
-def deck_record(pin: dict, name: str, run: dict, control: dict, layers: dict, args) -> dict:
-    report, deck = run["report"], pin["decks"][name]
-    problems = list(run["problems"])
-    if not control["passed"]:
-        problems.append("planted-violation control did not pass")
-    counts = report.get("rule_counts", {})
-    declared = set(report.get("coverage", {}).get("rule_categories", []))
-    logged = re.findall(r"Executing rule (\S+)", run["log"]) if name == "main" else re.findall(
-        r"(?m)^Rule (\S+): \d+ error", run["log"])
-    executed = executed_rules(name, run["log"])
-    rules = classify(set(logged), declared, executed, counts, layers) if not run["problems"] else {}
-    provenance = report.get("provenance", {})
+def loaded_files(pin: dict, name: str) -> dict:
+    deck = pin["decks"][name]
     loaded = dict(pin["pdk"]["files"])
     if name == "maximal":  # a single self-contained file
         loaded = {deck["file"]: loaded[deck["file"]]}
     else:
         loaded.pop(pin["decks"]["maximal"]["file"])
-    statuses = [r["status"] for r in rules.values()]
-    attribution = {key: 0 for key in ("standard_cell_library", "router_or_pdn", "fill", "unresolved")}
-    for marker in run["markers"]:
-        attribution[marker["attribution"]] += 1
+    return loaded
+
+
+def summary(rules: dict) -> dict:
+    statuses = Counter(r["status"] for r in rules.values())
+    return {s: statuses[s] for s in ("zero_markers", "markers", "inapplicable", "no_execution_evidence")}
+
+
+def attribution(markers: list) -> dict:
+    counts = Counter(attribute(marker["cell"]) for marker in markers)
+    return {key: counts[key] for key in ("standard_cell_library", "router_or_pdn", "fill", "unresolved")}
+
+
+def deck_record(pin: dict, name: str, run: dict, control: dict, layers: dict) -> dict:
+    report, deck = run["report"], pin["decks"][name]
+    problems = []
+    if not control["passed"]:
+        problems.append("planted-violation control did not pass")
+        for side in ("fault", "clean"):
+            problems.extend(f"{side}: {problem}" for problem in control[side]["problems"])
+    counts = report.get("rule_counts", {})
+    declared = set(report.get("coverage", {}).get("rule_categories", []))
+    logged = re.findall(r"Executing rule (\S+)", run["log"]) if name == "main" else re.findall(
+        r"(?m)^Rule (\S+): \d+ error", run["log"])
+    executed = executed_rules(name, run["log"])
+    rules = classify(set(logged), declared, executed, counts, layers)
+    if not rules:
+        problems.append("classification: no rules in report or log")
+    provenance = report.get("provenance", {})
     return {
         "schema": SCHEMA,
         "deck": name,
@@ -319,7 +357,7 @@ def deck_record(pin: dict, name: str, run: dict, control: dict, layers: dict, ar
         "input": {"path": GDS, "sha256": sha256(ROOT / GDS), "top": TOP},
         "pdk": {"name": pin["pdk"]["name"], "release": pin["pdk"]["release"], "commit": pin["pdk"]["commit"]},
         "deck_file": deck["file"],
-        "loaded_files_sha256": loaded,
+        "loaded_files_sha256": loaded_files(pin, name),
         "klt_deck_tree": provenance.get("deck", {}).get("tree"),
         "switches": provenance.get("deck", {}).get("options", deck["vars"]),
         "klayout_version": provenance.get("klayout_version"),
@@ -328,8 +366,8 @@ def deck_record(pin: dict, name: str, run: dict, control: dict, layers: dict, ar
         "exit_code": run["exit_code"],
         "violation_count": report.get("violation_count"),
         "rule_counts": counts,
-        "summary": {s: statuses.count(s) for s in ("zero_markers", "markers", "inapplicable", "no_execution_evidence")},
-        "attribution": attribution,
+        "summary": summary(rules),
+        "attribution": attribution(run["markers"]),
         "markers": run["markers"],
         "rules": rules,
         "control": control,
@@ -347,29 +385,49 @@ def record_problems(root: Path = ROOT) -> list[str]:
             problems.append(f"{name}: no record")
             continue
         record = json.loads(path.read_text())
-        counted = sum(record["rule_counts"].values())
+        if not record.get("completed") or record.get("problems"):
+            problems.append(f"{name}: run failed or partial")
+            continue
+        counts = Counter(marker["rule"] for marker in record["markers"])
+        rules = record["rules"]
         checks = {
-            "run failed or partial": record["completed"] and not record["problems"],
             "record is for another GDS": record["input"]["sha256"] == sha256(root / GDS),
             "PDK commit is not the pinned one": record["pdk"]["commit"] == pin["pdk"]["commit"],
-            "deck hashes differ from the pin": bool(record["loaded_files_sha256"]) and all(
-                pin["pdk"]["files"].get(k) == v for k, v in record["loaded_files_sha256"].items()
-            ) and deck["file"] in record["loaded_files_sha256"],
+            "deck hashes differ from the pin": record["loaded_files_sha256"] == loaded_files(pin, name),
             "switches differ from the pin": record["switches"] == deck["vars"],
             "KLayout version differs from the pin": record["klayout_version"] == pin["klayout_version"],
-            "marker counts do not reconcile": counted == record["violation_count"]
-            == len(record["markers"]) == sum(record["attribution"].values()),
-            "no rules classified": bool(record["rules"]),
-            "control did not pass": record["control"]["passed"],
+            "marker counts do not reconcile": (
+                len(record["markers"]) == record["violation_count"]
+                and dict(counts) == record["rule_counts"]
+                and counts.keys() <= rules.keys()
+                and all(
+                    row["markers"] == counts[rule] and (row["status"] == "markers") == bool(counts[rule])
+                    for rule, row in rules.items()
+                )
+            ),
+            "attribution differs from markers": (
+                record["attribution"] == attribution(record["markers"])
+                and all(m["attribution"] == attribute(m["cell"]) for m in record["markers"])
+            ),
+            "no rules classified": bool(rules),
+            "summary differs from rules": record["summary"] == summary(rules)
+            and sum(record["summary"].values()) == len(rules),
+            "control did not pass": record["control"]["passed"] and control_passed(name, record["control"]),
         }
         problems += [f"{name}: {what}" for what, ok in checks.items() if not ok]
     return problems
 
 
+def write_failure(path: Path, name: str, problems: list[str]) -> dict:
+    record = {"schema": SCHEMA, "deck": name, "completed": False, "problems": problems}
+    path.write_text(json.dumps(record, indent=1) + "\n")
+    return record
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pdk-dir", help="ihp-sg13g2 directory (default: $SG13G2_PDK_PATH, else $PDK_ROOT/ihp-sg13g2)")
-    parser.add_argument("--klt", default="klt")
+    parser.add_argument("--klt", help="override the repository-pinned klt with this executable")
     parser.add_argument("--out", type=Path, default=OUT, help="where to write the records")
     parser.add_argument("--check", action="store_true", help="judge the committed records; run no tools")
     args = parser.parse_args(argv)
@@ -383,23 +441,49 @@ def main(argv: list[str] | None = None) -> int:
     if not directory:
         parser.error("no PDK: pass --pdk-dir or set SG13G2_PDK_PATH")
     args.pdk_dir = Path(directory).resolve()
+    if args.klt:
+        args.klt = [args.klt]
+    else:
+        install = json.loads((ROOT / "layout/toolchain.json").read_text())["klt_install"]
+        args.klt = ["uvx", "--from", install, "klt"]
     pin = load_pin()
+    args.out.mkdir(parents=True, exist_ok=True)
+    paths = {name: args.out / f"{name}.json" for name in ("main", "maximal")}
+    # Invalidate both previous successes before launching either deck.
+    for name, path in paths.items():
+        write_failure(path, name, ["attempt started, deck pending"])
     problems = pdk_problems(args.pdk_dir, pin)
     if problems:
+        for name, path in paths.items():
+            write_failure(path, name, [f"PDK: {problem}" for problem in problems])
         print("\n".join(problems), file=sys.stderr)
         return 1
-    runs = {name: run_deck(args, pin, name, ROOT / GDS) for name in pin["decks"]}
-    layers = layer_counts(runs["main"]["log"])
-    args.out.mkdir(parents=True, exist_ok=True)
+    layers = {}
     failed = False
-    for name, run in runs.items():
-        record = deck_record(pin, name, run, run_control(args, pin, name), layers, args)
-        (args.out / f"{name}.json").write_text(json.dumps(record, indent=1) + "\n")
+    # The maximal deck shares the main deck's input layer inventory.
+    for name, path in paths.items():
+        stage = "routed layout"
+        try:
+            run = run_deck(args, pin, name, ROOT / GDS)
+            if run["problems"]:
+                raise ValueError("; ".join(run["problems"]))
+            if name == "main":
+                layers = layer_counts(run["log"])
+            stage = "control"
+            control = run_control(args, pin, name)
+            stage = "classification"
+            if not layers:
+                raise ValueError("main deck layer counts unavailable")
+            record = deck_record(pin, name, run, control, layers)
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            record = write_failure(path, name, [f"{stage}: {exc}"])
+        else:
+            path.write_text(json.dumps(record, indent=1) + "\n")
+            print(f"{name}: completed={record['completed']} markers={record['violation_count']} "
+                  f"{record['summary']} control={record['control']['passed']}")
         failed |= not record["completed"]
-        print(f"{name}: completed={record['completed']} markers={record['violation_count']} "
-              f"{record['summary']} control={record['control']['passed']}")
         for problem in record["problems"]:
-            print(f"  {problem}", file=sys.stderr)
+            print(f"{name}: {problem}", file=sys.stderr)
     return 1 if failed else 0
 
 
