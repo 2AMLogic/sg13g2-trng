@@ -466,9 +466,10 @@ layout fails the freshness test.
 
 **Limits.**
 
-- **Timing** has no input or output arrival budget (59 unconstrained
-  endpoints, as before layout), no clock uncertainty and no derate, so the
-  slacks cover register-to-register paths only.
+- **Timing** in `par/sta.json` has no input or output arrival budget (59
+  unconstrained endpoints, as before layout), so its slacks cover
+  register-to-register paths only. The boundary is timed separately, under
+  "Input and output timing" below. Neither has clock uncertainty or derate.
 - **DRC** is klt's curated deck, not IHP's signoff deck. `par/drc.json`
   `coverage` lists 8 skipped rules (MIM, nActiv), the unchecked and
   unmodelled rules, and no density rules. It also carries one implant
@@ -487,6 +488,105 @@ layout fails the freshness test.
   3, 4 and 11 of the signoff manifest, each on its own terms and within the
   limits above ([`signoff/README.md`](../signoff/README.md)), and it
   changes no spec row's status.
+
+## Input and output timing of the routed block (issue #128)
+
+```sh
+python3 flow/par/io_timing.py           # ~10 min; rewrites par/io/
+python3 flow/par/io_timing.py --check   # no tools; CI runs this
+```
+
+`klt sta` at the pin, on the unchanged `par/route/` DEF and SPEF, propagated
+125 ns `clk`, the input slew and output load of `par/sta.json`. The RTL, the
+layout and `par/sta.json` are not touched. Each run's request
+(`par/io/request-<run>.json`, the applied constraints) and response
+(`par/io/<run>.json`: per-port worst setup and hold paths, violating
+endpoints, `constraint_completeness`, SPEF annotation, deck hashes) are
+committed; `par/io/summary.json` binds them by SHA-256 and holds every number
+below. Replay one run with
+`klt sta flow/par/io/request-<run>.json --format json`. SPEF annotation is
+complete (997 of 997 design nets) in every corner of every run.
+
+**Coverage, all 65 port bits.**
+
+| Class | Ports | Treatment |
+|---|---|---|
+| clock | `clk` | defines the timing reference |
+| asynchronous | `rst_n` | `false_path_from`: it drives only flop `RESET_B` pins and has no specified relation to `clk`, so **recovery and removal are unchecked** |
+| synchronous host inputs | `enable`, `clear_fault`, `test_req`, `data_ready` | min and max arrival |
+| synchronous partition inputs | `raw_in`, `ring_in[2:0]` | min and max arrival. Each feeds a two-flop synchronizer, which tolerates a violation; they are timed because the sample taken on an edge is otherwise undefined |
+| outputs (55) | `raw_bit`, `raw_valid`, `data[31:0]`, `data_valid`, `fault`, `fault_src[2:0]`, `trip_count[15:0]` | min and max delay budget |
+
+The checker refuses a record in which the netlist's ports differ from this
+list or any synchronous port lacks a setup or a hold path. With the budgets
+applied, `constraint_completeness` is `complete`: 0 unconstrained endpoints
+and 0 unclocked registers.
+
+**Assumed budgets** (`spec/target-spec.md` states loads and slew but no
+arrival time, so every number here is an assumption, fixed before the run):
+
+| Budget | Value | Rationale |
+|---|---|---|
+| input min arrival | 1.0 ns | a same-edge launch takes at least this long to reach the pin |
+| input max arrival | 75 ns | 60 % of the period: a falling-edge launch (62.5 ns) plus 12.5 ns |
+| output external setup (`output_delays.max_ns`) | 37.5 ns | 30 % for the receiver; the block has until 87.5 ns, which leaves room for input-to-output paths |
+| output earliest change (`min_ns`) | 0 ns | a same-edge receiver with no hold need and no skew |
+
+**Results with the assumed budgets: no failing budget.**
+
+| Corner | Internal only: setup / hold WNS (ns) | With I/O: setup / hold WNS (ns) | Setup / hold violations |
+|---|---|---|---|
+| `typ_1p20V_25C` | 120.653 / 0.189 | 11.125 / 0.189 | 0 / 0 |
+| `slow_1p08V_125C` | 118.150 / 0.297 | 10.418 / 0.297 | 0 / 0 |
+| `fast_1p32V_m40C` | 122.127 / 0.126 | 11.578 / 0.126 | 0 / 0 |
+
+The with-I/O setup WNS is `enable → data_valid` at every corner; the hold WNS
+is the same internal path as before.
+
+**Limits, derived without the budgets.** The `probe-in` run applies arrival 0
+to every synchronous input and leaves the outputs free, so each input's worst
+path ends at a register. Slack moves one for one with arrival, so the latest
+safe arrival is the setup slack and the earliest safe change is minus the
+hold slack (negative: it may change that long *before* the edge).
+
+| Corner | Earliest safe change (ns) | Limiting path | Latest safe arrival (ns) | Limiting path |
+|---|---|---|---|---|
+| `typ_1p20V_25C` | 0.01560 | `raw_in → _842_/D` | 122.46815 | `enable → u_conditioner/_685_/D` |
+| `slow_1p08V_125C` | **0.07507** | `raw_in → _842_/D` | **121.10704** | `enable → u_conditioner/_685_/D` |
+| `fast_1p32V_m40C` | 0.00308 | `raw_in → _842_/D` | 123.32498 | `enable → u_conditioner/_685_/D` |
+
+Evidence for the two bounds: `edge-inside` applies them 0.01 ns inside and
+has no violation at any corner; `edge-outside` applies them 0.01 ns beyond
+and violates at the slow corner (hold: `raw_in` and `ring_in[*]`; setup: five
+conditioner registers from `enable`). Its `worst_setup_path.stages` gives the
+limiting setup path cell by cell. Per-port limits are in `summary.json`
+(`register_limits`).
+
+Input-to-output paths are found one input at a time (`thru-<port>`) and listed
+with their min and max delay in `summary.json` (`input_to_output`); the
+clock-to-output window of every output bit is in `clock_to_output`
+(`probe-out`). The host requirement and the output windows are stated in
+[`rtl/README.md`](../rtl/README.md), "I/O timing of the routed digital
+partition".
+
+**The fast-corner control, and the bench's 0.16 ns.** `control` is the budget
+run at the fast corner with every input min arrival at 0. It **violates
+hold** on four endpoints: `raw_in`, `ring_in[0]`, `ring_in[1]` and
+`ring_in[2]` into their first synchronizer flops, by 0.00267 to 0.00308 ns.
+`raw_in → _842_/D` is a single wire with 0 ns delay. In the fast SDF the
+clock reaches `_842_/CLK` through three buffers in 0.155 ns (min; 0.161 max),
+and the flop's library hold time there is -0.160 ns, so the two almost cancel
+and the data may change from about 0.003 ns. The delay-annotated simulation
+applies no timing check: it takes whatever is on `D` when `CLK` arrives, so
+its threshold is the clock arrival alone, which is the "less than 0.16 ns"
+the bench saw. The two agree; the simulation shows where the capture edge is,
+and only the timing run adds the flop's hold time.
+
+**Not covered.** `rst_n` recovery and removal; clock uncertainty, jitter,
+derate and any margin (the limits are the zero-slack points); input slews
+other than 0.75 ns and loads other than 50 fF; an integrator's clock tree
+skew between the driver, this block and the receiver; any other route or
+parameter set. Nothing here ratifies a spec row.
 
 ## Delay-annotated simulation of the routed netlist (issue #113, T1 item 7)
 
@@ -538,9 +638,9 @@ cycle count on the falling edge. Advancing them on the rising edge is a race
 against the routed clock tree: at the fast corner, with the fed values changing
 less than 0.16 ns after the edge, a flop can see the next value before its
 clock arrives, and the long stream's words differ from the model's. This is a
-property of the stimulus, but it is also an input requirement of the routed
-block: a synchronous host input must not change right at the clock edge. The
-timing run carries no input arrival budget, so it does not check this.
+property of the stimulus. The input requirement of the routed block is
+derived from the timing run instead, under "Input and output timing" below,
+which also relates it to the 0.16 ns seen here.
 
 A trial before this bench reported `fault` X at the fast corner. That trial's
 bench was not committed and the X was **not reproduced**: feed delays swept
