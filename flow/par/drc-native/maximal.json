@@ -2030,7 +2030,8 @@
      15.0
     ]
    ],
-   "problems": []
+   "problems": [],
+   "logged_target_markers": 1
   },
   "clean": {
    "shapes": [
@@ -2111,8 +2112,10 @@
    "rule_executed": true,
    "target_markers": 0,
    "target_bboxes_um": [],
-   "problems": []
+   "problems": [],
+   "logged_target_markers": 0
   },
   "passed": true
- }
+ },
+ "logged_rule_counts": {}
 }

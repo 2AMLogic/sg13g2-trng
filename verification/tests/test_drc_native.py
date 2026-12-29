@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,6 +40,10 @@ class CommittedRecordTests(unittest.TestCase):
             ("control did not pass", lambda r: r["control"]["fault"].update(target_markers=0, target_bboxes_um=[])),
             ("control did not pass", lambda r: r["control"]["fault"].update(target_bboxes_um=[[50, 50, 51, 51]])),
             ("control did not pass", lambda r: r["control"]["clean"].update(rule_executed=False)),
+            ("control did not pass", lambda r: r["control"]["fault"].update(shapes=r["control"]["clean"]["shapes"])),
+            ("control did not pass", lambda r: r["control"]["fault"].update(
+                gds_sha256=r["control"]["clean"]["gds_sha256"]
+            )),
             ("marker counts do not reconcile", lambda r: r["rules"]["M1.b"].update(markers=3)),
             ("marker counts do not reconcile", lambda r: r["rules"]["M1.b"].update(status="markers")),
         ]
@@ -53,6 +58,27 @@ class CommittedRecordTests(unittest.TestCase):
                 mutate(record)
                 path.write_text(json.dumps(record))
                 self.assertIn(f"main: {expected}", drc.record_problems(root))
+
+    def test_changed_fixture_recipe_invalidates_old_control(self) -> None:
+        control = drc.CONTROLS["main"]
+        fault = [control["fault"][0], ((8, 0), (1.12, 0, 2.12, 1))]
+        with patch.dict(drc.CONTROLS, main=control | {"fault": fault}):
+            self.assertIn("main: control did not pass", drc.record_problems(ROOT))
+
+    def test_check_uses_selected_output_and_repository_pin(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, patch("sys.stdout"):
+            out = Path(tmp)
+            argv = ["--check", "--out", str(out)]
+            for name in drc.DECKS:
+                shutil.copy(drc.OUT / f"{name}.json", out)
+            self.assertEqual(drc.main(argv), 0)
+            path = out / "maximal.json"
+            record = json.loads(path.read_text())
+            record["logged_rule_counts"] = {"LU.a": 1}
+            path.write_text(json.dumps(record))
+            self.assertIn("maximal: logged rule counts differ from markers", drc.record_problems(ROOT, out=out))
+            path.write_text(json.dumps({"completed": False, "problems": ["routed layout: failed"]}))
+            self.assertEqual(drc.main(argv), 1)
 
 
 class AttemptTests(unittest.TestCase):
@@ -118,6 +144,99 @@ class AttemptTests(unittest.TestCase):
                 record = json.loads((Path(tmp) / f"{deck}.json").read_text())
                 self.assertFalse(record["completed"])
                 self.assertIn("report.lyrdb", record["problems"][0])
+
+    def test_both_decks_check_one_snapshot_and_refuse_changed_source(self) -> None:
+        for replace_source in (False, True):
+            with self.subTest(replace_source=replace_source):
+                self.assert_snapshot_result(replace_source)
+
+    def assert_snapshot_result(self, replace_source: bool) -> None:
+        controls = {name: json.loads((drc.OUT / f"{name}.json").read_text())["control"] for name in drc.DECKS}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / drc.RECORDS).mkdir(parents=True)
+            shutil.copy(drc.OUT / "pin.json", root / drc.RECORDS)
+            source = root / drc.GDS
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"original routed GDS")
+            digest = drc.sha256(source)
+            out = root / "results"
+            inputs = []
+
+            def run_deck(args, pin, name, layout, layout_hash):
+                inputs.append((layout, layout_hash, drc.sha256(layout)))
+                return {"report": {"violation_count": 0}, "log": "info: nwell_drw has 1 polygons",
+                        "logged_rules": {"NBL.a": 0} if name == "maximal" else {"NBL.b": None},
+                        "markers": [], "problems": [], "exit_code": 0}
+
+            def run_control(args, pin, name):
+                self.assertEqual(drc.record_problems(root, out=out), [f"{out}: native DRC attempt is in progress"])
+                for pending in drc.DECKS:
+                    self.assertFalse(json.loads((out / f"{pending}.json").read_text())["completed"])
+                if replace_source and name == "main":
+                    replacement = source.with_suffix(".new")
+                    replacement.write_bytes(b"replacement GDS")
+                    replacement.replace(source)
+                return controls[name]
+
+            with (
+                patch.object(drc, "ROOT", root),
+                patch.object(drc, "pdk_problems", return_value=[]),
+                patch.object(drc, "run_deck", side_effect=run_deck),
+                patch.object(drc, "run_control", side_effect=run_control),
+                patch("sys.stdout"),
+            ):
+                self.assertEqual(drc.main(["--out", str(out), "--pdk-dir", tmp, "--klt", "klt"]), int(replace_source))
+            self.assertEqual(len(inputs), 2)
+            self.assertEqual(inputs[0], inputs[1])
+            snapshot, reported_hash, actual_hash = inputs[0]
+            self.assertNotEqual(snapshot, source)
+            self.assertEqual((reported_hash, actual_hash), (digest, digest))
+            for name in drc.DECKS:
+                record = json.loads((out / f"{name}.json").read_text())
+                self.assertEqual(record["completed"], not replace_source)
+                if replace_source:
+                    self.assertIn("source GDS changed during DRC", record["problems"][0])
+                else:
+                    self.assertEqual(record["input"]["sha256"], digest)
+
+    def test_maximal_report_reconciles_repeated_log_entries(self) -> None:
+        pin = drc.load_pin()
+        deck = pin["decks"]["maximal"]
+        layout = ROOT / drc.GDS
+        digest = drc.sha256(layout)
+        marker = "<item><category>'LU.a'</category><cell>trng_digital</cell></item>"
+
+        def simulate(command, **kwargs):
+            scratch = Path(command[command.index("--keep-deck-artifacts") + 1])
+            (scratch / "deck-stdout.log").write_text(
+                "Rule LU.a: 1 error(s)\nRule LU.a: 1 error(s)\nRule LU.a: 0 error(s)\ncompleted in 1 seconds\n"
+            )
+            (scratch / "report.lyrdb").write_text(
+                f"<report-database><items>{marker * item_count}</items></report-database>"
+            )
+            report = {
+                "violation_count": item_count,
+                "provenance": {
+                    "input": {"content_hash": "sha256:" + digest},
+                    "deck": {"content_hash": "sha256:" + pin["pdk"]["files"][deck["file"]]},
+                    "klayout_version": pin["klayout_version"],
+                },
+            }
+            return subprocess.CompletedProcess(command, 0, json.dumps(report), "")
+
+        args = SimpleNamespace(klt=["klt"], pdk_dir=Path("/fake-pdk"))
+        with patch.object(subprocess, "run", side_effect=simulate):
+            for item_count in (0, 1, 2):
+                with self.subTest(item_count=item_count):
+                    run = drc.run_deck(args, pin, "maximal", layout, digest)
+                    self.assertEqual(run["logged_rules"], {"LU.a": 2})
+                    if item_count == 2:
+                        self.assertEqual(run["problems"], [])
+                    else:
+                        self.assertEqual(run["problems"], [
+                            f"LU.a: deck log counts 2, report database has {item_count} items"
+                        ])
 
 
 class ClassificationTests(unittest.TestCase):

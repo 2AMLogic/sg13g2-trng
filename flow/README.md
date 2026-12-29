@@ -513,7 +513,9 @@ git -C IHP-Open-PDK sparse-checkout set ihp-sg13g2/libs.tech/klayout
 The runner invokes `uvx --from <klt_install> klt` for both drawing and DRC.
 The install URL in `layout/toolchain.json` selects commit
 `7e828bd942921e45841a7eec6bd02011212700d8`. Use `--klt /path/to/klt` to
-supply an explicit executable. The tool-free check reads the committed records.
+supply an explicit executable. Use `--out DIR` to write to a different
+directory and `--check --out DIR` to validate those results against the
+repository pin and routed GDS.
 
 The command refuses a PDK whose deck files, includes or rule data differ from
 `par/drc-native/pin.json`. The pin, the provenance checks and the fault/twin
@@ -526,9 +528,13 @@ the top-cell name `trng_digital`.
 **Records.** `par/drc-native/main.json` and `maximal.json` hold the input hash,
 PDK release and commit, hashes of every file the deck loads, KLayout and klt
 versions, switches, per-rule status and marker counts, each marker (rule, cell,
-cell-local bounding box, shapes, attribution) and the control. A failed or
-partial run has `completed: false` and lists `problems`. `klt` itself reports
-these runs as `coverage_unknown`.
+cell-local bounding box, shapes, attribution) and the control. Both decks use
+the same GDS snapshot. If the source GDS changes before publication, both
+records fail. The maximal deck also reports counts in its log. The runner
+sums repeated entries and checks those counts against the report database for
+the block and each control fixture. A failed or partial run has
+`completed: false` and lists `problems`. `klt` reports these runs as
+`coverage_unknown`.
 
 **Result** (2026-12-29, KLayout 0.30.12, klt `0.10.6.dev12+g7e828bd94292`).
 

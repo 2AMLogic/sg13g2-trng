@@ -20,22 +20,27 @@ then exits 1. Markers are not a failure of the command: they are the result.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
 from collections import Counter
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "flow/par/drc-native"
+RECORDS = "flow/par/drc-native"
+OUT = ROOT / RECORDS
 GDS = "flow/par/route/trng_digital.gds"
 TOP = "trng_digital"
 SCHEMA = "sg13g2-trng/native-drc/1"
+DECKS = ("main", "maximal")
 
 # A fault and its twin per deck. ``expect_um`` is where the marker must be.
 CONTROLS = {
@@ -116,10 +121,16 @@ def inapplicable_layers(rule: str, layers: dict[str, int]) -> list[str] | None:
     return None
 
 
-def executed_rules(deck: str, log: str) -> set[str]:
-    """Lower-cased names of the rules the deck's log says it ran."""
-    pattern = r"Executing rule (\S+)" if deck == "main" else r"(?m)^Rule (\S+): \d+ error"
-    return {name.lower() for name in re.findall(pattern, log)}
+def logged_rules(deck: str, log: str) -> dict[str, int | None]:
+    """Rules the deck logged, with counts when the deck supplies them."""
+    if deck == "main":
+        return dict.fromkeys(re.findall(r"Executing rule (\S+)", log))
+    counts = Counter()
+    # Each maximal-deck output call logs its hierarchical item count. Several
+    # calls can append items to the same report category.
+    for name, count in re.findall(r"(?m)^Rule (\S+): (\d+) error\(s\)$", log):
+        counts[name] += int(count)
+    return dict(counts)
 
 
 def classify(rules: set[str], declared: set[str], executed: set[str], counts: dict, layers: dict) -> dict:
@@ -187,8 +198,8 @@ def overlaps(a: list | None, b: list) -> bool:
     return bool(a) and len(a) == 4 and a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
 
 
-def load_pin() -> dict:
-    return json.loads((OUT / "pin.json").read_text())
+def load_pin(root: Path = ROOT) -> dict:
+    return json.loads((root / RECORDS / "pin.json").read_text())
 
 
 def pdk_problems(pdk: Path, pin: dict) -> list[str]:
@@ -207,7 +218,7 @@ def pdk_problems(pdk: Path, pin: dict) -> list[str]:
     return problems
 
 
-def run_deck(args, pin: dict, name: str, layout: Path) -> dict:
+def run_deck(args, pin: dict, name: str, layout: Path, layout_hash: str) -> dict:
     """``klt drc --engine klayout`` on one layout; returns report, log, markers, problems."""
     deck = pin["decks"][name]
     path = args.pdk_dir / deck["file"]
@@ -237,10 +248,11 @@ def run_deck(args, pin: dict, name: str, layout: Path) -> dict:
         problems.append(f"klt exited {run.returncode}: {lines[-1] if lines else 'no output'}")
         report = {}
     provenance = report.get("provenance", {})
+    logged = logged_rules(name, log)
     if not problems:
         expected = {
             "deck": "sha256:" + pin["pdk"]["files"][deck["file"]],
-            "input": "sha256:" + sha256(layout),
+            "input": "sha256:" + layout_hash,
             "klayout_version": pin["klayout_version"],
         }
         got = {
@@ -253,13 +265,26 @@ def run_deck(args, pin: dict, name: str, layout: Path) -> dict:
             problems.append("klt tolerated deck errors: partial run")
         if not re.search(r"completed in [\d.]+ seconds", log):
             problems.append("deck log has no completion line: partial run")
+        if not logged:
+            problems.append("deck log has no rule results: partial run")
         if len(items) != report.get("violation_count"):
             problems.append(f"report database has {len(items)} items, klt counts {report.get('violation_count')}")
-    return {"report": report, "log": log, "markers": items, "problems": problems, "exit_code": run.returncode}
+        if name == "maximal":
+            observed = Counter(marker["rule"] for marker in items)
+            for rule in sorted(logged.keys() | observed.keys()):
+                count = logged.get(rule, 0)
+                if observed[rule] != count:
+                    problems.append(f"{rule}: deck log counts {count}, report database has {observed[rule]} items")
+    return {"report": report, "log": log, "logged_rules": logged, "markers": items,
+            "problems": problems, "exit_code": run.returncode}
+
+
+def fixture_shapes(recipe: list) -> list[dict]:
+    return [{"layer": list(layer), "rect_um": list(rect)} for layer, rect in recipe]
 
 
 def draw(args, shapes: list, target: Path) -> None:
-    params = {"dbu_um": 0.001, "shapes": [{"layer": list(l), "rect_um": list(r)} for l, r in shapes]}
+    params = {"dbu_um": 0.001, "shapes": shapes}
     source = target.with_suffix(".json")
     source.write_text(json.dumps(params))
     subprocess.run(
@@ -274,20 +299,25 @@ def run_control(args, pin: dict, name: str) -> dict:
     with tempfile.TemporaryDirectory(prefix="drc-native-control-") as scratch:
         for side in ("fault", "clean"):
             gds = Path(scratch) / f"{side}.gds"
+            shapes = fixture_shapes(control[side])
             try:
-                draw(args, control[side], gds)
+                draw(args, shapes, gds)
             except (OSError, subprocess.SubprocessError) as exc:
                 raise ValueError(f"draw {side}: {exc}") from exc
-            run = run_deck(args, pin, name, gds)
+            digest = sha256(gds)
+            run = run_deck(args, pin, name, gds, digest)
+            logged = {rule.lower(): count for rule, count in run["logged_rules"].items()}
             hits = [m for m in run["markers"] if m["rule"] == control["rule"]]
             sides[side] = {
-                "shapes": [{"layer": list(l), "rect_um": list(r)} for l, r in control[side]],
-                "gds_sha256": sha256(gds),
-                "rule_executed": control["rule"].lower() in executed_rules(name, run["log"]),
+                "shapes": shapes,
+                "gds_sha256": digest,
+                "rule_executed": control["rule"].lower() in logged,
                 "target_markers": len(hits),
                 "target_bboxes_um": [m["bbox_um"] for m in hits],
                 "problems": run["problems"],
             }
+            if name == "maximal":
+                sides[side]["logged_target_markers"] = logged.get(control["rule"].lower())
     result = {k: control[k] for k in ("rule", "planted_fault", "expect_um")} | sides
     result["passed"] = control_passed(name, result)
     return result
@@ -295,17 +325,24 @@ def run_control(args, pin: dict, name: str) -> dict:
 
 def control_passed(name: str, result: dict) -> bool:
     control = CONTROLS[name]
-    if result["rule"] != control["rule"] or result["expect_um"] != control["expect_um"]:
+    if any(result[key] != control[key] for key in ("rule", "planted_fault", "expect_um")):
+        return False
+    fault, clean = result["fault"], result["clean"]
+    if fault["shapes"] == clean["shapes"] or fault["gds_sha256"] == clean["gds_sha256"]:
         return False
     for side in ("fault", "clean"):
         observed = result[side]
+        if observed["shapes"] != fixture_shapes(control[side]):
+            return False
         if observed["problems"] or not observed["rule_executed"]:
             return False
         boxes = observed.get("target_bboxes_um")
         if not isinstance(boxes, list) or observed.get("target_markers") != len(boxes):
             return False
-    return result["clean"]["target_markers"] == 0 and any(
-        overlaps(box, control["expect_um"]) for box in result["fault"]["target_bboxes_um"]
+        if name == "maximal" and observed.get("logged_target_markers") != len(boxes):
+            return False
+    return clean["target_markers"] == 0 and any(
+        overlaps(box, control["expect_um"]) for box in fault["target_bboxes_um"]
     )
 
 
@@ -333,7 +370,7 @@ def attribution(markers: list) -> dict:
     return {key: counts[key] for key in ("standard_cell_library", "router_or_pdn", "fill", "unresolved")}
 
 
-def deck_record(pin: dict, name: str, run: dict, control: dict, layers: dict) -> dict:
+def deck_record(pin: dict, name: str, run: dict, control: dict, layers: dict, input_hash: str) -> dict:
     report, deck = run["report"], pin["decks"][name]
     problems = []
     if not control["passed"]:
@@ -342,19 +379,18 @@ def deck_record(pin: dict, name: str, run: dict, control: dict, layers: dict) ->
             problems.extend(f"{side}: {problem}" for problem in control[side]["problems"])
     counts = report.get("rule_counts", {})
     declared = set(report.get("coverage", {}).get("rule_categories", []))
-    logged = re.findall(r"Executing rule (\S+)", run["log"]) if name == "main" else re.findall(
-        r"(?m)^Rule (\S+): \d+ error", run["log"])
-    executed = executed_rules(name, run["log"])
+    logged = run["logged_rules"]
+    executed = {rule.lower() for rule in logged}
     rules = classify(set(logged), declared, executed, counts, layers)
     if not rules:
         problems.append("classification: no rules in report or log")
     provenance = report.get("provenance", {})
-    return {
+    record = {
         "schema": SCHEMA,
         "deck": name,
         "completed": not problems,
         "problems": problems,
-        "input": {"path": GDS, "sha256": sha256(ROOT / GDS), "top": TOP},
+        "input": {"path": GDS, "sha256": input_hash, "top": TOP},
         "pdk": {"name": pin["pdk"]["name"], "release": pin["pdk"]["release"], "commit": pin["pdk"]["commit"]},
         "deck_file": deck["file"],
         "loaded_files_sha256": loaded_files(pin, name),
@@ -372,12 +408,35 @@ def deck_record(pin: dict, name: str, run: dict, control: dict, layers: dict) ->
         "rules": rules,
         "control": control,
     }
+    if name == "maximal":
+        record["logged_rule_counts"] = {rule: count for rule, count in logged.items() if count}
+    return record
 
 
-def record_problems(root: Path = ROOT) -> list[str]:
-    """Tool-free check of the committed records against the pin and the GDS."""
-    directory = root / "flow/par/drc-native"
-    pin = json.loads((directory / "pin.json").read_text())
+@contextmanager
+def record_lock(directory: Path, mode: int):
+    """Keep reads and writes of the two records on the same attempt."""
+    fd = os.open(directory, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, mode | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+
+def record_problems(root: Path = ROOT, *, out: Path | None = None) -> list[str]:
+    """Tool-free check of the selected records against the repository pin and GDS."""
+    directory = root / RECORDS if out is None else out
+    try:
+        with record_lock(directory, fcntl.LOCK_SH):
+            return check_records(directory, load_pin(root), sha256(root / GDS))
+    except BlockingIOError:
+        return [f"{directory}: native DRC attempt is in progress"]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        return [f"{directory}: records unreadable: {exc}"]
+
+
+def check_records(directory: Path, pin: dict, input_hash: str) -> list[str]:
     problems = []
     for name, deck in pin["decks"].items():
         path = directory / f"{name}.json"
@@ -391,7 +450,7 @@ def record_problems(root: Path = ROOT) -> list[str]:
         counts = Counter(marker["rule"] for marker in record["markers"])
         rules = record["rules"]
         checks = {
-            "record is for another GDS": record["input"]["sha256"] == sha256(root / GDS),
+            "record is for another GDS": record["input"]["sha256"] == input_hash,
             "PDK commit is not the pinned one": record["pdk"]["commit"] == pin["pdk"]["commit"],
             "deck hashes differ from the pin": record["loaded_files_sha256"] == loaded_files(pin, name),
             "switches differ from the pin": record["switches"] == deck["vars"],
@@ -414,25 +473,78 @@ def record_problems(root: Path = ROOT) -> list[str]:
             and sum(record["summary"].values()) == len(rules),
             "control did not pass": record["control"]["passed"] and control_passed(name, record["control"]),
         }
+        if name == "maximal":
+            checks["logged rule counts differ from markers"] = record.get("logged_rule_counts") == dict(counts)
         problems += [f"{name}: {what}" for what, ok in checks.items() if not ok]
     return problems
 
 
-def write_failure(path: Path, name: str, problems: list[str]) -> dict:
-    record = {"schema": SCHEMA, "deck": name, "completed": False, "problems": problems}
-    path.write_text(json.dumps(record, indent=1) + "\n")
-    return record
+def failed_record(name: str, problems: list[str]) -> dict:
+    return {"schema": SCHEMA, "deck": name, "completed": False, "problems": problems}
+
+
+def publish_records(out: Path, staging: Path, records: dict) -> None:
+    for name, record in records.items():
+        (staging / f"{name}.json").write_text(json.dumps(record, indent=1) + "\n")
+    for name in records:
+        (staging / f"{name}.json").replace(out / f"{name}.json")
+
+
+def collect_decks(args, pin: dict, snapshot: Path, input_hash: str) -> dict:
+    records = {}
+    layers = {}
+    # The maximal deck shares the main deck's input layer inventory.
+    for name in DECKS:
+        stage = "routed layout"
+        try:
+            run = run_deck(args, pin, name, snapshot, input_hash)
+            if run["problems"]:
+                raise ValueError("; ".join(run["problems"]))
+            if name == "main":
+                layers = layer_counts(run["log"])
+            stage = "control"
+            control = run_control(args, pin, name)
+            stage = "classification"
+            if not layers:
+                raise ValueError("main deck layer counts unavailable")
+            records[name] = deck_record(pin, name, run, control, layers, input_hash)
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            records[name] = failed_record(name, [f"{stage}: {exc}"])
+    return records
+
+
+def collect_records(args, pin: dict, staging: Path) -> dict:
+    stage = "PDK"
+    try:
+        problems = pdk_problems(args.pdk_dir, pin)
+        if problems:
+            return {name: failed_record(name, [f"PDK: {p}" for p in problems]) for name in DECKS}
+        stage = "input snapshot"
+        source = ROOT / GDS
+        snapshot = staging / source.name
+        shutil.copyfile(source, snapshot)
+        snapshot.chmod(0o400)
+        input_hash = sha256(snapshot)
+        records = collect_decks(args, pin, snapshot, input_hash)
+        stage = "input verification"
+        if sha256(snapshot) != input_hash:
+            raise ValueError("routed GDS snapshot changed during DRC")
+        if sha256(source) != input_hash:
+            raise ValueError("source GDS changed during DRC")
+    except (OSError, ValueError) as exc:
+        return {name: failed_record(name, [f"{stage}: {exc}"]) for name in DECKS}
+    return records
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pdk-dir", help="ihp-sg13g2 directory (default: $SG13G2_PDK_PATH, else $PDK_ROOT/ihp-sg13g2)")
     parser.add_argument("--klt", help="override the repository-pinned klt with this executable")
-    parser.add_argument("--out", type=Path, default=OUT, help="where to write the records")
-    parser.add_argument("--check", action="store_true", help="judge the committed records; run no tools")
+    parser.add_argument("--out", type=Path, default=OUT, help="where to write or check the records")
+    parser.add_argument("--check", action="store_true", help="validate the selected records; run no tools")
     args = parser.parse_args(argv)
     if args.check:
-        problems = record_problems()
+        problems = record_problems(ROOT, out=args.out)
         print("\n".join(problems) or "native DRC records: consistent")
         return 1 if problems else 0
     directory = args.pdk_dir or os.environ.get("SG13G2_PDK_PATH")
@@ -446,45 +558,26 @@ def main(argv: list[str] | None = None) -> int:
     else:
         install = json.loads((ROOT / "layout/toolchain.json").read_text())["klt_install"]
         args.klt = ["uvx", "--from", install, "klt"]
-    pin = load_pin()
+    pin = load_pin(ROOT)
     args.out.mkdir(parents=True, exist_ok=True)
-    paths = {name: args.out / f"{name}.json" for name in ("main", "maximal")}
-    # Invalidate both previous successes before launching either deck.
-    for name, path in paths.items():
-        write_failure(path, name, ["attempt started, deck pending"])
-    problems = pdk_problems(args.pdk_dir, pin)
-    if problems:
-        for name, path in paths.items():
-            write_failure(path, name, [f"PDK: {problem}" for problem in problems])
-        print("\n".join(problems), file=sys.stderr)
+    try:
+        with record_lock(args.out, fcntl.LOCK_EX), tempfile.TemporaryDirectory(dir=args.out) as scratch:
+            staging = Path(scratch).resolve()
+            # Invalidate both previous successes before launching either deck.
+            pending = {name: failed_record(name, ["attempt started, deck pending"]) for name in DECKS}
+            publish_records(args.out, staging, pending)
+            records = collect_records(args, pin, staging)
+            publish_records(args.out, staging, records)
+    except BlockingIOError:
+        print(f"{args.out}: native DRC attempt is in progress", file=sys.stderr)
         return 1
-    layers = {}
-    failed = False
-    # The maximal deck shares the main deck's input layer inventory.
-    for name, path in paths.items():
-        stage = "routed layout"
-        try:
-            run = run_deck(args, pin, name, ROOT / GDS)
-            if run["problems"]:
-                raise ValueError("; ".join(run["problems"]))
-            if name == "main":
-                layers = layer_counts(run["log"])
-            stage = "control"
-            control = run_control(args, pin, name)
-            stage = "classification"
-            if not layers:
-                raise ValueError("main deck layer counts unavailable")
-            record = deck_record(pin, name, run, control, layers)
-        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
-            record = write_failure(path, name, [f"{stage}: {exc}"])
-        else:
-            path.write_text(json.dumps(record, indent=1) + "\n")
+    for name, record in records.items():
+        if "summary" in record:
             print(f"{name}: completed={record['completed']} markers={record['violation_count']} "
                   f"{record['summary']} control={record['control']['passed']}")
-        failed |= not record["completed"]
         for problem in record["problems"]:
             print(f"{name}: {problem}", file=sys.stderr)
-    return 1 if failed else 0
+    return 0 if all(record["completed"] for record in records.values()) else 1
 
 
 if __name__ == "__main__":
