@@ -10,6 +10,29 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-29
+
+- **Issue #111** (closed): Signal: 200-draw sampler mismatch campaign record 20261228-090625-3af71b6 lands (park signal for #104)
+
+### 2026-12-28
+
+- **PR #123**: test(verification): import evidence helpers directly in conditioner-study tests
+- **PR #122**: Simulate the routed digital netlist with extracted delays (T1 item 7)
+- **PR #121**: feat(sim): supply-ripple record: free at 30 mV, the large-tone control does not lock; pin fleet workers to one thread
+- **PR #118**: feat(signoff): cite the routed digital layout for T1 items 2, 3, 4 and 11
+- **PR #117**: ci: attest repository hygiene for both signoff partitions
+- **PR #110**: docs(sim): record the 20-seed re-run of the sampler mismatch campaign with the widened search (#104)
+- **PR #109**: feat(sim): supply-ripple bench: does the starved ring lock to a supply tone?
+- **PR #108**: feat(bench): measure the output-stage ring candidates on both cell benches (Closes #103)
+- **PR #107**: feat(sim): the sampler mismatch search follows the window past its grid and fits its spread (#104)
+- **Issue #120** (closed): Import the evidence helpers directly in the conditioner-study tests
+- **Issue #116** (closed): Attest repository hygiene for T1 item 10
+- **Issue #114** (closed): Run the supply-ripple bench and commit its first record
+- **Issue #113** (closed): Simulate the routed digital netlist with extracted delays (T1 item 7, digital)
+- **Issue #112** (closed): Cite the routed digital layout in the signoff manifest: items 2, 3, 4 and 11 of the digital partition
+- **Issue #105** (closed): Build the supply-ripple bench that shows whether the rings lock to an injected tone
+- **Issue #103** (closed): Run the measurements issue #79 left undone: the ring with an output stage, on both cell benches
+
 ### 2026-12-26
 
 - **PR #101**: Extract the shared sampler fixtures so the mismatch tests load independently
