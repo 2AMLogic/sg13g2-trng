@@ -200,6 +200,46 @@ class AttemptTests(unittest.TestCase):
                 else:
                     self.assertEqual(record["input"]["sha256"], digest)
 
+    def test_decks_read_a_verified_copy_of_the_pdk(self) -> None:
+        pin = drc.load_pin()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "pdk"
+            files = {}
+            for deck in pin["decks"].values():
+                path = source / deck["file"]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(deck["file"])
+                files[deck["file"]] = drc.sha256(path)
+            rule_data = "libs.tech/klayout/tech/drc/rule_decks/sg13g2_tech_default.json"
+            (source / rule_data).write_text("original")
+            files[rule_data] = drc.sha256(source / rule_data)
+            fake = pin | {"pdk": pin["pdk"] | {"files": files}}
+            gds = root / drc.GDS
+            gds.parent.mkdir(parents=True)
+            gds.write_bytes(b"GDS")
+            seen = []
+
+            def collect_decks(args, pin, snapshot, input_hash):
+                (source / rule_data).write_text("changed after verification")
+                seen.append((args.pdk_dir, drc.sha256(args.pdk_dir / rule_data)))
+                return {}
+
+            staging = root / "staging"
+            staging.mkdir()
+            args = SimpleNamespace(klt=["klt"], pdk_dir=source)
+            with patch.object(drc, "ROOT", root), patch.object(drc, "collect_decks", side_effect=collect_decks):
+                self.assertEqual(drc.collect_records(args, fake, staging), {})
+                self.assertNotEqual(seen[0][0], source)
+                self.assertEqual(seen[0][1], files[rule_data])
+                # A source that already differs from the pin is refused.
+                refused = root / "refused"
+                refused.mkdir()
+                records = drc.collect_records(args, fake, refused)
+            self.assertEqual(len(seen), 1)
+            for record in records.values():
+                self.assertIn(f"PDK file differs from the pin: {rule_data}", record["problems"][0])
+
     def test_maximal_report_reconciles_repeated_log_entries(self) -> None:
         pin = drc.load_pin()
         deck = pin["decks"]["maximal"]
@@ -248,13 +288,29 @@ class ClassificationTests(unittest.TestCase):
             self.assertIsNone(drc.inapplicable_layers(rule, {"nbulay_drw": 0, "nwell_drw": 1}))
             self.assertTrue(drc.inapplicable_layers(rule, {"nbulay_drw": 0, "nwell_drw": 0}))
 
+    def test_rules_reading_other_geometry_are_not_excluded(self) -> None:
+        # Each can report a marker while the layers once cited for it are empty.
+        layers = dict.fromkeys(
+            ["polyres_drw", "res_drw", "edgeseal_drw", "edgeseal_bound", "trans_drw",
+             "passiv_drw", "dfpad_drw", "gatpoly_filler", "recog_diode", "nbulay_drw"], 0
+        )
+        for rule in ("Rppd.a", "Rhi.a", "Seal.e", "npnG2.b", "Pad.m", "GFil.i", "Sdiod.a", "nmosi.d"):
+            with self.subTest(rule):
+                self.assertIsNone(drc.inapplicable_layers(rule, layers))
+        for deck in drc.DECKS:
+            rules = json.loads((drc.OUT / f"{deck}.json").read_text())["rules"]
+            for name, row in rules.items():
+                if row["status"] == "inapplicable":
+                    layers = dict.fromkeys(row["empty_layers"], 0)
+                    self.assertEqual(drc.inapplicable_layers(name, layers), row["empty_layers"], name)
+
     def test_statuses(self) -> None:
         table = drc.classify(
-            rules={"M1.a", "M1.b", "MIM.c", "Seal.l", "X.a"},
+            rules={"M1.a", "M1.b", "MIM.c", "Sal.a", "X.a"},
             declared={"M1.a", "M1.b", "MIM.c", "Y.a"},
-            executed={"m1.a", "m1.b", "mim.c", "seal.l", "x.a"},
+            executed={"m1.a", "m1.b", "mim.c", "sal.a", "x.a"},
             counts={"M1.b": 2},
-            layers={"mim_drw": 0, "edgeseal_drw": 0, "edgeseal_bound": 0},
+            layers={"mim_drw": 0, "salblock_drw": 0},
         )
         self.assertEqual(
             {rule: entry["status"] for rule, entry in table.items()},
@@ -262,7 +318,7 @@ class ClassificationTests(unittest.TestCase):
                 "M1.a": "zero_markers",
                 "M1.b": "markers",
                 "MIM.c": "inapplicable",
-                "Seal.l": "inapplicable",
+                "Sal.a": "inapplicable",
                 "X.a": "no_execution_evidence",
                 "Y.a": "no_execution_evidence",
             },

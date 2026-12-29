@@ -518,7 +518,9 @@ directory and `--check --out DIR` to validate those results against the
 repository pin and routed GDS.
 
 The command refuses a PDK whose deck files, includes or rule data differ from
-`par/drc-native/pin.json`. The pin, the provenance checks and the fault/twin
+`par/drc-native/pin.json`. Both decks and their controls run from a read-only
+copy of the pinned files, verified after copying, so the recorded hashes are
+those of the files KLayout read. The pin, the provenance checks and the fault/twin
 design come from
 [`sg13g2-io-ring`](https://github.com/2AMLogic/sg13g2-io-ring/blob/9bae00d4c35913a830b4d331e20c3a365b30772c/layout/run_native_drc.py).
 Adapted for this block: two decks only; rules are classified from each deck's
@@ -540,8 +542,8 @@ the block and each control fixture. A failed or partial run has
 
 | Deck | Markers | Evaluated, zero markers | Inapplicable | With markers | No execution evidence |
 |---|---|---|---|---|---|
-| main | 0 | 158 | 434 | 0 | 0 |
-| maximal | 0 | 87 | 185 | 0 | 0 |
+| main | 0 | 195 | 395 | 0 | 2 |
+| maximal | 0 | 168 | 104 | 0 | 0 |
 
 There are no findings to fix, reroute or report against the library. The
 attribution of each deck's 0 markers is 0 standard-cell library, 0 router/PDN,
@@ -558,12 +560,16 @@ attribution of each deck's 0 markers is 0 standard-cell library, 0 router/PDN,
 
 - *Evaluated* means the deck logged the rule and opened its report category. A
   control exercises one rule per deck, not every rule.
-- *Inapplicable* is the runner's inference: the layers the rule family
-  constrains are empty in the block (fill, MIM, seal ring, pads, passivation,
-  slits, resistors, bipolars and others), so a zero there says nothing. The
-  family list in `drc_native.py` is coarse. Some rules counted as zero-marker
-  (for example `ThickGateOx` variants of a wider rule) may also have had no
+- *Inapplicable* is the runner's inference: every layer that the rule needs
+  in order to report a marker is empty in the block (fill, MIM, slits,
+  SalBlock, LBE and others, listed per rule id in `drc_native.py`), so a zero
+  there says nothing. Rules that read derived or other-datatype geometry
+  (pads, seal ring, resistors, bipolars, Schottky diodes, isolated NMOS) are
+  not excluded. Many rules counted as zero-marker may therefore have had no
   geometry to read.
+- *No execution evidence* (main deck): `Seal.l` is logged but opens no report
+  category, and `padc.f` has a category but no log line. Neither counts as
+  evaluated.
 - Both decks generate nBuLay from NWell and combine it with drawn nBuLay.
   The routed GDS has 0 µm² drawn and 10,854.283225 µm² after derivation in
   each deck. The runner requires both source layers to be empty to exclude

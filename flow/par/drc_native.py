@@ -69,40 +69,35 @@ CONTROLS = {
 }
 
 _METALS = [f"metal{n}" for n in range(1, 6)] + ["topmetal1", "topmetal2"]
-# Rule-name pattern -> layers (main-deck log names) the rule family constrains.
-# A rule is "inapplicable" when every one is empty in the block. Coarse on
-# purpose: a family not listed stays "zero_markers", which is not proof that
-# the block draws the geometry the rule reads.
+# Full rule id -> layers (main-deck log names). A rule is "inapplicable" when
+# every one is empty in the block. A row is allowed only where the pinned decks'
+# expression for each listed id cannot yield a marker with those layers empty.
+# Rules that read derived or other-datatype geometry (pads, seal ring, resistors,
+# bipolars, Schottky, isolated NMOS, nofill) are deliberately absent: they stay
+# "zero_markers", which is not proof that the block draws what they read.
+_SLIT_METAL = r"(M[1-5]|TM[12])"
 FAMILIES = [
-    (r"MIM\.", ["mim_drw"]),
-    (r"PWB\.", ["pwell_block"]),
+    (r"MIM\.([a-h]|gR)", ["mim_drw"]),
+    (r"PWB\.(a|b|c|e|e1|f|f1)", ["pwell_block"]),
     # Both decks OR drawn nBuLay with geometry generated from NWell.
-    (r"NBL\.", ["nbulay_drw", "nwell_drw"]),
-    (r"NBLB\.", ["nbulay_block"]),
-    (r"TGO\.", ["thickgateox_drw"]),
-    (r"AFil\.", ["activ_filler"]),
-    (r"GFil\.", ["gatpoly_filler"]),
-    *[(rf"M{n}Fil\.", [f"metal{n}_filler"]) for n in range(1, 6)],
-    (r"TM1Fil\.", ["topmetal1_filler"]),
-    (r"TM2Fil\.", ["topmetal2_filler"]),
-    (r"Pas\.", ["passiv_drw"]),
-    (r"Pad\.", ["passiv_drw", "dfpad_drw"]),
-    (r"(?i:padb)\.", ["passiv_sbump", "dfpad_sbump"]),
-    (r"(?i:padc)\.", ["passiv_pillar", "dfpad_pillar"]),
-    (r"(?i:seal)\.", ["edgeseal_drw", "edgeseal_bound"]),
-    (r"LBE\.", ["lbe_drw"]),
-    (r"Sal\.", ["salblock_drw"]),
-    (r"(Rsil|Rppd|Rhi)\.", ["polyres_drw", "res_drw"]),
-    (r"Sdiod\.", ["recog_diode"]),
-    (r"EXTB\.", ["extblock_drw"]),
-    (r"nSDB\.", ["nsd_block"]),
-    (r"(npn13G2|npnG2)", ["trans_drw"]),
-    (r"nmosi\.", ["nbulay_drw"]),
-    (r".*\.(dig|digibnd)$", ["digibnd_drw"]),
-    (r".*\.SRAM$", ["sram_drw"]),
-    (r"Slt\.(a|b|e|e1|f|g|h\d)(\.|_|$)", [f"{m}_slit" for m in _METALS]),
-    (r"Pin\.a$", ["activ_pin"]),
-    (r"Pin\.b$", ["gatpoly_pin"]),
+    (r"NBL\.[a-f]", ["nbulay_drw", "nwell_drw"]),
+    (r"NBLB\.[a-d]", ["nbulay_block"]),
+    (r"TGO\.[a-f]", ["thickgateox_drw"]),
+    (r"AFil\.(a|a1|b|c|c1|d|e|i|j)", ["activ_filler"]),
+    # GFil.g and GFil.i read other layers.
+    (r"GFil\.(a|b|c|d|e|f|j)", ["gatpoly_filler"]),
+    *[(rf"M{n}Fil\.(a1|a2|b|c|d)", [f"metal{n}_filler"]) for n in range(1, 6)],
+    *[(rf"TM{n}Fil\.(a|a1|b|c|d)", [f"topmetal{n}_filler"]) for n in (1, 2)],
+    (r"Pas\.[abc]", ["passiv_drw"]),
+    (r"LBE\.(a|b|b1|b2|c|d|f|h|e\.Passiv|e\.dfPad)", ["lbe_drw"]),
+    (r"Sal\.[a-e]", ["salblock_drw"]),
+    (r"EXTB\.[abc]", ["extblock_drw"]),
+    (r"nSDB\.(a|b|c|e)", ["nsd_block"]),
+    (r"Cnt\.c\.digibnd|NW\.f1\.digibnd|NW\.(c1|d1|e1)\.dig", ["digibnd_drw"]),
+    (r"Cnt\.c\.SRAM", ["sram_drw"]),
+    (rf"Slt\.((a|b|e|f|g)\.{_SLIT_METAL}|e1_{_SLIT_METAL}|h[1-4](\.M[1-5])?)", [f"{m}_slit" for m in _METALS]),
+    (r"Pin\.a", ["activ_pin"]),
+    (r"Pin\.b", ["gatpoly_pin"]),
 ]
 
 
@@ -114,7 +109,7 @@ def inapplicable_layers(rule: str, layers: dict[str, int]) -> list[str] | None:
     """The empty layers that make ``rule`` vacuous on this layout, else None."""
     geometry = re.fullmatch(r"(.+)_(Offgrid|Acute|Angle45|Angle90)", rule)
     wanted = [geometry[1]] if geometry else next(
-        (names for pattern, names in FAMILIES if re.match(pattern, rule)), []
+        (names for pattern, names in FAMILIES if re.fullmatch(pattern, rule)), []
     )
     if wanted and all(layers.get(name) == 0 for name in wanted):
         return wanted
@@ -513,24 +508,42 @@ def collect_decks(args, pin: dict, snapshot: Path, input_hash: str) -> dict:
     return records
 
 
+def snapshot_pdk(source: Path, pin: dict, target: Path) -> None:
+    """Copy the pinned files (those present) to ``target``, read-only, same layout."""
+    for rel in pin["pdk"]["files"]:
+        if (source / rel).is_file():
+            (target / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source / rel, target / rel)
+            (target / rel).chmod(0o400)
+
+
 def collect_records(args, pin: dict, staging: Path) -> dict:
-    stage = "PDK"
+    stage = "PDK snapshot"
     try:
-        problems = pdk_problems(args.pdk_dir, pin)
-        if problems:
-            return {name: failed_record(name, [f"PDK: {p}" for p in problems]) for name in DECKS}
-        stage = "input snapshot"
-        source = ROOT / GDS
-        snapshot = staging / source.name
-        shutil.copyfile(source, snapshot)
-        snapshot.chmod(0o400)
-        input_hash = sha256(snapshot)
-        records = collect_decks(args, pin, snapshot, input_hash)
-        stage = "input verification"
-        if sha256(snapshot) != input_hash:
-            raise ValueError("routed GDS snapshot changed during DRC")
-        if sha256(source) != input_hash:
-            raise ValueError("source GDS changed during DRC")
+        # Verify and run a copy: the source PDK may change during the run. It
+        # lives outside ``staging`` because klt reads the deck's enclosing git
+        # repository, if any, as the deck's release.
+        with tempfile.TemporaryDirectory(prefix="drc-native-pdk-") as scratch:
+            pdk = Path(scratch).resolve()
+            snapshot_pdk(args.pdk_dir, pin, pdk)
+            problems = pdk_problems(pdk, pin)
+            if problems:
+                return {name: failed_record(name, [f"PDK: {p}" for p in problems]) for name in DECKS}
+            args = argparse.Namespace(**{**vars(args), "pdk_dir": pdk})
+            stage = "input snapshot"
+            source = ROOT / GDS
+            snapshot = staging / source.name
+            shutil.copyfile(source, snapshot)
+            snapshot.chmod(0o400)
+            input_hash = sha256(snapshot)
+            records = collect_decks(args, pin, snapshot, input_hash)
+            stage = "input verification"
+            if pdk_problems(pdk, pin):
+                raise ValueError("PDK snapshot changed during DRC")
+            if sha256(snapshot) != input_hash:
+                raise ValueError("routed GDS snapshot changed during DRC")
+            if sha256(source) != input_hash:
+                raise ValueError("source GDS changed during DRC")
     except (OSError, ValueError) as exc:
         return {name: failed_record(name, [f"{stage}: {exc}"]) for name in DECKS}
     return records

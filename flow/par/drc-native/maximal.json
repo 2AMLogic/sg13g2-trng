@@ -32,9 +32,9 @@
  "violation_count": 0,
  "rule_counts": {},
  "summary": {
-  "zero_markers": 87,
+  "zero_markers": 168,
   "markers": 0,
-  "inapplicable": 185,
+  "inapplicable": 104,
   "no_execution_evidence": 0
  },
  "attribution": {
@@ -599,220 +599,112 @@
    ]
   },
   "Pad.a1": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "passiv_drw",
-    "dfpad_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Pad.aR": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "passiv_drw",
-    "dfpad_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Pad.bR": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "passiv_drw",
-    "dfpad_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Pad.d": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "passiv_drw",
-    "dfpad_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Pad.d1R": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "passiv_drw",
-    "dfpad_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Pad.dR": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "passiv_drw",
-    "dfpad_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Pad.gR": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "passiv_drw",
-    "dfpad_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Pad.jR": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "passiv_drw",
-    "dfpad_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Pad.kR": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "passiv_drw",
-    "dfpad_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Padc.d": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "passiv_pillar",
-    "dfpad_pillar"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rhi.a": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rhi.b": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rhi.c": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rhi.d": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rhi.e": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rhi.f": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rppd.a": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rppd.b": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rppd.c": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rppd.d": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rppd.e": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rsil.a": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rsil.b": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rsil.c": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rsil.d": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rsil.e": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Rsil.f": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "polyres_drw",
-    "res_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Sal.a": {
    "status": "inapplicable",
@@ -850,275 +742,140 @@
    ]
   },
   "Sdiod.a": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "recog_diode"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.a_Activ": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.a_Metal1": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.a_Metal2": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.a_Metal3": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.a_Metal4": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.a_Metal5": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.a_TopMetal1": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.a_TopMetal2": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.a_pSD": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.c": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.c1.Via1": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.c1.Via2": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.c1.Via3": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.c1.Via4": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.c2": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.c3": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.d.Cont": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.d.TopVia1": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.d.TopVia2": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.d.Via1": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.d.Via2": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.d.Via3": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.d.Via4": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.e": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.f.Activ": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.f.Metal1": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.f.Metal2": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.f.Metal3": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.f.Metal4": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.f.Metal5": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.f.TopMetal1": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.f.TopMetal2": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Seal.f.pSD": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "edgeseal_drw",
-    "edgeseal_bound"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "Slt.a.M1": {
    "status": "inapplicable",
@@ -1767,144 +1524,84 @@
    ]
   },
   "nmosi.b": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "nbulay_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "nmosi.c": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "nbulay_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "nmosi.d": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "nbulay_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "nmosi.f": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "nbulay_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "nmosi.g": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "nbulay_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npn13G2.a": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npn13G2L.a": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npn13G2L.b": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npn13G2V.a": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npn13G2V.b": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npnG2.b": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npnG2.c": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npnG2.d.NWell": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npnG2.d.N_Activ": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npnG2.d.PWell_block": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npnG2.d.nBuLay": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npnG2.d.nSD_block": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npnG2.d1": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npnG2.d2": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "npnG2.e": {
-   "status": "inapplicable",
-   "markers": 0,
-   "empty_layers": [
-    "trans_drw"
-   ]
+   "status": "zero_markers",
+   "markers": 0
   },
   "pSD.a": {
    "status": "zero_markers",
