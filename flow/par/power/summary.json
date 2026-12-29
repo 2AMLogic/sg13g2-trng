@@ -1,0 +1,1221 @@
+{
+ "schema": "trng.power_activity/1",
+ "period_ns": 125.0,
+ "deck": "typ_1p20V_25C",
+ "output_load_pf": 0.05,
+ "input_transition_ns": 0.75,
+ "stimulus": {
+  "samples": "digital_model.uniform_samples(BENCH_STREAM_SEED=29029, 4096, 3): the first 4096 samples of the digital bench's vector stream, a healthy source",
+  "sample_count": 4096,
+  "vector_sha256": "sha256:9ddb1ad9535e642793ff432fbb8e48dd25c2f1af393120816f39444eefb7cb35",
+  "data_ready": 1,
+  "stall": 0,
+  "quiescent": "enable, raw_in and ring_in held low; data_ready high; the nominal window's edges"
+ },
+ "annotation": {
+  "sdf": {
+   "path": "flow/par/route/trng_digital.slow_1p08V_125C.sdf",
+   "scope": "repo",
+   "sha256": "sha256:d10c63df0e4cbca9cf9af54f217a5fe3088988b6f8f289ef2cc0787cf21fa4a8"
+  },
+  "deck": "slow_1p08V_125C",
+  "corner": "max",
+  "annotated": true,
+  "partial": true,
+  "dropped": {
+   "iopath_cond_expression": 602,
+   "iopath_cond_unsupported": 20,
+   "timingcheck": 214,
+   "zero_delay_alias_port_interconnect": 2,
+   "zero_delay_bus_port_source_interconnect": 3,
+   "zero_delay_internal_bus_net_interconnect": 504
+  },
+  "timescale": "1ns"
+ },
+ "window": {
+  "start_edge": 1204,
+  "cycles": 2048,
+  "samples_per_cycle": 2,
+  "clock_period_ns": 125.0,
+  "start_ns": 151062.5,
+  "end_ns": 407062.5,
+  "opens_on": "the first rising edge with data_valid and data_ready high",
+  "quiescent_start_edge": 1204,
+  "handshake": {
+   "accepted_words": 16,
+   "valid_edges": 16,
+   "ready_low_edges": 0,
+   "fault_edges": 0,
+   "trip_edges": 0
+  },
+  "quiescent_handshake": {
+   "accepted_words": 0,
+   "valid_edges": 0,
+   "ready_low_edges": 0,
+   "fault_edges": 0,
+   "trip_edges": 0
+  }
+ },
+ "model": {
+  "words_in_window": [
+   4148955199,
+   3851627079,
+   3703460093,
+   1318428144,
+   3607728085,
+   1514819389,
+   3530173761,
+   2033703068,
+   2425486998,
+   3006431565,
+   730486554,
+   1234199333,
+   3209531335,
+   2449557071,
+   2192386260,
+   4190637398
+  ],
+  "logged_words": 17,
+  "match": true,
+  "first_edge": 1204
+ },
+ "outputs": {
+  "raw_bit": {
+   "toggles": 1000,
+   "duty": 0.4931640625,
+   "net": "raw_bit"
+  },
+  "raw_valid": {
+   "toggles": 0,
+   "duty": 1.0,
+   "net": "raw_valid"
+  },
+  "data[0]": {
+   "toggles": 20,
+   "duty": 0.0048828125,
+   "net": "data[0]"
+  },
+  "data[1]": {
+   "toggles": 14,
+   "duty": 0.00341796875,
+   "net": "data[1]"
+  },
+  "data[2]": {
+   "toggles": 25,
+   "duty": 0.005859375,
+   "net": "data[2]"
+  },
+  "data[3]": {
+   "toggles": 13,
+   "duty": 0.0029296875,
+   "net": "data[3]"
+  },
+  "data[4]": {
+   "toggles": 20,
+   "duty": 0.0048828125,
+   "net": "data[4]"
+  },
+  "data[5]": {
+   "toggles": 10,
+   "duty": 0.00244140625,
+   "net": "data[5]"
+  },
+  "data[6]": {
+   "toggles": 20,
+   "duty": 0.0048828125,
+   "net": "data[6]"
+  },
+  "data[7]": {
+   "toggles": 15,
+   "duty": 0.00390625,
+   "net": "data[7]"
+  },
+  "data[8]": {
+   "toggles": 18,
+   "duty": 0.00439453125,
+   "net": "data[8]"
+  },
+  "data[9]": {
+   "toggles": 17,
+   "duty": 0.00439453125,
+   "net": "data[9]"
+  },
+  "data[10]": {
+   "toggles": 18,
+   "duty": 0.00439453125,
+   "net": "data[10]"
+  },
+  "data[11]": {
+   "toggles": 21,
+   "duty": 0.0048828125,
+   "net": "data[11]"
+  },
+  "data[12]": {
+   "toggles": 11,
+   "duty": 0.0029296875,
+   "net": "data[12]"
+  },
+  "data[13]": {
+   "toggles": 10,
+   "duty": 0.00244140625,
+   "net": "data[13]"
+  },
+  "data[14]": {
+   "toggles": 15,
+   "duty": 0.00390625,
+   "net": "data[14]"
+  },
+  "data[15]": {
+   "toggles": 12,
+   "duty": 0.0029296875,
+   "net": "data[15]"
+  },
+  "data[16]": {
+   "toggles": 16,
+   "duty": 0.00390625,
+   "net": "data[16]"
+  },
+  "data[17]": {
+   "toggles": 14,
+   "duty": 0.00341796875,
+   "net": "data[17]"
+  },
+  "data[18]": {
+   "toggles": 12,
+   "duty": 0.0029296875,
+   "net": "data[18]"
+  },
+  "data[19]": {
+   "toggles": 17,
+   "duty": 0.00390625,
+   "net": "data[19]"
+  },
+  "data[20]": {
+   "toggles": 15,
+   "duty": 0.00390625,
+   "net": "data[20]"
+  },
+  "data[21]": {
+   "toggles": 11,
+   "duty": 0.0029296875,
+   "net": "data[21]"
+  },
+  "data[22]": {
+   "toggles": 9,
+   "duty": 0.001953125,
+   "net": "data[22]"
+  },
+  "data[23]": {
+   "toggles": 16,
+   "duty": 0.00390625,
+   "net": "data[23]"
+  },
+  "data[24]": {
+   "toggles": 17,
+   "duty": 0.00390625,
+   "net": "data[24]"
+  },
+  "data[25]": {
+   "toggles": 19,
+   "duty": 0.00439453125,
+   "net": "data[25]"
+  },
+  "data[26]": {
+   "toggles": 12,
+   "duty": 0.0029296875,
+   "net": "data[26]"
+  },
+  "data[27]": {
+   "toggles": 16,
+   "duty": 0.00390625,
+   "net": "data[27]"
+  },
+  "data[28]": {
+   "toggles": 21,
+   "duty": 0.0048828125,
+   "net": "data[28]"
+  },
+  "data[29]": {
+   "toggles": 13,
+   "duty": 0.0029296875,
+   "net": "data[29]"
+  },
+  "data[30]": {
+   "toggles": 19,
+   "duty": 0.00439453125,
+   "net": "data[30]"
+  },
+  "data[31]": {
+   "toggles": 22,
+   "duty": 0.00537109375,
+   "net": "data[31]"
+  },
+  "data_valid": {
+   "toggles": 32,
+   "duty": 0.0078125,
+   "net": "data_valid"
+  },
+  "fault": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "fault"
+  },
+  "fault_src[0]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "fault_src[0]"
+  },
+  "fault_src[1]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "fault_src[1]"
+  },
+  "fault_src[2]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "fault_src[2]"
+  },
+  "trip_count[0]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[0]"
+  },
+  "trip_count[1]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[1]"
+  },
+  "trip_count[2]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[2]"
+  },
+  "trip_count[3]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[3]"
+  },
+  "trip_count[4]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[4]"
+  },
+  "trip_count[5]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[5]"
+  },
+  "trip_count[6]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[6]"
+  },
+  "trip_count[7]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[7]"
+  },
+  "trip_count[8]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[8]"
+  },
+  "trip_count[9]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[9]"
+  },
+  "trip_count[10]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[10]"
+  },
+  "trip_count[11]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[11]"
+  },
+  "trip_count[12]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[12]"
+  },
+  "trip_count[13]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[13]"
+  },
+  "trip_count[14]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[14]"
+  },
+  "trip_count[15]": {
+   "toggles": 0,
+   "duty": 0.0,
+   "net": "trip_count[15]"
+  }
+ },
+ "static_outputs": [
+  "raw_valid",
+  "fault",
+  "fault_src[0]",
+  "fault_src[1]",
+  "fault_src[2]",
+  "trip_count[0]",
+  "trip_count[1]",
+  "trip_count[2]",
+  "trip_count[3]",
+  "trip_count[4]",
+  "trip_count[5]",
+  "trip_count[6]",
+  "trip_count[7]",
+  "trip_count[8]",
+  "trip_count[9]",
+  "trip_count[10]",
+  "trip_count[11]",
+  "trip_count[12]",
+  "trip_count[13]",
+  "trip_count[14]",
+  "trip_count[15]"
+ ],
+ "toggling_outputs": [
+  "raw_bit",
+  "data[0]",
+  "data[1]",
+  "data[2]",
+  "data[3]",
+  "data[4]",
+  "data[5]",
+  "data[6]",
+  "data[7]",
+  "data[8]",
+  "data[9]",
+  "data[10]",
+  "data[11]",
+  "data[12]",
+  "data[13]",
+  "data[14]",
+  "data[15]",
+  "data[16]",
+  "data[17]",
+  "data[18]",
+  "data[19]",
+  "data[20]",
+  "data[21]",
+  "data[22]",
+  "data[23]",
+  "data[24]",
+  "data[25]",
+  "data[26]",
+  "data[27]",
+  "data[28]",
+  "data[29]",
+  "data[30]",
+  "data[31]",
+  "data_valid"
+ ],
+ "nets": {
+  "eligible": 995,
+  "watched": 997,
+  "matched": 995,
+  "matching_fraction": 1.0,
+  "pins": 3464,
+  "unmatched": [],
+  "fallback": "OpenSTA's default activity: propagated from the driving instance's input pins, or the engine default at a primary input; every unmatched net is listed",
+  "not_eligible": [
+   "raw_bit",
+   "raw_valid"
+  ],
+  "clock": {
+   "nets": [
+    "clk",
+    "clknet_0_clk",
+    "clknet_2_0__leaf_clk",
+    "clknet_2_1__leaf_clk",
+    "clknet_2_2__leaf_clk",
+    "clknet_2_3__leaf_clk",
+    "clknet_leaf_0_clk",
+    "clknet_leaf_10_clk",
+    "clknet_leaf_11_clk",
+    "clknet_leaf_12_clk",
+    "clknet_leaf_13_clk",
+    "clknet_leaf_14_clk",
+    "clknet_leaf_15_clk",
+    "clknet_leaf_16_clk",
+    "clknet_leaf_17_clk",
+    "clknet_leaf_18_clk",
+    "clknet_leaf_19_clk",
+    "clknet_leaf_1_clk",
+    "clknet_leaf_20_clk",
+    "clknet_leaf_21_clk",
+    "clknet_leaf_22_clk",
+    "clknet_leaf_23_clk",
+    "clknet_leaf_24_clk",
+    "clknet_leaf_25_clk",
+    "clknet_leaf_26_clk",
+    "clknet_leaf_2_clk",
+    "clknet_leaf_3_clk",
+    "clknet_leaf_4_clk",
+    "clknet_leaf_5_clk",
+    "clknet_leaf_6_clk",
+    "clknet_leaf_7_clk",
+    "clknet_leaf_8_clk",
+    "clknet_leaf_9_clk"
+   ],
+   "simulated_toggles_per_cycle": [
+    2.0
+   ],
+   "simulated_duty": [
+    0.5
+   ],
+   "engine": "the clock definition: a per-pin override on a clock net has no effect (run clockzero)"
+  }
+ },
+ "power": {
+  "nominal": {
+   "total_mw": 0.1727,
+   "switching_mw": 0.026222699999999998,
+   "internal_mw": 0.146282,
+   "leakage_mw": 0.00024020500000000004,
+   "metrics_total_mw": 0.172744,
+   "activity_source": "pins",
+   "pin_overrides": 3464,
+   "period_ns": 125.0
+  },
+  "quiescent": {
+   "total_mw": 0.1485,
+   "switching_mw": 0.018835099999999997,
+   "internal_mw": 0.129395,
+   "leakage_mw": 0.000230892,
+   "metrics_total_mw": 0.14846099999999998,
+   "activity_source": "pins",
+   "pin_overrides": 3464,
+   "period_ns": 125.0
+  },
+  "clock2x": {
+   "total_mw": 0.3452,
+   "switching_mw": 0.0524455,
+   "internal_mw": 0.292563,
+   "leakage_mw": 0.00024020500000000004,
+   "metrics_total_mw": 0.34524900000000003,
+   "activity_source": "pins",
+   "pin_overrides": 3464,
+   "period_ns": 62.5
+  },
+  "default": {
+   "total_mw": 0.1533,
+   "switching_mw": 0.0203811,
+   "internal_mw": 0.132642,
+   "leakage_mw": 0.000229134,
+   "metrics_total_mw": 0.153252,
+   "activity_source": "engine_default",
+   "pin_overrides": 0,
+   "period_ns": 125.0
+  },
+  "clockzero": {
+   "total_mw": 0.1727,
+   "switching_mw": 0.026222699999999998,
+   "internal_mw": 0.146282,
+   "leakage_mw": 0.00024020500000000004,
+   "metrics_total_mw": 0.172744,
+   "activity_source": "pins",
+   "pin_overrides": 3464,
+   "period_ns": 125.0
+  }
+ },
+ "controls": {
+  "quiescent": {
+   "switching_mw": 0.018835099999999997,
+   "nominal_switching_mw": 0.026222699999999998,
+   "ratio": 0.7182746246572626,
+   "direction": "lower",
+   "observed": "lower"
+  },
+  "clock2x": {
+   "switching_mw": 0.0524455,
+   "nominal_switching_mw": 0.026222699999999998,
+   "ratio": 2.000003813489839,
+   "direction": "higher",
+   "observed": "higher"
+  },
+  "clockzero": {
+   "total_mw": 0.1727,
+   "nominal_total_mw": 0.1727,
+   "direction": "unchanged",
+   "observed": "unchanged"
+  }
+ },
+ "hand_switching": {
+  "nominal": {
+   "switching_mw": 0.026292904888300293,
+   "nets": 985,
+   "port_driven": [
+    "clear_fault",
+    "clk",
+    "data_ready",
+    "enable",
+    "raw_in",
+    "ring_in[0]",
+    "ring_in[1]",
+    "ring_in[2]",
+    "rst_n",
+    "test_req"
+   ],
+   "no_activity": [],
+   "engine_mw": 0.026222699999999998,
+   "ratio": 1.0026772562817825,
+   "within_tolerance": true
+  },
+  "quiescent": {
+   "switching_mw": 0.018835346062079997,
+   "nets": 985,
+   "port_driven": [
+    "clear_fault",
+    "clk",
+    "data_ready",
+    "enable",
+    "raw_in",
+    "ring_in[0]",
+    "ring_in[1]",
+    "ring_in[2]",
+    "rst_n",
+    "test_req"
+   ],
+   "no_activity": [],
+   "engine_mw": 0.018835099999999997,
+   "ratio": 1.0000130640177116,
+   "within_tolerance": true
+  },
+  "clock2x": {
+   "switching_mw": 0.05258580977660059,
+   "nets": 985,
+   "port_driven": [
+    "clear_fault",
+    "clk",
+    "data_ready",
+    "enable",
+    "raw_in",
+    "ring_in[0]",
+    "ring_in[1]",
+    "ring_in[2]",
+    "rst_n",
+    "test_req"
+   ],
+   "no_activity": [],
+   "engine_mw": 0.0524455,
+   "ratio": 1.0026753444356635,
+   "within_tolerance": true
+  },
+  "clockzero": {
+   "switching_mw": 0.026292904888300293,
+   "nets": 985,
+   "port_driven": [
+    "clear_fault",
+    "clk",
+    "data_ready",
+    "enable",
+    "raw_in",
+    "ring_in[0]",
+    "ring_in[1]",
+    "ring_in[2]",
+    "rst_n",
+    "test_req"
+   ],
+   "no_activity": [],
+   "engine_mw": 0.026222699999999998,
+   "ratio": 1.0026772562817825,
+   "within_tolerance": true
+  }
+ },
+ "liberty": {
+  "deck": "sg13g2_stdcell_typ_1p20V_25C",
+  "content_hash": "sha256:7677a8918689f452e80405ad16a83e744709342574f2aedcc507c2758986b396",
+  "pins": {
+   "sg13g2_a21o_1": {
+    "A1": [
+     "input",
+     0.00271758,
+     0.00305468
+    ],
+    "A2": [
+     "input",
+     0.00280734,
+     0.00312209
+    ],
+    "B1": [
+     "input",
+     0.00263163,
+     0.00296336
+    ],
+    "X": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_a21oi_1": {
+    "A1": [
+     "input",
+     0.00301392,
+     0.00344376
+    ],
+    "A2": [
+     "input",
+     0.00304949,
+     0.00343089
+    ],
+    "B1": [
+     "input",
+     0.00287829,
+     0.00339383
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_a22oi_1": {
+    "A1": [
+     "input",
+     0.00310361,
+     0.00351951
+    ],
+    "A2": [
+     "input",
+     0.00309576,
+     0.00347264
+    ],
+    "B1": [
+     "input",
+     0.00303788,
+     0.00358759
+    ],
+    "B2": [
+     "input",
+     0.00301537,
+     0.00343255
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_and2_1": {
+    "A": [
+     "input",
+     0.00254256,
+     0.00274159
+    ],
+    "B": [
+     "input",
+     0.00253612,
+     0.00286957
+    ],
+    "X": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_and3_1": {
+    "A": [
+     "input",
+     0.00253572,
+     0.00276795
+    ],
+    "B": [
+     "input",
+     0.00251441,
+     0.00283187
+    ],
+    "C": [
+     "input",
+     0.00252248,
+     0.00287247
+    ],
+    "X": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_and4_1": {
+    "A": [
+     "input",
+     0.00236977,
+     0.0026277
+    ],
+    "B": [
+     "input",
+     0.00249579,
+     0.00280311
+    ],
+    "C": [
+     "input",
+     0.00249119,
+     0.00282873
+    ],
+    "D": [
+     "input",
+     0.00249915,
+     0.00283577
+    ],
+    "X": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_buf_1": {
+    "A": [
+     "input",
+     0.00226339,
+     0.00245048
+    ],
+    "X": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_buf_16": {
+    "A": [
+     "input",
+     0.0170499,
+     0.0185105
+    ],
+    "X": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_dfrbpq_1": {
+    "CLK": [
+     "input",
+     0.00276976,
+     0.00316911
+    ],
+    "D": [
+     "input",
+     0.00141954,
+     0.00178052
+    ],
+    "Q": [
+     "output",
+     null,
+     0.0
+    ],
+    "RESET_B": [
+     "input",
+     0.00508684,
+     0.0060048
+    ]
+   },
+   "sg13g2_inv_1": {
+    "A": [
+     "input",
+     0.00286745,
+     0.00326597
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_inv_2": {
+    "A": [
+     "input",
+     0.00567488,
+     0.00658036
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_mux2_1": {
+    "A0": [
+     "input",
+     0.00278055,
+     0.00309771
+    ],
+    "A1": [
+     "input",
+     0.00288461,
+     0.00320012
+    ],
+    "S": [
+     "input",
+     0.00505031,
+     0.00599562
+    ],
+    "X": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_nand2_1": {
+    "A": [
+     "input",
+     0.00288593,
+     0.00331715
+    ],
+    "B": [
+     "input",
+     0.00297812,
+     0.00344888
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_nand2b_1": {
+    "A_N": [
+     "input",
+     0.00224218,
+     0.00243946
+    ],
+    "B": [
+     "input",
+     0.00302537,
+     0.00349571
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_nand3_1": {
+    "A": [
+     "input",
+     0.00287977,
+     0.0033271
+    ],
+    "B": [
+     "input",
+     0.00300949,
+     0.0034513
+    ],
+    "C": [
+     "input",
+     0.00297917,
+     0.00345652
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_nand3b_1": {
+    "A_N": [
+     "input",
+     0.00222256,
+     0.00241982
+    ],
+    "B": [
+     "input",
+     0.00297309,
+     0.00341451
+    ],
+    "C": [
+     "input",
+     0.00298984,
+     0.00346703
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_nand4_1": {
+    "A": [
+     "input",
+     0.00287103,
+     0.00335005
+    ],
+    "B": [
+     "input",
+     0.00301029,
+     0.00343381
+    ],
+    "C": [
+     "input",
+     0.00302909,
+     0.00348805
+    ],
+    "D": [
+     "input",
+     0.00299933,
+     0.00345946
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_nor2_1": {
+    "A": [
+     "input",
+     0.00304068,
+     0.00344291
+    ],
+    "B": [
+     "input",
+     0.00291906,
+     0.00344126
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_nor2b_1": {
+    "A": [
+     "input",
+     0.00292348,
+     0.00344727
+    ],
+    "B_N": [
+     "input",
+     0.00226593,
+     0.00245487
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_nor3_1": {
+    "A": [
+     "input",
+     0.00301098,
+     0.0034288
+    ],
+    "B": [
+     "input",
+     0.00302226,
+     0.00340149
+    ],
+    "C": [
+     "input",
+     0.00289876,
+     0.00351166
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_nor4_1": {
+    "A": [
+     "input",
+     0.00298675,
+     0.00338718
+    ],
+    "B": [
+     "input",
+     0.003003,
+     0.00338537
+    ],
+    "C": [
+     "input",
+     0.00297233,
+     0.00341125
+    ],
+    "D": [
+     "input",
+     0.00283259,
+     0.0034734
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_o21ai_1": {
+    "A1": [
+     "input",
+     0.00337156,
+     0.00386132
+    ],
+    "A2": [
+     "input",
+     0.00334058,
+     0.00406548
+    ],
+    "B1": [
+     "input",
+     0.00320965,
+     0.00371628
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_or2_1": {
+    "A": [
+     "input",
+     0.00246875,
+     0.00272821
+    ],
+    "B": [
+     "input",
+     0.00229712,
+     0.00256842
+    ],
+    "X": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_or3_1": {
+    "A": [
+     "input",
+     0.00259423,
+     0.00291005
+    ],
+    "B": [
+     "input",
+     0.00252763,
+     0.00278871
+    ],
+    "C": [
+     "input",
+     0.00240308,
+     0.00276802
+    ],
+    "X": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_or4_1": {
+    "A": [
+     "input",
+     0.00258785,
+     0.00288288
+    ],
+    "B": [
+     "input",
+     0.00249715,
+     0.00278824
+    ],
+    "C": [
+     "input",
+     0.00246439,
+     0.00275916
+    ],
+    "D": [
+     "input",
+     0.00238229,
+     0.00279433
+    ],
+    "X": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_xnor2_1": {
+    "A": [
+     "input",
+     0.00562179,
+     0.00675279
+    ],
+    "B": [
+     "input",
+     0.00508831,
+     0.00591128
+    ],
+    "Y": [
+     "output",
+     null,
+     0.0
+    ]
+   },
+   "sg13g2_xor2_1": {
+    "A": [
+     "input",
+     0.00574527,
+     0.00690317
+    ],
+    "B": [
+     "input",
+     0.00513561,
+     0.00593308
+    ],
+    "X": [
+     "output",
+     null,
+     0.0
+    ]
+   }
+  }
+ },
+ "requests": {
+  "nominal": "sha256:2aec0619cada2d0c542fe0e7e10234196de149b6e9050893ffa919d85575969b",
+  "quiescent": "sha256:4109a85fccd9d1c60163e0e22e61e99bebed71e065ce90647b681f7a1c7bdfaf",
+  "clock2x": "sha256:c3cef1f6fd6ca0dbda8828adecc7103d8c420d59d927ce8c3fffd757d7549d11",
+  "default": "sha256:e38397e98cb37dd6324ffb64e9b73b6fa1ca66548c76a4a931e9e6b1dc2d489b",
+  "clockzero": "sha256:7f02eb8ab4e2ecbd5998ec3ed95b17d18da244e23b00ebdd44f22936ec4c7459"
+ },
+ "tools": {
+  "klt": "0.10.6.dev12+g7e828bd94292",
+  "klt_git_commit": "7e828bd942921e45841a7eec6bd02011212700d8",
+  "openroad": "26Q3-1510-g6cb3f2b704",
+  "icarus": "13.0",
+  "pdk": {
+   "name": "ihp-sg13g2",
+   "version": "fetched:0.3.0",
+   "install_sha256": "b3943b5757f106b62bf54d3477f76e4ea6deed9ff3e9772dab598e03b9f4b863"
+  },
+  "recorded": "2026-12-29"
+ },
+ "inputs": {
+  "flow/par/route/trng_digital.def": "sha256:5062d99d128443eb8f7f2ac1d1b76a05aead8e5e0484771024e2a4ab133a9625",
+  "flow/par/route/trng_digital_route.spef": "sha256:a1ecd3f180c2a346433529e213a0b7d76ab0108d0139c294eb188d01f556c124",
+  "flow/par/route/trng_digital.v": "sha256:f0ffb8bcc12d18fb2eb4992742610bb055c7e69fab5093bca65a36d3b1b06da6",
+  "flow/par/route/trng_digital.slow_1p08V_125C.sdf": "sha256:d10c63df0e4cbca9cf9af54f217a5fe3088988b6f8f289ef2cc0787cf21fa4a8",
+  "flow/par/power_activity_bench.v": "sha256:36c9f0811d1c645aac4d8e01614601ba4339fa9eaba683d4501051405c083f6a",
+  "verification/digital/trng_digital_bench.v": "sha256:2cbe09dd575da5b7cef31aa9c4e0c765569a3defd592372add1ff48e5c3f2167",
+  "verification/digital_model.py": "sha256:85ecd097b76a6fd64f1549fa66bee9dae27ef41c6d33793886a2c418728448cb",
+  "verification/functional_verification.py": "sha256:558531aa4d295234654bcc4d0d63c6c779ba378214f35bcb6de3f8089ed69715",
+  "verification/gate_level.py": "sha256:f8f8943fbcb49195fbca54ee9817efc778bd655cacec82b9f587083af658398c",
+  "layout/toolchain.json": "sha256:8bdf88358569709e03168b1f12e5d79642add7a9df16b2af8c6f66d693048dde",
+  "flow/par/power_activity.py": "sha256:42222c818c631f4dc3890c1a8be76f77142f34ef0553a6e01708ba5751a41e33"
+ },
+ "sha256": {
+  "activity-nominal.json": "sha256:0a8bfa6adf8a4326d2bac141d06f5255848acff5a466e76e4a0a7a56daad7ffc",
+  "activity-quiescent.json": "sha256:bcea4951216a5b6f5aeb71a0e5602fbb54132b6ef3cc3e62268a17cf516cc5e6",
+  "request-sim-nominal.json": "sha256:4203614d84819daf18097cc7590c558fe23c0083a83fda7b5ce6ebb1bd1c2d26",
+  "request-sim-quiescent.json": "sha256:c9398bb3c1cc9a3b5031e4f0def0747ea471bb648a0a8c489f90ec6d16df512d",
+  "sim-nominal.json": "sha256:48c52791f49a965ccac865fca747473e4b64a0581924ccaeec42298beaa28167",
+  "sim-quiescent.json": "sha256:86e408fb2b5e3c671c04f3c4448444ecfb502394972adb38bbf5db7a00ab8d6e",
+  "sta-clock2x.json": "sha256:3f08ddfdc0eec7db71cb46d2548ab7482860b7f01050aafc87907958df9fc36c",
+  "sta-clockzero.json": "sha256:753aa642b961233340d5408352806cb6451ae706d5594e0e27c54f78ccdc5c8f",
+  "sta-default.json": "sha256:4535fe71c5dadd115a3b7c7ce5e26ed287c570b15e56b02aa416ab809766410e",
+  "sta-nominal.json": "sha256:611bad1c35ddf32c5f5d7d0cb3c9c01dc94d5a2d64e79aa8e63fe06fb1cd520d",
+  "sta-quiescent.json": "sha256:aacfdb6687fafa61c8a71daf5f047894331bdf5288ac2fe6f954696e49a557ca"
+ }
+}

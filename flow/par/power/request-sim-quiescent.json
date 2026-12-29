@@ -1,0 +1,41 @@
+{
+  "schema": "klt.functional_verification.request/1",
+  "engine": "icarus",
+  "sources": [
+    "../power_activity_bench.v",
+    "../../../verification/digital/trng_digital_bench.v",
+    "../route/trng_digital.v",
+    "../.klt/power/activity_monitor.v",
+    "$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_udp.v"
+  ],
+  "hdl_toplevel": "trng_digital",
+  "pdk": {
+    "variant": "ihp-sg13g2",
+    "cell_library": "sg13g2_stdcell"
+  },
+  "testbench": {
+    "verilog_top": "trng_digital_power_bench",
+    "pass_marker": "POWER_ACTIVITY_PASS",
+    "fail_marker": "POWER_ACTIVITY_FAIL",
+    "dut_instance": "trng_digital_power_bench.bench.dut",
+    "plusargs": [
+      "+samples=../samples.hex",
+      "+count=4096",
+      "+transfers=../transfers.txt",
+      "+summary=../summary.txt",
+      "+activity=../activity.txt",
+      "+quiescent=1",
+      "+window_start=1204"
+    ]
+  },
+  "options": {
+    "coverage": false,
+    "defines": {
+      "TRNG_DUT_NETLIST": null
+    },
+    "sdf": {
+      "file": "../route/trng_digital.slow_1p08V_125C.sdf",
+      "corner": "max"
+    }
+  }
+}
