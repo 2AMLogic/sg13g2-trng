@@ -45,7 +45,8 @@
     "ring": "testbench/ring.sp",
     "bare": "testbench/bare.sp",
     "load": "testbench/load.sp",
-    "static": "testbench/static.sp"
+    "static": "testbench/static.sp",
+    "baseline": "testbench/baseline.sp"
   },
   "tuples": [
     {

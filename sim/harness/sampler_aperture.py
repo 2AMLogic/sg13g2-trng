@@ -35,8 +35,8 @@ claimed met.  Per fixed PVT tuple it
    :data:`VALID_BAND` of its final rail.
 4. **extracts the window**: a point is *clean* when the captured bit is the
    new data (setup side) or the old data (hold side) and its clock-to-Q is
-   at most :data:`CLK_TO_Q_DEGRADATION` times the sweep's nominal clock-to-Q
-   (the median clock-to-Q of the setup plateau, :data:`PLATEAU_TOLERANCE`).
+   at most :data:`CLK_TO_Q_DEGRADATION` times the nominal clock-to-Q measured
+   by a separate settled-data capture at that tuple and polarity.
    The loaded Q pin must also toggle to the new rail or stay in the old
    rail's band. The resolution window lies between the last clean capture
    and the first clean hold, with no unresolved points on either plateau.
@@ -129,15 +129,9 @@ NEW_BIT = {"up": 1, "down": 0}
 #: A node is at a rail when it lies within this fraction of VDD of it.
 VALID_BAND = 0.10
 #: Resolution criterion (the record echoes it): a capture is resolved only
-#: when its clock-to-Q is at most this multiple of the sweep's nominal
-#: clock-to-Q.  The nominal is the median clock-to-Q of the setup plateau:
-#: the new-value captures in the lowest quarter of the sweep that lie within
-#: :data:`PLATEAU_TOLERANCE` of the fastest of them, so a slow capture does
-#: not drag it up.  Anything slower than the limit, including a node that
-#: never reaches a rail inside the observation window, is inside the
-#: resolution window.
+#: when its clock-to-Q is at most this multiple of the same tuple and
+#: polarity's settled-data control. Both passes use the same control.
 CLK_TO_Q_DEGRADATION = 2.0
-PLATEAU_TOLERANCE = 1.25
 #: spec/target-spec.md, "The sizing law", constraint 2: ``T_0 >= 2*A_s*margin``.
 SIZING_MARGIN = 1.5
 #: spec/target-spec.md, RAW-TAP: the lowest sample clock, for the per-sample
@@ -170,14 +164,6 @@ NEXT_EDGE_CLEARANCE_S = 30e-12
 #: ... and the previous edge's at least this far before it for the latch to
 #: have taken it.
 PREVIOUS_EDGE_CLEARANCE_S = 50e-12
-#: A capture can be part of the setup plateau, the sweep's nominal clock-to-Q,
-#: only if the probes place its data edge at ``di`` at least this far before
-#: c0's crossing.  The test is one of timing alone, so a sweep that starts
-#: inside the resolution window cannot take its slow captures as the baseline
-#: they are graded against.  The lead lies beyond every setup boundary of the
-#: retained records, the earliest 71 ps before c0 (``l050-3s-ob`` at nominal,
-#: falling data, record 20261228-171600-d20d7d2).
-PLATEAU_LEAD_S = 80e-12
 
 WAVE_FILE = "wave.txt"
 BARE_VECTORS = ("v(out)",)
@@ -187,6 +173,7 @@ SWEEP_VECTORS = ("v(out)", "v(clk)", "v(xs.c0)", "v(xs.sa)", "v(q)", "i(vvq)")
 #: data input buffer output, so the clock's and the data edge's arrivals at
 #: the latch are read against the pins.
 PROBE_VECTORS = ("v(out)", "v(clk)", "v(xs.c0)", "v(xs.sa)", "v(q)", "i(vvq)", "v(xs.di)")
+BASELINE_VECTORS = ("v(clk)", "v(xs.sa)", "v(q)")
 LOAD_VECTORS = ("v(d)", "i(vd)", "v(xs.di)", "v(xs.sa)")
 STATIC_VECTORS = ("i(vvq)", "v(q)", "v(xs.sa)")
 
@@ -219,15 +206,12 @@ CRITERION = (
     f"a capture is resolved when the slave storage node has entered and stays within "
     f"{VALID_BAND:g} of VDD of its final rail and its clock-to-Q (time from the clock "
     f"pin's 50 % crossing to that entry) is at most {CLK_TO_Q_DEGRADATION:g} x the "
-    "sweep's nominal clock-to-Q (the median clock-to-Q of the setup plateau: the "
-    "new-value captures in the lowest quarter of the sweep within "
-    f"{PLATEAU_TOLERANCE:g} x of the fastest; where probe decks give a clock delay, "
-    f"only those whose data edge reached the latch {PLATEAU_LEAD_S * 1e12:g} ps or more "
-    "before the clock). The loaded Q pin must toggle from the "
+    "nominal clock-to-Q measured with data held at the new rail throughout a separate "
+    "capture at the same PVT, clock slew and load, with the slave initialized to the old "
+    "bit. Both sweep passes use that delay. The loaded Q pin must toggle from the "
     "old rail to the new rail or remain in the old rail's band throughout the hold. "
     "Every point that fails these criteria must lie inside the window "
-    "(harness.sampler_aperture: VALID_BAND, CLK_TO_Q_DEGRADATION, "
-    "PLATEAU_TOLERANCE)"
+    "(harness.sampler_aperture: VALID_BAND, CLK_TO_Q_DEGRADATION)"
 )
 LIMITS_NOTE = (
     "the coarse sweep of each tuple and data direction runs between limits of "
@@ -245,10 +229,7 @@ LIMITS_NOTE = (
     "before it less the other; snapped inward to the coarse grid. A range "
     "under three coarse offsets is not searched. The half-periods are the "
     "distances from the direction's own reference data edge to the opposite "
-    "crossings immediately before and after it. A capture joins the setup "
-    "plateau only if its data edge reached the latch at least "
-    f"{PLATEAU_LEAD_S * 1e12:g} ps before the buffered clock; a range with no "
-    "such capture leaves the window unresolved. The measured thresholds this "
+    "crossings immediately before and after it. The measured thresholds this "
     "margin covers are in harness.sampler_aperture (NEXT_EDGE_CLEARANCE_S, "
     "PREVIOUS_EDGE_CLEARANCE_S)"
 )
@@ -466,6 +447,8 @@ def clock_path(
     """Where the sampling clock and a data edge reach the latch, against
     the pins: what a probe deck measures.
 
+    The probe exports from ring startup. Match a buffered data transition
+    by counting cycles from the initial low pin and high inverter output.
     The clock pin's rising 50 % crossing is the reference.  The clock
     buffer's delay is the buffered clock's (``c0``) rising 50 % crossing
     after it; the data buffer's delay is the data input buffer's (``di``)
@@ -476,8 +459,8 @@ def clock_path(
     """
     rising = direction == "up"
     tc = _crossings(time_s, clk_v, vdd / 2, "rising")
-    if not tc:
-        raise ApertureError("no rising clock-pin crossing in the waveform")
+    if len(tc) != 1:
+        raise ApertureError("expected one rising clock-pin crossing in the probe waveform")
     tc = tc[0]
     data = _crossings(time_s, out_v, vdd / 2, "rising" if rising else "falling")
     if not data:
@@ -490,10 +473,27 @@ def clock_path(
         )
     di = _crossings(time_s, di_v, vdd / 2, "falling" if rising else "rising")
     c0 = _crossings(time_s, c0_v, vdd / 2, "rising")
-    if not di or not c0:
-        raise ApertureError("the probe shows no data-buffer or no buffered-clock crossing")
-    t_di = min(di, key=lambda t: abs(t - t_data))
-    t_c0 = min(c0, key=lambda t: abs(t - tc))
+    if len(c0) != 1:
+        raise ApertureError("expected one rising buffered-clock crossing in the probe waveform")
+    # The probe exports from startup, with out initialized low and di high.
+    # Follow each input crossing to its inverse by ordinal. A skipped or
+    # extra crossing cannot move a later response into the target's cycle.
+    # With ngspice interp the first sample can be one step after zero.
+    if time_s[0] > time_s[1] - time_s[0] + 1e-15:
+        raise ApertureError("ambiguous probe: the waveform does not cover ring startup")
+    if out_v[0] >= vdd / 2 or di_v[0] <= vdd / 2:
+        raise ApertureError("ambiguous probe: the initial out/di polarity is not low/high")
+    target = data.index(t_data)
+    if len(di) <= target:
+        raise ApertureError(f"ambiguous probe: incomplete {direction} data-buffer cycle")
+    cycle_ends = data[1:] + [time_s[-1]]
+    for i in range(target + 1):
+        if not data[i] <= di[i] < cycle_ends[i]:
+            raise ApertureError(f"ambiguous probe: no unique buffered {direction} response in cycle {i + 1}")
+    if target + 1 < len(di) and di[target + 1] < cycle_ends[target]:
+        raise ApertureError("ambiguous probe: multiple buffered responses in the target cycle")
+    t_di = di[target]
+    t_c0 = c0[0]
     clock_buffer = t_c0 - tc
     data_buffer = t_di - t_data
     return {
@@ -669,19 +669,10 @@ class Point:
         }
 
 
-def classify(points, new_bit: int, *, plateau_max_offset_s: float | None = None) -> dict:
-    """Sort the sweep, find its nominal clock-to-Q and judge every point.
-
-    Returns the sorted points (each with ``clean`` set to ``"new"``, ``"old"``
-    or ``None``), the nominal clock-to-Q and the resolution limit.  The
-    nominal is the median clock-to-Q of the setup plateau: of the new-value
-    captures in the lowest quarter of the swept offsets, those within
-    :data:`PLATEAU_TOLERANCE` of the fastest, so a slow capture inside a
-    window that reaches into that quarter cannot drag the limit up with it.
-    ``plateau_max_offset_s`` further restricts the plateau to the offsets that
-    timing alone places clear of the window (:data:`PLATEAU_LEAD_S`): without
-    such a capture there is no baseline, and the sweep is refused.
-    """
+def classify(points, new_bit: int, *, nominal_clk_to_q_s: float) -> dict:
+    """Grade every point against an independently measured settled-data capture."""
+    if not math.isfinite(nominal_clk_to_q_s) or nominal_clk_to_q_s <= 0:
+        raise ApertureError("the settled-data clock-to-Q must be finite and positive")
     pts = sorted(points, key=lambda p: p.offset_s)
     if len(pts) < 3:
         raise ApertureError(f"a sweep needs at least three offsets, got {len(pts)}")
@@ -702,31 +693,7 @@ def classify(points, new_bit: int, *, plateau_max_offset_s: float | None = None)
                 f"a resolved point (offset {p.offset_s!r} s) must carry a finite, "
                 "non-negative clock-to-Q"
             )
-    lo, hi = pts[0].offset_s, pts[-1].offset_s
-    quarter = lo + 0.25 * (hi - lo)
-    bound = quarter
-    if plateau_max_offset_s is not None:
-        bound = min(quarter, plateau_max_offset_s)
-    captures = [
-        p.clk_to_q_s for p in pts if p.q_valid and p.captured_bit == new_bit and p.offset_s <= bound
-    ]
-    if not captures and any(
-        p.q_valid and p.captured_bit == new_bit and p.offset_s <= quarter for p in pts
-    ):
-        raise ApertureError(
-            "no setup plateau: no capture of the new value verified at Q lies at or below "
-            f"offset {_ps(bound)}, where the data edge reaches the latch "
-            f"{_ps(PLATEAU_LEAD_S)} before the clock and the lowest quarter of the sweep "
-            f"ends (swept from {_ps(lo)})"
-        )
-    if not captures:
-        raise ApertureError(
-            "no capture of the new value verified at Q on the setup plateau "
-            "(the lowest quarter of the sweep)"
-        )
-    plateau = [x for x in captures if x <= PLATEAU_TOLERANCE * min(captures)]
-    nominal = statistics.median(plateau)
-    limit = CLK_TO_Q_DEGRADATION * nominal
+    limit = CLK_TO_Q_DEGRADATION * nominal_clk_to_q_s
     for p in pts:
         if p.q_valid and p.captured_bit is not None and p.clk_to_q_s <= limit:
             p.clean = "new" if p.captured_bit == new_bit else "old"
@@ -734,13 +701,12 @@ def classify(points, new_bit: int, *, plateau_max_offset_s: float | None = None)
             p.clean = None
     return {
         "points": pts,
-        "nominal_clk_to_q_s": nominal,
+        "nominal_clk_to_q_s": nominal_clk_to_q_s,
         "clk_to_q_limit_s": limit,
-        "plateau_bound_s": bound,
     }
 
 
-def extract_aperture(points, new_bit: int, *, plateau_max_offset_s: float | None = None) -> dict:
+def extract_aperture(points, new_bit: int, *, nominal_clk_to_q_s: float) -> dict:
     """The resolution window of one data direction from its sweep.
 
     The window lies between the last clean capture of the new value and
@@ -753,14 +719,13 @@ def extract_aperture(points, new_bit: int, *, plateau_max_offset_s: float | None
     and its highest a clean hold), that resolves neither side, or whose
     clean captures and clean holds interleave or have unresolved gaps.
     """
-    c = classify(points, new_bit, plateau_max_offset_s=plateau_max_offset_s)
+    c = classify(points, new_bit, nominal_clk_to_q_s=nominal_clk_to_q_s)
     pts = c["points"]
     new_idx = [i for i, p in enumerate(pts) if p.clean == "new"]
     old_idx = [i for i, p in enumerate(pts) if p.clean == "old"]
     if not new_idx:
         raise ApertureError(
-            "non-resolving sweep: no offset captures the new value within the "
-            "resolution limit"
+            "no capture of the new value verified at Q within the resolution limit"
         )
     if not old_idx:
         raise ApertureError(
@@ -797,9 +762,8 @@ def extract_aperture(points, new_bit: int, *, plateau_max_offset_s: float | None
                     f"clock-to-Q {p.clk_to_q_s!r} s)"
                 )
     inside = pts[i_su + 1 : i_ho]
-    plateau = [
-        p.clk_to_q_s for p in pts if p.clean == "new" and p.offset_s <= c["plateau_bound_s"]
-    ]
+    quarter = pts[0].offset_s + 0.25 * (pts[-1].offset_s - pts[0].offset_s)
+    plateau = [p.clk_to_q_s for p in pts if p.clean == "new" and p.offset_s <= quarter]
     return {
         "last_clean_capture_offset_s": pts[i_su].offset_s,
         "first_clean_hold_offset_s": pts[i_ho].offset_s,
@@ -1002,7 +966,15 @@ def load_bench(path: Path) -> Bench:
         if not p.is_file():
             raise BenchError(f"{path}: {p} is not a file")
         designs.append(p)
-    frags_raw = _exact(raw["fragments"], ("ring", "bare", "load", "static"), "'fragments'", path)
+    # Existing bench manifests predate the settled-data control. Use the
+    # shipped stimulus for them, including when replaying from another tree.
+    if isinstance(raw["fragments"], dict):
+        raw["fragments"].setdefault(
+            "baseline", str(SIM_DIR / EXPERIMENT / "testbench" / "baseline.sp")
+        )
+    frags_raw = _exact(
+        raw["fragments"], ("ring", "bare", "load", "static", "baseline"), "'fragments'", path
+    )
     fragments = {}
     for key, rel in frags_raw.items():
         p = (base / rel).resolve()
@@ -1205,7 +1177,7 @@ def coarse_search_offsets(
 class DeckJob:
     """One deck the bench composes, runs and reads back."""
 
-    kind: str  # bare | ref | static | load | sweep
+    kind: str  # bare | ref | static | load | probe | baseline | sweep
     tb: testbench_mod.Testbench
     point: corners.PvtPoint
     outputs: tuple[str, ...]
@@ -1428,6 +1400,30 @@ def ring_jobs(bench: Bench, tup: Tuple) -> list[DeckJob]:
     return jobs
 
 
+def baseline_job(bench: Bench, tup: Tuple, direction: str) -> DeckJob:
+    """Pulse the loaded cell with its input held at the new rail since DC."""
+    tr, clk = bench.transient, bench.clock
+    tc = clk["lead_s"]
+    stop = tc + clk["observe_s"]
+    return DeckJob(
+        "baseline",
+        _testbench(
+            bench,
+            "baseline",
+            [
+                f"tran {tr['tstep_s']:g} {stop:g} 0 {tr['tmax_s']:g}",
+                f"wrdata {WAVE_FILE} " + " ".join(BASELINE_VECTORS),
+            ],
+            {"t_end_s": "time[length(time)-1]"},
+            _ring_params(bench, tc, 1 - NEW_BIT[direction], stop),
+        ),
+        _point(tup, f"baseline-{direction}"),
+        (WAVE_FILE,),
+        tup,
+        direction=direction,
+    )
+
+
 def load_job(bench: Bench, tup: Tuple, rise_slew_s: float, fall_slew_s: float) -> DeckJob:
     """The cell alone, its data pin driven by the loaded ring node's edge rates."""
     tr = bench.transient
@@ -1463,6 +1459,7 @@ def sweep_jobs(
     mm: dict = NOMINAL_MM,
     retain: bool = True,
     vectors=SWEEP_VECTORS,
+    from_start: bool = False,
 ) -> list[DeckJob]:
     """One deck per nominal offset: the ring, the cell and one sampling pulse.
 
@@ -1479,8 +1476,9 @@ def sweep_jobs(
     for off in offsets:
         t_clk = t_data_s - off
         t_stop = t_clk + clk["observe_s"]
+        start = 0.0 if from_start else t_clk - clk["lead_s"]
         analyses = [
-            f"tran {tr['tstep_s']:g} {t_stop:g} {t_clk - clk['lead_s']:g} {tr['tmax_s']:g}",
+            f"tran {tr['tstep_s']:g} {t_stop:g} {start:g} {tr['tmax_s']:g}",
             f"wrdata {WAVE_FILE} " + " ".join(vectors),
         ]
         jobs.append(
@@ -1606,7 +1604,7 @@ def probe_job(bench: Bench, tup: Tuple, direction: str, t_data_s: float) -> Deck
     """The clock-delay probe of one data direction: a sweep deck at offset 0
     that also exports the cell's data input buffer output."""
     job = sweep_jobs(
-        bench, tup, direction, t_data_s, [0.0], "p", vectors=PROBE_VECTORS
+        bench, tup, direction, t_data_s, [0.0], "p", vectors=PROBE_VECTORS, from_start=True
     )[0]
     return replace(job, kind="probe")
 
@@ -1635,17 +1633,20 @@ def read_ring(outcome: DeckOutcome, tup: Tuple, periods: int) -> dict:
 def read_probe(outcome: DeckOutcome, tup: Tuple, direction: str, *, max_edge_shift_s=None) -> dict:
     """A clock-delay probe deck as :func:`clock_path`, with its deck's id."""
     t, v = _wave(outcome, PROBE_VECTORS)
-    path = clock_path(
-        t,
-        v["v(out)"],
-        v["v(clk)"],
-        v["v(xs.di)"],
-        v["v(xs.c0)"],
-        tup.vdd,
-        direction=direction,
-        t_data_s=outcome.job.t_data_s,
-        max_edge_shift_s=max_edge_shift_s,
-    )
+    try:
+        path = clock_path(
+            t,
+            v["v(out)"],
+            v["v(clk)"],
+            v["v(xs.di)"],
+            v["v(xs.c0)"],
+            tup.vdd,
+            direction=direction,
+            t_data_s=outcome.job.t_data_s,
+            max_edge_shift_s=max_edge_shift_s,
+        )
+    except ApertureError as exc:
+        path = {"error": str(exc)}
     path["corner_id"] = outcome.job.point.corner_id
     return path
 
@@ -1702,6 +1703,32 @@ def read_static(outcome: DeckOutcome, tup: Tuple) -> dict:
         "q_final_v": v["v(q)"][-1],
         "sa_final_v": v["v(xs.sa)"][-1],
     }
+
+
+def read_baseline(outcome: DeckOutcome, bench: Bench) -> dict:
+    """Verify the control captured the held bit on both slave and loaded Q."""
+    t, v = _wave(outcome, BASELINE_VECTORS)
+    vdd, new = outcome.job.tup.vdd, NEW_BIT[outcome.job.direction]
+    tc = _crossings(t, v["v(clk)"], vdd / 2, "rising")
+    sa, q = v["v(xs.sa)"], v["v(q)"]
+    result = {"corner_id": outcome.job.point.corner_id, "clk_to_q_s": None}
+    if (
+        len(tc) != 1
+        or t[0] > tc[0] - bench.clock["lead_s"] + EXPORT_SLACK_S
+        or t[-1] < tc[0] + bench.clock["observe_s"] - EXPORT_SLACK_S
+    ):
+        result["error"] = "settled-data control lacks the clock edge or the full observation window"
+        return result
+    for node, values in (("slave", sa), ("Q", q)):
+        crossings = _crossings(t, values, vdd / 2, "rising" if new else "falling")
+        if (
+            rail_bit(values[0], vdd) != 1 - new or rail_bit(values[-1], vdd) != new
+            or not crossings or crossings[0] < tc[0]
+        ):
+            result["error"] = f"settled-data control lacks a clocked {node} toggle to the new rail"
+            return result
+    result["clk_to_q_s"] = settle_time(t, sa, new * vdd, VALID_BAND * vdd, tc[0])
+    return result
 
 
 def read_load(
@@ -1896,7 +1923,7 @@ def direction_result(
     *,
     with_fine: bool,
     t_data_ref_s: float,
-    plateau_max_offset_s: float | None = None,
+    baseline: dict,
 ) -> dict:
     """One data direction: its window, energies and checks from its points."""
     c = bench.checks
@@ -1911,8 +1938,10 @@ def direction_result(
         ),
     }
     try:
+        if "error" in baseline:
+            raise ApertureError(baseline["error"])
         aperture = extract_aperture(
-            ordered, NEW_BIT[direction], plateau_max_offset_s=plateau_max_offset_s
+            ordered, NEW_BIT[direction], nominal_clk_to_q_s=baseline["clk_to_q_s"]
         )
     except ApertureError as exc:
         return {
@@ -2299,7 +2328,6 @@ def run_bench(
             sweep_outcomes += probe_out
             probe_by_tag = {(o.job.tup.name, o.job.direction): o for o in probe_out}
         for tup in bench.tuples:
-            prefix = f"{_corner(tup.corner).name}-"
             bare, refs, static, searchable_ring = loaded[tup.name]
             if not searchable_ring:
                 # A ring that cannot drive the sampler has no window to
@@ -2321,22 +2349,27 @@ def run_bench(
                 for d in DIRECTIONS
             }
             halves = half_periods(refs["up"], periods)
-            limits = {
-                d: sweep_limits(
-                    neighbour_distances(refs[d], d),
-                    {k: p["clock_delay_s"] for k, p in path.items()},
-                    d,
-                    lo_cap_s=bench.sweep["lo_s"],
-                    hi_cap_s=bench.sweep["hi_s"],
-                    step_s=coarse_step,
-                )
-                for d in DIRECTIONS
-            }
+            probe_errors = [f"{d}: {p['error']}" for d, p in path.items() if "error" in p]
+            if probe_errors:
+                reason = "clock-delay probe unresolved (" + ", ".join(probe_errors) + ")"
+                limits = {d: {"usable": False, "reason": reason} for d in DIRECTIONS}
+            else:
+                limits = {
+                    d: sweep_limits(
+                        neighbour_distances(refs[d], d),
+                        {k: p["clock_delay_s"] for k, p in path.items()},
+                        d,
+                        lo_cap_s=bench.sweep["lo_s"],
+                        hi_cap_s=bench.sweep["hi_s"],
+                        step_s=coarse_step,
+                    )
+                    for d in DIRECTIONS
+                }
             swept = [d for d in DIRECTIONS if limits[d]["usable"]]
-            plateau_max = {d: path[d]["clock_delay_s"] - PLATEAU_LEAD_S for d in DIRECTIONS}
             coarse_jobs = [
                 load_job(bench, tup, refs["up"]["rise_slew_s"], refs["up"]["fall_slew_s"])
             ]
+            coarse_jobs.extend(baseline_job(bench, tup, d) for d in swept)
             coarse_jobs += [
                 j
                 for d in swept
@@ -2354,11 +2387,14 @@ def run_bench(
                 coarse_out[0], tup, bench, refs["up"]["rise_slew_s"], refs["up"]["fall_slew_s"]
             )
             sweep_outcomes += coarse_out[1:]
+            baselines = {
+                o.job.direction: read_baseline(o, bench) for o in coarse_out if o.job.kind == "baseline"
+            }
             coarse_points = {
                 d: [
                     read_sweep(o, tup, d, refs[d], lead, observe)[0]
-                    for o in coarse_out[1:]
-                    if o.job.direction == d
+                    for o in coarse_out
+                    if o.job.kind == "sweep" and o.job.direction == d
                 ]
                 for d in swept
             }
@@ -2370,12 +2406,12 @@ def run_bench(
                     coarse_points[d],
                     with_fine=False,
                     t_data_ref_s=refs[d]["t_data_s"],
-                    plateau_max_offset_s=plateau_max[d],
+                    baseline=baselines[d],
                 )
                 for d in swept
             }
             fine_out: list[DeckOutcome] = []
-            if swept and all(coarse[d]["aperture"] is not None for d in swept):
+            if coarse and all(r["aperture"] is not None for r in coarse.values()):
                 fine_out = run.phase(
                     "fine-" + tup.name,
                     [
@@ -2396,6 +2432,8 @@ def run_bench(
             for d in DIRECTIONS:
                 if d not in swept:
                     directions[d] = unsearched_direction(d, limits[d]["reason"])
+                elif not fine_out:
+                    directions[d] = coarse[d]
                 else:
                     fine_points = [
                         read_sweep(o, tup, d, refs[d], lead, observe)[0]
@@ -2407,11 +2445,13 @@ def run_bench(
                         tup,
                         d,
                         coarse_points[d] + fine_points,
-                        with_fine=bool(fine_out),
+                        with_fine=True,
                         t_data_ref_s=refs[d]["t_data_s"],
-                        plateau_max_offset_s=plateau_max[d],
+                        baseline=baselines[d],
                     )
                 directions[d]["limits"] = limits[d]
+                if d in baselines:
+                    directions[d]["baseline"] = baselines[d]
             results.append(
                 tuple_result(
                     bench,
@@ -2438,9 +2478,9 @@ def run_bench(
     if no_write:
         return run.report
 
-    # The sweep deck IDs identify individual results. The physical tuples
-    # describe process coverage independently of the number of offsets. A run
-    # without probe or sweep decks keeps the ring decks as its grid.
+    # The grid identifies individual measurements. The physical tuples describe
+    # process coverage independently of the number of offsets. A run without
+    # probe or sweep decks keeps the ring decks as its grid.
     grid = sweep_outcomes or list(ring_by_tag.values())
     sweep_tb = grid[0].job.tb
     points = [o.job.point for o in grid]
@@ -2512,8 +2552,8 @@ def render_evidence(
         "in design/sampler/README.md) and the series-starved ring whose output "
         "node drives it (the ring's netlist is the first design above)",
         f"- **Harness**: v{HARNESS_VERSION}; bench `sim/sampler-aperture/testbench/bench.json`",
-        f"- **Stimulus**: the data pin is the loaded ring's own `out` node (the ring and the "
-        "cell are in every deck); the clock pin is a rail-to-rail PWL with a 10-90 % slew of "
+        "- **Stimulus**: the data pin is the loaded ring's own `out` node in each sweep "
+        "deck; the clock pin is a rail-to-rail PWL with a 10-90 % slew of "
         f"{clk['slew_10_90_s'] * 1e9:g} ns (the spec's slowest allowed input slew), one rising "
         f"edge per deck held high {clk['high_s'] * 1e9:g} ns; the output is loaded with "
         f"{LOAD_F * 1e15:g} fF (spec, Loads); the cell has its own supply source; the slave "
@@ -2535,7 +2575,9 @@ def render_evidence(
         "- **Where each phase ran**: " + phase_lines(dispatches),
         f"- **Physical coverage**: {len(results)} PVT tuples, with "
         f"{sum(len(d['points']) for r in results for d in r['directions'].values())} "
-        f"offset-sweep decks and {probes} clock-delay probes at offset 0",
+        f"offset-sweep decks and {probes} clock-delay probes at offset 0, plus "
+        f"{sum('baseline' in d for r in results for d in r['directions'].values())} "
+        "settled-data controls",
         f"- **Scope**: {SUBSET_REASON}.",
         "",
         "### Summary per tuple",
@@ -2701,11 +2743,9 @@ def _tuple_lines(r: dict) -> list[str]:
     elif r.get("searched", True):
         out.append("- **Union window**: not resolved; see the failed window check below.")
     else:
-        reason = (
-            "neither direction has three coarse offsets clear of the ring's other edges"
-            if r["clock_path"]
-            else NOT_SEARCHED
-        )
+        reason = dirs["up"]["error"]
+        if r["clock_path"] and all("error" not in p for p in r["clock_path"].values()):
+            reason = "neither direction has three coarse offsets clear of the ring's other edges"
         out.append(
             f"- **Union window**: not searched: {reason}. "
             "No offset sweep ran at this tuple, so `A_s` is not measured for this ring and cell."
@@ -2721,6 +2761,8 @@ def _limits_line(r: dict) -> str:
 
     def probe(d):
         p = path[d]
+        if "error" in p:
+            return f"`{d}` unresolved ({p['error']})"
         slew = p["data_slew_at_latch_s"]
         slew_text = _ps(slew, 0) if slew is not None else "unavailable"
         return (
@@ -2737,8 +2779,8 @@ def _limits_line(r: dict) -> str:
         text = (
             f"`{d}` sweeps {_ps(lim['lo_s'], 0)} to {_ps(lim['hi_s'], 0)}"
             f" (derived {_ps(lim['derived_lo_s'])} to {_ps(lim['derived_hi_s'])}; the "
-            f"next `{other}` edge reaches the latch {_ps(lim['next_edge_clearance_s'], 0)} "
-            f"after the clock at the lower limit, the previous one "
+            f"next `{other}` edge reaches the latch at least {_ps(lim['next_edge_clearance_s'], 0)} "
+            f"after the clock at the lower limit, the previous one at least "
             f"{_ps(lim['previous_edge_clearance_s'], 0)} before it at the upper)"
             f", the reference edge's opposite crossings {_ps(lim['half_before_s'])} before "
             f"and {_ps(lim['half_after_s'])} after it"

@@ -82,6 +82,8 @@ def di_wave(t, e0, period, vdd, delay_fall=T_DB_UP, delay_rise=T_DB_DOWN, slew=D
     slews of ``slew``."""
     ph = (t - e0) % period
     half, width = period / 2, slew / 0.8
+    if t < e0 + delay_fall - width / 2:
+        return vdd  # the buffer starts high before the first rising pin edge
     low = delay_fall  # di falls here
     high = half + delay_rise  # di rises here
     for centre, up in ((low, False), (high, True)):
@@ -181,6 +183,12 @@ def synthetic(kind, params, tran, vdd, direction="", t_data_s=None, bounds=None)
         put("i(vvq)", [I_STATIC] * len(t))
         put("v(q)", [level] * len(t))
         put("v(xs.sa)", [level] * len(t))
+    elif kind == "baseline":
+        tc, half = params["t_clk"], params["t_half"]
+        put("v(clk)", [ramp(x, tc - half, tc + half, 0.0, vdd) for x in t])
+        sa = [ramp(x, tc + 300 * PS, tc + 390 * PS, old * vdd, new * vdd) for x in t]
+        put("v(xs.sa)", sa)
+        put("v(q)", sa)
     elif kind == "load":
         p = params
         d = []
@@ -322,15 +330,14 @@ def parse_deck(text: str):
         for line in text.splitlines()
         if line.strip().startswith("let m_")
     ]
-    # The deck includes its stimulus fragment by name; only the ring fragment
-    # carries a clock, parked (the reference) or pulsing (a sweep point).
+    # A ring fragment with a parked clock is the reference deck.
     included = next(line for line in text.splitlines() if line.startswith(".include "))
     fragment = Path(included.split('"')[1]).stem
     kind = fragment
     if fragment == "ring":
         kind = "ref" if parked(params["t_clk"], tran) else "sweep"
     direction = ""
-    if kind in ("sweep", "ref"):
+    if kind in ("sweep", "ref", "baseline"):
         direction = "up" if params["old"] == 0.0 else "down"
     return kind, params, tran, measures, direction
 
@@ -341,7 +348,7 @@ def parked(t_clk: float, tran: str) -> bool:
 
 
 def kind_of(tb) -> str:
-    if tb.netlist.stem in ("bare", "load", "static"):
+    if tb.netlist.stem in ("bare", "load", "static", "baseline"):
         return tb.netlist.stem
     return "ref" if parked(tb.params["t_clk"], tb.analyses[0]) else "sweep"
 
