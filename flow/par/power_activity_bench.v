@@ -31,7 +31,8 @@
 // while ``window`` is high and samples each one at the falling edges of the
 // window. When ``done`` rises it writes +activity=PATH: one line per net,
 // ``<index> <toggles> <high samples>``, in the monitor's net order, then
-// raises ``written`` and reports how many samples read X.
+// raises ``written`` and reports how many unknown (X or Z) reads it made at
+// the window's opening, on any change and at any sample; none is forgotten.
 //
 // This bench writes +summary=PATH when the window closes:
 //
@@ -43,7 +44,7 @@
 //   fault_edges         edges of the window with fault high
 //   trip_edges          edges of the window with a nonzero trip_count
 //
-// The run passes when a window opened and closed, no net sampled X, the
+// The run passes when a window opened and closed, no net read unknown, the
 // consumer was ready on every edge of the window and the block neither
 // flagged nor tripped; nominally at least one word must transfer, quiescent
 // none may. The bench prints POWER_ACTIVITY_PASS or POWER_ACTIVITY_FAIL.
@@ -225,7 +226,7 @@ module trng_digital_power_bench;
             $finish;
         end
         if (x_samples != 0) begin
-            $display("POWER_ACTIVITY_FAIL %0d X samples in the window", x_samples);
+            $display("POWER_ACTIVITY_FAIL %0d unknown reads in the window", x_samples);
             $finish;
         end
         if (not_ready != 0) begin

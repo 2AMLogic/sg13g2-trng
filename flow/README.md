@@ -692,14 +692,20 @@ takes `klt` from the pin through `uvx` and
    `constraints.power_activity_pins`: one entry per matched net, its simulated
    toggles per cycle and duty on every pin of the net. The switching,
    internal and leakage terms are read from the OpenROAD metrics file each
-   response names, because the pinned `klt` reports only `estimated_power_mw`.
+   response names (committed as `metrics-*.json`), because the pinned `klt` reports only `estimated_power_mw`.
 
 The record (`par/power/`) holds the two sim requests and reports, the per-net
 activity of each run (`activity-*.json`), the five `klt sta` responses and
-`summary.json`, which binds them and every input by SHA-256. The `klt sta`
+their OpenROAD metrics files (`metrics-*.json`), and `summary.json`, which binds them and every input by SHA-256. The `klt sta`
 requests are generated from the activity files and not committed; the
 summary records each request's hash and `--check` regenerates and compares
-it. `verification/tests/test_power_activity_evidence.py` runs `--check` and
+it. `--check` also matches each sim report's `provenance.request_sha256` to
+its regenerated request and derives the breakdown from the metrics files. A
+run works in its own `par/.power-*` directory and publishes only a validated
+record; a failed run leaves that directory behind and the record untouched.
+The monitor latches any X or Z read on a net at the window's opening, on a
+change or at a sample, and the bench fails on one even if the net recovers.
+`verification/tests/test_power_activity_evidence.py` runs `--check` and
 pins its refusals.
 
 **Recorded result** (2026-12-29; klt `0.10.6.dev12+g7e828bd94292`, OpenROAD

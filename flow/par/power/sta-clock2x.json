@@ -50,7 +50,7 @@
         "sha256": "b3943b5757f106b62bf54d3477f76e4ea6deed9ff3e9772dab598e03b9f4b863",
         "version": "0.3.0",
         "via": "artifact-broker",
-        "synced": "2026-12-26T06:20:24Z"
+        "synced": "2026-12-26T06:20:19Z"
       },
       "store_layout": "flat"
     },
@@ -64,47 +64,47 @@
     {
       "corner": "typ_1p20V_25C",
       "engine_log": {
-        "invocation_id": "4060e1c39caa469792d514f25dfb0873",
+        "invocation_id": "c2f251be25654b97a0e712f04aa54a49",
         "script_name": "sta_trng_digital__typ_1p20V_25C.tcl",
         "script_path": {
-          "path": "flow/par/power/.klt/sta/sta_trng_digital__typ_1p20V_25C.tcl",
-          "scope": "repo"
+          "path": null,
+          "scope": "external"
         },
-        "script_sha256": "080893a0fcf209b6e8e03d9ac05a0b9278bc231533feab66f3a8c0f1665f99c6",
+        "script_sha256": "fa01ef977dfa703f4351412a3a7851e447ec2f3c9bc3d90f6ffead5eff13e303",
         "metrics_path": {
-          "path": "flow/par/power/.klt/sta/trng_digital__typ_1p20V_25C_metrics.json",
-          "scope": "repo"
+          "path": null,
+          "scope": "external"
         },
         "argv": [
           "openroad",
           "-no_init",
           "-exit",
           "-metrics",
-          "flow/par/power/.klt/sta/trng_digital__typ_1p20V_25C_metrics.json",
-          "flow/par/power/.klt/sta/sta_trng_digital__typ_1p20V_25C.tcl"
+          "<external>",
+          "<external>"
         ],
         "env_overrides": {
-          "KLT_OPENROAD_INVOCATION_ID": "4060e1c39caa469792d514f25dfb0873",
-          "KLT_OPENROAD_CIDFILE": "flow/par/power/.klt/sta/openroad-logs/4060e1c39caa469792d514f25dfb0873/container.cid"
+          "KLT_OPENROAD_INVOCATION_ID": "c2f251be25654b97a0e712f04aa54a49",
+          "KLT_OPENROAD_CIDFILE": "<external>"
         },
         "outcome": "exited",
         "returncode": 0,
-        "container_id": "b8680769f84a6159e1ae56b7aceacc5bef53a8933891a672a869cda0b92860dc",
+        "container_id": "8979ddde775bc48ebdfbbc1724b9a63d163bc70c70fd639df1ad3a0658b7bdc5",
         "directory": {
-          "path": "flow/par/power/.klt/sta/openroad-logs/4060e1c39caa469792d514f25dfb0873",
-          "scope": "repo"
+          "path": null,
+          "scope": "external"
         },
         "stdout_path": {
-          "path": "flow/par/power/.klt/sta/openroad-logs/4060e1c39caa469792d514f25dfb0873/stdout.log",
-          "scope": "repo"
+          "path": null,
+          "scope": "external"
         },
         "stderr_path": {
-          "path": "flow/par/power/.klt/sta/openroad-logs/4060e1c39caa469792d514f25dfb0873/stderr.log",
-          "scope": "repo"
+          "path": null,
+          "scope": "external"
         },
         "metadata_path": {
-          "path": "flow/par/power/.klt/sta/openroad-logs/4060e1c39caa469792d514f25dfb0873/invocation.json",
-          "scope": "repo"
+          "path": null,
+          "scope": "external"
         },
         "retention_errors": []
       },

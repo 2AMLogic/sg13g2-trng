@@ -5,7 +5,7 @@
     "../power_activity_bench.v",
     "../../../verification/digital/trng_digital_bench.v",
     "../route/trng_digital.v",
-    "../.klt/power/activity_monitor.v",
+    "activity_monitor.v",
     "$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_udp.v"
   ],
   "hdl_toplevel": "trng_digital",

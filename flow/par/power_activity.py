@@ -63,7 +63,9 @@ import gate_level  # noqa: E402
 
 PAR = "flow/par"
 POWER = f"{PAR}/power"
-WORK = f"{PAR}/.klt/power"
+#: ``--stage``'s replay directory. It and each run's ``.power-*`` directory
+#: sit beside ``power/``, so a request's relative paths resolve from either.
+REPLAY = f"{PAR}/.power-replay"
 DEF = f"{PAR}/route/trng_digital.def"
 SPEF = f"{PAR}/route/trng_digital_route.spef"
 NETLIST = f"{PAR}/route/trng_digital.v"
@@ -102,6 +104,9 @@ STA_RUNS = {
 }
 #: What the Liberty deck says about the supply (``nom_voltage``).
 VDD_V = 1.2
+#: Attempts at a power run whose report names no engine: ``klt`` gives
+#: ``openroad -version`` five seconds, which a loaded host can exceed.
+STA_ATTEMPTS = 8
 #: Switching power summed by hand must land within this fraction of the engine's.
 HAND_TOLERANCE = 0.03
 PASS_MARKER = "POWER_ACTIVITY_PASS"
@@ -355,11 +360,11 @@ def monitor_source(nets: list[Net]) -> str:
         "",
         "    reg [31:0] toggles [0:NETS-1];",
         "    reg [31:0] highs   [0:NETS-1];",
-        "    integer    k, xcount, fd;",
+        "    integer    k, fd;",
         "    reg [1023:0] path;",
         "",
         "    initial begin",
-        "        written = 1'b0; x_samples = 32'd0; xcount = 0; fd = 0;",
+        "        written = 1'b0; x_samples = 32'd0; fd = 0;",
         "        for (k = 0; k < NETS; k = k + 1) begin toggles[k] = 32'd0; highs[k] = 32'd0; end",
         "        if ($value$plusargs(\"activity=%s\", path)) fd = $fopen(path, \"w\");",
         "    end",
@@ -373,23 +378,30 @@ def monitor_source(nets: list[Net]) -> str:
         "    end",
         "",
     ]
+    # ``x_samples`` only ever grows: it counts every unknown (X or Z) read in
+    # the window, at its opening, on any change and at every sample, so a net
+    # that recovers before the window closes still fails the run.
+    unknown = [f"(bench.dut.{n.source} !== 1'b0 && bench.dut.{n.source} !== 1'b1)" for n in nets]
     for i, net in enumerate(nets):
-        lines.append(f"    always @(bench.dut.{net.source}) if (window) toggles[{i}] <= toggles[{i}] + 32'd1;")
+        lines.append(f"    always @(bench.dut.{net.source}) if (window) begin")
+        lines.append(f"        toggles[{i}] <= toggles[{i}] + 32'd1;")
+        lines.append(f"        if {unknown[i]} x_samples = x_samples + 32'd1;")
+        lines.append("    end")
+    lines += ["", "    // A net already unknown as the window opens.", "    always @(posedge window) begin"]
+    lines += [f"        if {u} x_samples = x_samples + 32'd1;" for u in unknown]
     lines += [
+        "    end",
         "",
         "    // Sampled a quarter period after each edge, with the DUT settled and the",
         "    // clock tree itself stable: two samples per cycle, so a net that is high",
         "    // for half the cycle reads a duty of one half.",
         "    task sample_nets;",
-        "        integer xcount;",
         "        begin",
-        "            xcount = 0;",
     ]
     for i, net in enumerate(nets):
         lines.append(f"            if (bench.dut.{net.source} === 1'b1) highs[{i}] <= highs[{i}] + 32'd1;")
-        lines.append(f"            if (bench.dut.{net.source} === 1'bx) xcount = xcount + 1;")
+        lines.append(f"            if {unknown[i]} x_samples = x_samples + 32'd1;")
     lines += [
-        "            x_samples <= xcount;",
         "        end",
         "    endtask",
         "",
@@ -414,7 +426,7 @@ def monitor_source(nets: list[Net]) -> str:
 def sim_request(run: str, window_start: int | None) -> dict:
     """The ``klt functional-verification`` request of one activity capture."""
     # vvp runs in the output directory's sim_build_icarus/: the files sit
-    # one level up, beside the report.
+    # one level up, beside the report. The monitor sits beside the request.
     plusargs = [
         "+samples=../samples.hex",
         f"+count={SAMPLES}",
@@ -428,11 +440,11 @@ def sim_request(run: str, window_start: int | None) -> dict:
         "schema": "klt.functional_verification.request/1",
         "engine": "icarus",
         "sources": [
-            # Relative to flow/par/power/, where the request lives.
+            # Relative to the request's directory, one below flow/par/.
             f"../{Path(BENCH).name}",
             f"../../../{DIGITAL_BENCH}",
             "../route/trng_digital.v",
-            f"../.klt/power/{MONITOR}",
+            MONITOR,
             "$PDK_ROOT/ihp-sg13g2/libs.ref/sg13g2_stdcell/verilog/sg13g2_udp.v",
         ],
         "hdl_toplevel": "trng_digital",
@@ -499,6 +511,18 @@ def request_bytes(request: dict) -> bytes:
 
 def request_sha256(request: dict) -> str:
     return "sha256:" + hashlib.sha256(request_bytes(request)).hexdigest()
+
+
+def canonical_sha256(request: dict) -> str:
+    """The digest ``klt`` records as a report's ``provenance.request_sha256``."""
+    return hashlib.sha256(json.dumps(request, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def breakdown_mw(metrics: dict) -> dict:
+    """OpenROAD's metrics file holds watts; the record is in mW."""
+    out = {f"{k}_mw": metrics[f"power__{k}__total"] * 1e3 for k in ("switching", "internal", "leakage")}
+    out["metrics_total_mw"] = metrics["power__total"] * 1e3
+    return out
 
 
 # --- the summary --------------------------------------------------------------
@@ -695,10 +719,9 @@ def summarize(
     }
 
 
-def summarize_from_record(summary: dict, reports: dict, nominal: dict, quiescent: dict, netlist: Netlist, eligible: list[str], caps: dict[str, float]) -> dict:
-    """:func:`summarize` over the committed reports with the breakdowns and
+def summarize_from_record(summary: dict, reports: dict, breakdowns: dict, nominal: dict, quiescent: dict, netlist: Netlist, eligible: list[str], caps: dict[str, float]) -> dict:
+    """:func:`summarize` over the committed reports and metrics files, with
     the Liberty table the record holds."""
-    breakdowns = {name: {k: summary["power"][name][k] for k in ("switching_mw", "internal_mw", "leakage_mw", "metrics_total_mw")} for name in STA_RUNS}
     liberty = {(cell, pin): list(values) for cell, pins in summary["liberty"]["pins"].items() for pin, values in pins.items()}
     return summarize(reports, breakdowns, nominal, quiescent, netlist, eligible, caps, liberty)
 
@@ -706,7 +729,7 @@ def summarize_from_record(summary: dict, reports: dict, nominal: dict, quiescent
 def record_files() -> list[str]:
     return sorted(
         [SUMMARY, "activity-nominal.json", "activity-quiescent.json", "sim-nominal.json", "sim-quiescent.json", "request-sim-nominal.json", "request-sim-quiescent.json"]
-        + [f"sta-{name}.json" for name in STA_RUNS]
+        + [f"{kind}-{name}.json" for kind in ("sta", "metrics") for name in STA_RUNS]
     )
 
 
@@ -771,8 +794,11 @@ def _record_problems(root: Path, power: Path, liberty: dict | None) -> list[str]
         label = f"sim-{run}"
         report = reports[run] = _load(power / f"{label}.json")
         request = _load(power / f"request-{label}.json")
-        if request != sim_request(run, start):
+        expected_request = sim_request(run, start)
+        if request != expected_request:
             problems.append(f"{label}: request differs from power_activity.py")
+        if report["provenance"]["request_sha256"] != canonical_sha256(expected_request):
+            problems.append(f"{label}: the report answers a different request")
         if report.get("status") != "pass" or report["testbench"] != "trng_digital_power_bench":
             problems.append(f"{label}: status {report.get('status')!r}")
         sources = {s["sha256"] for s in report["environment"]["sources"]}
@@ -797,12 +823,15 @@ def _record_problems(root: Path, power: Path, liberty: dict | None) -> list[str]
             start = activity["window"]["start_edge"]
 
     nominal, quiescent = activities["nominal"], activities["quiescent"]
+    breakdowns = {name: breakdown_mw(_load(power / f"metrics-{name}.json")) for name in STA_RUNS}
     for name, (source, period) in STA_RUNS.items():
         entries = activity_entries(activities[source], netlist, eligible, zero_clock=name == "clockzero") if source else None
         report = reports[name] = _load(power / f"sta-{name}.json")
         if summary["requests"][name] != request_sha256(sta_request(entries, period)):
             problems.append(f"sta-{name}: request differs from the activity files")
         corner = report["corners"][0]
+        if not report["engine_version"]:
+            problems.append(f"sta-{name}: the report names no OpenROAD build")
         if report["status"] != "ok" or report["provenance"]["klt_git_commit"] != pin:
             problems.append(f"sta-{name}: status, or not run with the pinned klt")
         if report["provenance"]["input"]["content_hash"] != sha256(root / DEF) or report["spef_content_hash"] != sha256(root / SPEF):
@@ -823,7 +852,7 @@ def _record_problems(root: Path, power: Path, liberty: dict | None) -> list[str]
         if corner["estimated_power_mw"] != summary["power"][name]["total_mw"]:
             problems.append(f"sta-{name}: total differs from the record")
 
-    fresh = summarize_from_record(summary, reports, nominal, quiescent, netlist, eligible, caps)
+    fresh = summarize_from_record(summary, reports, breakdowns, nominal, quiescent, netlist, eligible, caps)
     for key, value in fresh.items():
         if summary.get(key) != value:
             problems.append(f"summary: {key} does not follow from the reports")
@@ -867,7 +896,6 @@ def liberty_table(liberty: dict, summary: dict) -> dict:
 def run(root: Path = ROOT) -> None:
     power = root / POWER
     power.mkdir(exist_ok=True)
-    work = root / WORK
     klt_pin = fv.klt_install(root)
     variant, _ = gate_level.resolve_pdk()
     os.environ["PDK_ROOT"] = str(variant.parent)
@@ -876,116 +904,109 @@ def run(root: Path = ROOT) -> None:
     caps = spef_nets((root / SPEF).read_text(encoding="utf-8"))
     eligible = [n for n in caps if n not in POWER_NETS]
     watched = watched_nets(netlist)
-    shutil.rmtree(work, ignore_errors=True)
-    work.mkdir(parents=True)
-    (work / MONITOR).write_text(monitor_source(watched), encoding="utf-8")
-    vectors = work / "samples.hex"
-    vectors.write_text("".join(f"{word:08x}\n" for word in dm.uniform_samples(dm.BENCH_STREAM_SEED, SAMPLES, N)))
-    vector_sha256 = sha256(vectors)
 
     def klt(args: list[str]) -> tuple[int, dict | None, str]:
         print("+ klt", " ".join(args), file=sys.stderr, flush=True)
         return fv.run_klt(fv.klt_argv(klt_pin, *args), root, subprocess.run)
 
-    with tempfile.TemporaryDirectory(dir=root / PAR, prefix=".power-") as temp:
-        staged = Path(temp)
+    # Everything a run reads or writes lives in its own directory until the
+    # record validates, so a failed or overlapping run cannot touch the
+    # published one. A failed run's directory is left for diagnosis.
+    staged = Path(tempfile.mkdtemp(dir=root / PAR, prefix=".power-"))
+    here = staged.relative_to(root).as_posix()
+    (staged / MONITOR).write_text(monitor_source(watched), encoding="utf-8")
+    vectors = staged / "samples.hex"
+    vectors.write_text("".join(f"{word:08x}\n" for word in dm.uniform_samples(dm.BENCH_STREAM_SEED, SAMPLES, N)))
+    vector_sha256 = sha256(vectors)
 
-        def capture(name: str, window_start: int | None, out: Path) -> dict:
-            # The request must live in the record directory while it runs, for
-            # its relative source paths; it is published from the stage.
-            request = request_bytes(sim_request(name, window_start))
-            (power / f"request-sim-{name}.json").write_bytes(request)
-            (staged / f"request-sim-{name}.json").write_bytes(request)
-            shutil.rmtree(out, ignore_errors=True)
-            out.mkdir(parents=True)
-            shutil.copyfile(vectors, out / "samples.hex")
-            code, report, stderr = klt(["functional-verification", f"{POWER}/request-sim-{name}.json", "-o", str(out), "--format", "json"])
-            if code != 0 or not report or report.get("status") != "pass":
-                raise SystemExit(f"capture {name}: klt exit {code}: {stderr[-fv.STDERR_TAIL:]}")
-            (staged / f"sim-{name}.json").write_text(json.dumps(report, indent=2) + "\n")
-            summary = dict(line.split() for line in (out / "summary.txt").read_text().splitlines())
-            counts = {int(index): [int(t), int(h)] for index, t, h in (line.split() for line in (out / "activity.txt").read_text().splitlines())}
-            sdf = report["environment"]["sdf"]
-            start = int(summary["window_start_edge"])
-            cycles = int(summary["window_cycles"])
-            return {
-                "schema": NETS_SCHEMA,
-                "run": name,
-                "window": {
-                    "start_edge": start,
-                    "cycles": cycles,
-                    "samples_per_cycle": SAMPLES_PER_CYCLE,
-                    "clock_period_ns": PERIOD_NS,
-                    "start_ns": EDGE0_NS + PERIOD_NS * start,
-                    "end_ns": EDGE0_NS + PERIOD_NS * (start + cycles),
-                },
-                "handshake": {k: int(v) for k, v in summary.items() if k not in ("window_start_edge", "window_cycles")},
-                "transfers": [int(word, 16) for word in (out / "transfers.txt").read_text().split()] if (out / "transfers.txt").exists() else [],
-                "vector_sha256": vector_sha256,
-                "annotation": {
-                    "sdf": sdf["file"],
-                    "deck": SDF_CORNER,
-                    "corner": sdf["corner"],
-                    "annotated": sdf["annotated"],
-                    "partial": sdf["partial"],
-                    "dropped": {k: v["count"] for k, v in sdf["dropped"].items()},
-                    "timescale": sdf["timescale"],
-                },
-                "nets": {watched[i].name: counts[i] for i in sorted(counts)},
-            }
+    def capture(name: str, window_start: int | None) -> dict:
+        (staged / f"request-sim-{name}.json").write_bytes(request_bytes(sim_request(name, window_start)))
+        out = staged / name
+        out.mkdir()
+        shutil.copyfile(vectors, out / "samples.hex")
+        code, report, stderr = klt(["functional-verification", f"{here}/request-sim-{name}.json", "-o", str(out), "--format", "json"])
+        if code != 0 or not report or report.get("status") != "pass":
+            raise SystemExit(f"capture {name}: klt exit {code}: {stderr[-fv.STDERR_TAIL:]}")
+        (staged / f"sim-{name}.json").write_text(json.dumps(report, indent=2) + "\n")
+        summary = dict(line.split() for line in (out / "summary.txt").read_text().splitlines())
+        counts = {int(index): [int(t), int(h)] for index, t, h in (line.split() for line in (out / "activity.txt").read_text().splitlines())}
+        sdf = report["environment"]["sdf"]
+        start = int(summary["window_start_edge"])
+        cycles = int(summary["window_cycles"])
+        return {
+            "schema": NETS_SCHEMA,
+            "run": name,
+            "window": {
+                "start_edge": start,
+                "cycles": cycles,
+                "samples_per_cycle": SAMPLES_PER_CYCLE,
+                "clock_period_ns": PERIOD_NS,
+                "start_ns": EDGE0_NS + PERIOD_NS * start,
+                "end_ns": EDGE0_NS + PERIOD_NS * (start + cycles),
+            },
+            "handshake": {k: int(v) for k, v in summary.items() if k not in ("window_start_edge", "window_cycles")},
+            "transfers": [int(word, 16) for word in (out / "transfers.txt").read_text().split()] if (out / "transfers.txt").exists() else [],
+            "vector_sha256": vector_sha256,
+            "annotation": {
+                "sdf": sdf["file"],
+                "deck": SDF_CORNER,
+                "corner": sdf["corner"],
+                "annotated": sdf["annotated"],
+                "partial": sdf["partial"],
+                "dropped": {k: v["count"] for k, v in sdf["dropped"].items()},
+                "timescale": sdf["timescale"],
+            },
+            "nets": {watched[i].name: counts[i] for i in sorted(counts)},
+        }
 
-        nominal = capture("nominal", None, work / "nominal")
-        quiescent = capture("quiescent", nominal["window"]["start_edge"], work / "quiescent")
-        for activity in (nominal, quiescent):
-            (staged / f"activity-{activity['run']}.json").write_text(json.dumps(activity, indent=1, sort_keys=True) + "\n")
+    nominal = capture("nominal", None)
+    quiescent = capture("quiescent", nominal["window"]["start_edge"])
+    for activity in (nominal, quiescent):
+        (staged / f"activity-{activity['run']}.json").write_text(json.dumps(activity, indent=1, sort_keys=True) + "\n")
 
-        reports, breakdowns, requests = {}, {}, {}
-        for name, (source, period) in STA_RUNS.items():
-            entries = activity_entries({"nominal": nominal, "quiescent": quiescent}[source], netlist, eligible, zero_clock=name == "clockzero") if source else None
-            requests[name] = request = sta_request(entries, period)
-            # The request sits in the record directory while it runs, so the
-            # engine's script and metrics paths are reported inside the
-            # repository; it is regenerated, not committed.
-            path = power / f"request-sta-{name}.json"
-            path.write_bytes(request_bytes(request))
-            try:
-                code, report, stderr = klt(["sta", f"{POWER}/request-sta-{name}.json", "--format", "json"])
-            finally:
-                path.unlink(missing_ok=True)
+    reports, breakdowns, requests = {}, {}, {}
+    for name, (source, period) in STA_RUNS.items():
+        entries = activity_entries({"nominal": nominal, "quiescent": quiescent}[source], netlist, eligible, zero_clock=name == "clockzero") if source else None
+        requests[name] = request = sta_request(entries, period)
+        # Regenerated from the activity files, not committed.
+        (staged / f"request-sta-{name}.json").write_bytes(request_bytes(request))
+        for _ in range(STA_ATTEMPTS):
+            code, report, stderr = klt(["sta", f"{here}/request-sta-{name}.json", "--format", "json"])
             if code != 0 or not report or report.get("status") != "ok":
                 raise SystemExit(f"sta {name}: klt exit {code}: {stderr[-fv.STDERR_TAIL:]}")
-            (staged / f"sta-{name}.json").write_text(json.dumps(report, indent=2) + "\n")
-            reports[name] = report
-            # The work directory is the request's, and the engine names one
-            # metrics file per corner.
-            metrics_path = power / ".klt" / "sta" / f"trng_digital__{CORNER}_metrics.json"
-            reported = report["corners"][0]["engine_log"]["metrics_path"]["path"]
-            if reported is not None and root / reported != metrics_path:
-                raise SystemExit(f"sta {name}: metrics at {reported}, expected {metrics_path.relative_to(root)}")
-            metrics = _load(metrics_path)
-            # OpenROAD's metrics file holds watts; the record is in mW.
-            breakdowns[name] = {f"{k}_mw": metrics[f"power__{k}__total"] * 1e3 for k in ("switching", "internal", "leakage")}
-            breakdowns[name]["metrics_total_mw"] = metrics["power__total"] * 1e3
+            if report.get("engine_version"):
+                break
+        (staged / f"sta-{name}.json").write_text(json.dumps(report, indent=2) + "\n")
+        reports[name] = report
+        # The engine names one metrics file per corner beside the request,
+        # so each run's is kept before the next overwrites it.
+        metrics_path = staged / ".klt" / "sta" / f"trng_digital__{CORNER}_metrics.json"
+        reported = report["corners"][0]["engine_log"]["metrics_path"]["path"]
+        if reported is not None and root / reported != metrics_path:
+            raise SystemExit(f"sta {name}: metrics at {reported}, expected {metrics_path.relative_to(root)}")
+        shutil.copyfile(metrics_path, staged / f"metrics-{name}.json")
+        breakdowns[name] = breakdown_mw(_load(metrics_path))
 
-        summary = summarize(reports, breakdowns, nominal, quiescent, netlist, eligible, caps, liberty)
-        summary["requests"] = {name: request_sha256(requests[name]) for name in STA_RUNS}
-        sta = reports["nominal"]
-        p = sta["provenance"]
-        summary["tools"] = {
-            "klt": p["klt_version"],
-            "klt_git_commit": p["klt_git_commit"],
-            "openroad": sta["engine_version"],
-            "icarus": _load(staged / "sim-nominal.json")["environment"]["engine_version"],
-            "pdk": {"name": p["pdk"]["name"], "version": p["pdk"]["version"], "install_sha256": p["pdk"]["install"]["sha256"]},
-            "recorded": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
-        }
-        summary["inputs"] = {rel: sha256(root / rel) for rel in INPUTS}
-        summary["sha256"] = {name: sha256(staged / name) for name in record_files() if name != SUMMARY}
-        (staged / SUMMARY).write_text(json.dumps(summary, indent=1) + "\n")
-        problems = record_problems(root, power=staged, liberty=liberty)
-        if problems:
-            raise SystemExit("New power record failed validation:\n" + "\n".join(problems))
-        publish(staged, power, record_files())
+    summary = summarize(reports, breakdowns, nominal, quiescent, netlist, eligible, caps, liberty)
+    summary["requests"] = {name: request_sha256(requests[name]) for name in STA_RUNS}
+    sta = reports["nominal"]
+    p = sta["provenance"]
+    summary["tools"] = {
+        "klt": p["klt_version"],
+        "klt_git_commit": p["klt_git_commit"],
+        "openroad": sta["engine_version"],
+        "icarus": _load(staged / "sim-nominal.json")["environment"]["engine_version"],
+        "pdk": {"name": p["pdk"]["name"], "version": p["pdk"]["version"], "install_sha256": p["pdk"]["install"]["sha256"]},
+        "recorded": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
+    }
+    summary["inputs"] = {rel: sha256(root / rel) for rel in INPUTS}
+    summary["sha256"] = {name: sha256(staged / name) for name in record_files() if name != SUMMARY}
+    (staged / SUMMARY).write_text(json.dumps(summary, indent=1) + "\n")
+    problems = record_problems(root, power=staged, liberty=liberty)
+    if problems:
+        raise SystemExit("New power record failed validation:\n" + "\n".join(problems))
+    publish(staged, power, record_files())
+    shutil.rmtree(staged)
 
 
 def publish(staged: Path, power: Path, files: list[str]) -> None:
@@ -1017,8 +1038,8 @@ def publish(staged: Path, power: Path, files: list[str]) -> None:
 def stage(root: Path = ROOT) -> None:
     """Write the generated inputs a replay needs: the monitor, the vector
     file and every ``klt sta`` request, with the commands to run."""
-    work = root / WORK
-    work.mkdir(parents=True, exist_ok=True)
+    work = root / REPLAY
+    work.mkdir(exist_ok=True)
     summary = _load(root / POWER / SUMMARY)
     netlist = parse_netlist((root / NETLIST).read_text(encoding="utf-8"), {(c, p): v[0] for c, pins in summary["liberty"]["pins"].items() for p, v in pins.items()})
     (work / MONITOR).write_text(monitor_source(watched_nets(netlist)), encoding="utf-8")
@@ -1028,13 +1049,14 @@ def stage(root: Path = ROOT) -> None:
     activities = {run: _load(root / POWER / f"activity-{run}.json") for run in ("nominal", "quiescent")}
     for name, (source, period) in STA_RUNS.items():
         request = sta_request(activity_entries(activities[source], netlist, eligible, zero_clock=name == "clockzero") if source else None, period)
-        (root / POWER / f"request-sta-{name}.json").write_bytes(request_bytes(request))
-        print(f"klt sta {POWER}/request-sta-{name}.json --format json")
+        (work / f"request-sta-{name}.json").write_bytes(request_bytes(request))
+        print(f"klt sta {REPLAY}/request-sta-{name}.json --format json")
     for run in ("nominal", "quiescent"):
         out = work / run
         out.mkdir(exist_ok=True)
         shutil.copyfile(work / "samples.hex", out / "samples.hex")
-        print(f"klt functional-verification {POWER}/request-sim-{run}.json -o {WORK}/{run} --format json")
+        shutil.copyfile(root / POWER / f"request-sim-{run}.json", work / f"request-sim-{run}.json")
+        print(f"klt functional-verification {REPLAY}/request-sim-{run}.json -o {REPLAY}/{run} --format json")
 
 
 def main(argv: list[str] | None = None) -> int:

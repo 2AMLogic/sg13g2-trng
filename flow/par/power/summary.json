@@ -1197,25 +1197,30 @@
   "flow/par/route/trng_digital_route.spef": "sha256:a1ecd3f180c2a346433529e213a0b7d76ab0108d0139c294eb188d01f556c124",
   "flow/par/route/trng_digital.v": "sha256:f0ffb8bcc12d18fb2eb4992742610bb055c7e69fab5093bca65a36d3b1b06da6",
   "flow/par/route/trng_digital.slow_1p08V_125C.sdf": "sha256:d10c63df0e4cbca9cf9af54f217a5fe3088988b6f8f289ef2cc0787cf21fa4a8",
-  "flow/par/power_activity_bench.v": "sha256:36c9f0811d1c645aac4d8e01614601ba4339fa9eaba683d4501051405c083f6a",
+  "flow/par/power_activity_bench.v": "sha256:7b023da68b4d57c34afb08907062a4c0cca7251a4076181b39faea83411dd7ff",
   "verification/digital/trng_digital_bench.v": "sha256:2cbe09dd575da5b7cef31aa9c4e0c765569a3defd592372add1ff48e5c3f2167",
   "verification/digital_model.py": "sha256:85ecd097b76a6fd64f1549fa66bee9dae27ef41c6d33793886a2c418728448cb",
   "verification/functional_verification.py": "sha256:558531aa4d295234654bcc4d0d63c6c779ba378214f35bcb6de3f8089ed69715",
   "verification/gate_level.py": "sha256:f8f8943fbcb49195fbca54ee9817efc778bd655cacec82b9f587083af658398c",
   "layout/toolchain.json": "sha256:8bdf88358569709e03168b1f12e5d79642add7a9df16b2af8c6f66d693048dde",
-  "flow/par/power_activity.py": "sha256:42222c818c631f4dc3890c1a8be76f77142f34ef0553a6e01708ba5751a41e33"
+  "flow/par/power_activity.py": "sha256:f7fbfe2c244d7db9cc1a408c2a82e8008cfbb7ccfdb68b2242d9e122e58f3bac"
  },
  "sha256": {
   "activity-nominal.json": "sha256:0a8bfa6adf8a4326d2bac141d06f5255848acff5a466e76e4a0a7a56daad7ffc",
   "activity-quiescent.json": "sha256:bcea4951216a5b6f5aeb71a0e5602fbb54132b6ef3cc3e62268a17cf516cc5e6",
-  "request-sim-nominal.json": "sha256:4203614d84819daf18097cc7590c558fe23c0083a83fda7b5ce6ebb1bd1c2d26",
-  "request-sim-quiescent.json": "sha256:c9398bb3c1cc9a3b5031e4f0def0747ea471bb648a0a8c489f90ec6d16df512d",
-  "sim-nominal.json": "sha256:48c52791f49a965ccac865fca747473e4b64a0581924ccaeec42298beaa28167",
-  "sim-quiescent.json": "sha256:86e408fb2b5e3c671c04f3c4448444ecfb502394972adb38bbf5db7a00ab8d6e",
-  "sta-clock2x.json": "sha256:3f08ddfdc0eec7db71cb46d2548ab7482860b7f01050aafc87907958df9fc36c",
-  "sta-clockzero.json": "sha256:753aa642b961233340d5408352806cb6451ae706d5594e0e27c54f78ccdc5c8f",
-  "sta-default.json": "sha256:4535fe71c5dadd115a3b7c7ce5e26ed287c570b15e56b02aa416ab809766410e",
-  "sta-nominal.json": "sha256:611bad1c35ddf32c5f5d7d0cb3c9c01dc94d5a2d64e79aa8e63fe06fb1cd520d",
-  "sta-quiescent.json": "sha256:aacfdb6687fafa61c8a71daf5f047894331bdf5288ac2fe6f954696e49a557ca"
+  "metrics-clock2x.json": "sha256:c60ddfe984b53d5479f4431d51603128880e0230880b6a814b7e2e48fd537ca0",
+  "metrics-clockzero.json": "sha256:18e851149ae0b159246dbf10b9e258cb51dcff53b3c208c59ad083dc77711dba",
+  "metrics-default.json": "sha256:d801e6069b13c0aaf2957dfc3c069e9899bd76eb89d015c3d6c8a9688230e5f2",
+  "metrics-nominal.json": "sha256:18e851149ae0b159246dbf10b9e258cb51dcff53b3c208c59ad083dc77711dba",
+  "metrics-quiescent.json": "sha256:1b0d68721ac41b678971fa2e7805da11d67172185453efc58465d8a8e310f953",
+  "request-sim-nominal.json": "sha256:5e8be4a284f1c06028430cbdf485e03ea8674b7429f3e37014ae80ee93fc75c4",
+  "request-sim-quiescent.json": "sha256:7246c6557a28d2e4d7eb3e0bb0af0bb63e5727f770729edf324d44d00224f718",
+  "sim-nominal.json": "sha256:31e64b245a2f0f33c812fa0cafeeaeda5c0ef48e7e437f1cb316a148eb8fed81",
+  "sim-quiescent.json": "sha256:d9a5816eb1b1edb6e7905b7a31837d9c8583b698d1055ec95e3ac05f0c4fd537",
+  "sta-clock2x.json": "sha256:0a48702200f9c2297525e58eb1f2c9e305ffea664c84dff996ec888c99c03f5e",
+  "sta-clockzero.json": "sha256:8b4e08e15af863a196fdcb8a77c9495385b2b0af286a7f7324a84217cb3bc3b6",
+  "sta-default.json": "sha256:6565123b21a812ea3c6b86270edaca694930dc7f1eaceeaf65ad4786ad5334d0",
+  "sta-nominal.json": "sha256:c8ecebe603dee36835e98c78dbb88fa4ad306a55f9cc00cfa71cd861e087aaa6",
+  "sta-quiescent.json": "sha256:7caa9c4a1f3f0b41e3cb8d101e430d143acd3e2fe6d991859b70199d4885f1c9"
  }
 }
