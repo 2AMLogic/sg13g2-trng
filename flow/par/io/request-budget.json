@@ -1,0 +1,347 @@
+{
+  "schema": "klt.sta.request/1",
+  "def": "../route/trng_digital.def",
+  "spef": "../route/trng_digital_route.spef",
+  "hdl_toplevel": "trng_digital",
+  "pdk": {
+    "cell_library": "sg13g2_stdcell",
+    "corners": [
+      "typ_1p20V_25C",
+      "slow_1p08V_125C",
+      "fast_1p32V_m40C"
+    ]
+  },
+  "constraints": {
+    "clock_port": "clk",
+    "clock_period_ns": 125.0,
+    "propagated_clock": true,
+    "input_transition_ns": 0.75,
+    "output_load_pf": 0.05,
+    "input_delays": {
+      "enable": {
+        "min_ns": 1.0,
+        "max_ns": 75.0
+      },
+      "clear_fault": {
+        "min_ns": 1.0,
+        "max_ns": 75.0
+      },
+      "test_req": {
+        "min_ns": 1.0,
+        "max_ns": 75.0
+      },
+      "data_ready": {
+        "min_ns": 1.0,
+        "max_ns": 75.0
+      },
+      "raw_in": {
+        "min_ns": 1.0,
+        "max_ns": 75.0
+      },
+      "ring_in[0]": {
+        "min_ns": 1.0,
+        "max_ns": 75.0
+      },
+      "ring_in[1]": {
+        "min_ns": 1.0,
+        "max_ns": 75.0
+      },
+      "ring_in[2]": {
+        "min_ns": 1.0,
+        "max_ns": 75.0
+      }
+    },
+    "output_delays": {
+      "raw_bit": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "raw_valid": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[0]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[1]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[2]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[3]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[4]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[5]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[6]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[7]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[8]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[9]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[10]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[11]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[12]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[13]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[14]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[15]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[16]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[17]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[18]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[19]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[20]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[21]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[22]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[23]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[24]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[25]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[26]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[27]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[28]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[29]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[30]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data[31]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "data_valid": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "fault": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "fault_src[0]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "fault_src[1]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "fault_src[2]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[0]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[1]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[2]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[3]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[4]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[5]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[6]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[7]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[8]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[9]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[10]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[11]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[12]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[13]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[14]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      },
+      "trip_count[15]": {
+        "min_ns": 0.0,
+        "max_ns": 37.5
+      }
+    },
+    "report_ports": [
+      "enable",
+      "clear_fault",
+      "test_req",
+      "data_ready",
+      "raw_in",
+      "ring_in[0]",
+      "ring_in[1]",
+      "ring_in[2]",
+      "raw_bit",
+      "raw_valid",
+      "data[0]",
+      "data[1]",
+      "data[2]",
+      "data[3]",
+      "data[4]",
+      "data[5]",
+      "data[6]",
+      "data[7]",
+      "data[8]",
+      "data[9]",
+      "data[10]",
+      "data[11]",
+      "data[12]",
+      "data[13]",
+      "data[14]",
+      "data[15]",
+      "data[16]",
+      "data[17]",
+      "data[18]",
+      "data[19]",
+      "data[20]",
+      "data[21]",
+      "data[22]",
+      "data[23]",
+      "data[24]",
+      "data[25]",
+      "data[26]",
+      "data[27]",
+      "data[28]",
+      "data[29]",
+      "data[30]",
+      "data[31]",
+      "data_valid",
+      "fault",
+      "fault_src[0]",
+      "fault_src[1]",
+      "fault_src[2]",
+      "trip_count[0]",
+      "trip_count[1]",
+      "trip_count[2]",
+      "trip_count[3]",
+      "trip_count[4]",
+      "trip_count[5]",
+      "trip_count[6]",
+      "trip_count[7]",
+      "trip_count[8]",
+      "trip_count[9]",
+      "trip_count[10]",
+      "trip_count[11]",
+      "trip_count[12]",
+      "trip_count[13]",
+      "trip_count[14]",
+      "trip_count[15]"
+    ],
+    "report_path_stages": true,
+    "max_violating_endpoints": 300,
+    "false_path_from": [
+      "rst_n"
+    ]
+  }
+}
