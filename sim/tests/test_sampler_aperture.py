@@ -1519,7 +1519,7 @@ class EndToEndTests(unittest.TestCase):
             "`up` 22.0 ps (clock buffer 125.0 ps after the pin, data buffer 103.0 ps after the ring node",
             "`down` 98.0 ps (clock buffer 125.0 ps after the pin, data buffer 27.0 ps after the ring node",
             "`up` sweeps -70 ps to 200 ps (derived -72.0 ps to 248.0 ps; the next `down` edge "
-            "reaches the latch at least 30 ps after the clock at the lower limit, the previous one "
+            "is estimated to reach the latch at least 30 ps after the clock at the lower limit, the previous one "
             "at least 50 ps before it at the upper), the reference edge's opposite crossings 200.0 ps before "
             "and 200.0 ps after it; the configured extent bounds it above; `down` sweeps "
             "-140 ps to 170 ps (derived -148.0 ps to 172.0 ps;",
@@ -1611,6 +1611,29 @@ class EndToEndTests(unittest.TestCase):
         self.assertIsNone(up["aperture"])
         self.assertIsNotNone(result["directions"]["down"]["aperture"])
         self.assertIsNone(result["union"])
+
+    def test_settled_data_control_must_end_inside_the_rail_band(self):
+        for node, column in (("slave", 3), ("Q", 5)):
+            with self.subTest(node=node):
+                sim = fake_run_point()
+
+                def unsettled_control(tb, pdk, point, workdir, **kwargs):
+                    result = sim(tb, pdk, point, workdir, **kwargs)
+                    if kind_of(tb) == "baseline" and tb.params["old"] == 0:
+                        path = Path(workdir) / bench_mod.WAVE_FILE
+                        rows = [line.split() for line in path.read_text().splitlines()]
+                        rows[-1][column] = str(1.11 * point.vdd)  # past the band
+                        path.write_text("\n".join(" ".join(row) for row in rows) + "\n")
+                    return result
+
+                report = self._run(tuples="nominal", run_point=unsettled_control)
+                self.assertEqual(report["status"], "fail")
+                result, = report["tuples"]
+                up = result["directions"]["up"]
+                self.assertIn(f"control's {node} ends outside", up["error"])
+                self.assertIsNone(up["baseline"]["clk_to_q_s"])
+                self.assertIsNone(up["aperture"])
+                self.assertIsNotNone(result["directions"]["down"]["aperture"])
 
     def test_a_skipped_direction_leaves_the_balanced_energy_unavailable(self):
         self._set_sweep(

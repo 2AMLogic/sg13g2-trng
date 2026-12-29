@@ -855,10 +855,14 @@ number of picoseconds. The bench runs these phases.
    falls half a period after the swept one and its previous edge half a
    period before, and a fast ring's half-period is shorter than the sweep, so
    over a fixed extent the latch would meet one of them instead of the swept
-   edge. The lower limit keeps the next edge's arrival at the latch at least
-   30 ps (`NEXT_EDGE_CLEARANCE_S`) after the clock's; the upper limit keeps
-   the previous edge's arrival at least 50 ps
-   (`PREVIOUS_EDGE_CLEARANCE_S`) before it. The half-periods are not ring
+   edge. The lower limit aims to keep the next edge's arrival at the latch
+   30 ps (`NEXT_EDGE_CLEARANCE_S`) after the clock's; the upper limit aims to
+   keep the previous edge's arrival 50 ps
+   (`PREVIOUS_EDGE_CLEARANCE_S`) before it. Both are design targets applied
+   to an estimate, not verified separations: the arrival delays come from the
+   probe at offset 0 and differ by a few picoseconds at the limit itself
+   (measured values for `l050-3s-ob` are in
+   `design/starved-ring/README.md`). The half-periods are not ring
    averages: they are the distances from the direction's own reference edge
    to the opposite crossings immediately before and after it, so a duty-cycle
    change cannot hide inside a mean. Each limit is the clock delay of the

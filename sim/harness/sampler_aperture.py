@@ -25,7 +25,7 @@ claimed met.  Per fixed PVT tuple it
    (:func:`sweep_limits`): a ring edge at one offset brings the ring's next
    edge half a period later and its previous one half a period earlier, and
    a fast ring's half-period is shorter than the sweep, so the latch would
-   meet one of them instead of the swept edge.  The limits keep the next
+   meet one of them instead of the swept edge.  The limits aim to keep the next
    edge's arrival at the latch clear of the clock's and the previous edge's
    arrival well before it, from the loaded ring's measured high and low
    half-periods and the clock delay of the other edge kind, inside the
@@ -160,6 +160,11 @@ EXPORT_SLACK_S = 1e-11
 #: 20261228-022622-ea04159) while one 40 ps before it only partly did
 #: (offset +140 ps).  So the next ring edge's crossing at ``di`` must lie at
 #: least this far after c0's for the latch to ignore it, ...
+#:
+#: Both clearances are design targets applied to an estimate, not verified
+#: separations: the estimate takes the other edge kind's arrival delay from a
+#: probe deck at offset 0, and the delay at the limit itself differs by a few
+#: picoseconds (design/starved-ring/README.md gives measured values).
 NEXT_EDGE_CLEARANCE_S = 30e-12
 #: ... and the previous edge's at least this far before it for the latch to
 #: have taken it.
@@ -217,12 +222,14 @@ LIMITS_NOTE = (
     "the coarse sweep of each tuple and data direction runs between limits of "
     "its own, inside the extent bench.json configures. A ring edge at one "
     "offset brings the ring's next edge half a period later and its previous "
-    "one half a period earlier; the limits keep the next edge's arrival at the "
-    "cell's data input (di) at least "
+    "one half a period earlier; the limits aim to keep the next edge's arrival "
+    "at the cell's data input (di) "
     f"{NEXT_EDGE_CLEARANCE_S * 1e12:g} ps after the buffered clock's (c0) "
     "rising 50 % crossing, so the latch ignores it, and the previous edge's "
-    f"arrival at least {PREVIOUS_EDGE_CLEARANCE_S * 1e12:g} ps before it, so the "
-    "latch has taken it. Each limit is the clock delay of the other edge kind "
+    f"arrival {PREVIOUS_EDGE_CLEARANCE_S * 1e12:g} ps before it, so the latch "
+    "has taken it. These clearances are design targets applied to an estimate, "
+    "not verified separations: the arrival delays are those of the probe at "
+    "offset 0, and at the limit itself they differ by a few picoseconds. Each limit is the clock delay of the other edge kind "
     "(the offset at which an edge of that kind and the clock reach the latch "
     "together, from the direction's probe deck at offset 0) less the half-period "
     "after the swept edge plus the one clearance, or plus the half-period "
@@ -1541,7 +1548,7 @@ def sweep_limits(
     ``offset - half before``.  An edge of that other kind reaches the latch
     together with the clock at ``clock_delay_s[other]``, so at the lower
     limit the next edge's arrival at the latch lies
-    :data:`NEXT_EDGE_CLEARANCE_S` after the clock's (ignored) and at the
+    an estimated :data:`NEXT_EDGE_CLEARANCE_S` after the clock's (ignored) and at the
     upper limit the previous edge's lies :data:`PREVIOUS_EDGE_CLEARANCE_S`
     before it (taken).  Each limit is snapped inward to the coarse grid and
     kept inside the configured extent ``[lo_cap_s, hi_cap_s]``.  A range
@@ -1580,7 +1587,7 @@ def sweep_limits(
             f"no range clear of the ring's other edges: with the {other} edge's clock "
             f"delay at {_ps(delay)} and half-periods of {_ps(after)} after and "
             f"{_ps(before)} before the swept edge, the next {other} edge reaches the "
-            f"latch {_ps(NEXT_EDGE_CLEARANCE_S)} after the clock only from offset "
+            f"latch an estimated {_ps(NEXT_EDGE_CLEARANCE_S)} after the clock only from offset "
             f"{_ps(derived_lo)} and the previous one was taken "
             f"{_ps(PREVIOUS_EDGE_CLEARANCE_S)} before it only up to "
             f"{_ps(derived_hi)}, which leaves {n} coarse offsets "
@@ -1726,6 +1733,14 @@ def read_baseline(outcome: DeckOutcome, bench: Bench) -> dict:
             or not crossings or crossings[0] < tc[0]
         ):
             result["error"] = f"settled-data control lacks a clocked {node} toggle to the new rail"
+            return result
+        # rail_bit is one-sided, so an overshoot passes it; settle_time would
+        # then report the end of the observation as a delay.
+        if abs(values[-1] - new * vdd) > VALID_BAND * vdd:
+            result["error"] = (
+                f"settled-data control's {node} ends outside {VALID_BAND:g} of VDD "
+                "of the new rail"
+            )
             return result
     result["clk_to_q_s"] = settle_time(t, sa, new * vdd, VALID_BAND * vdd, tc[0])
     return result
@@ -2779,8 +2794,9 @@ def _limits_line(r: dict) -> str:
         text = (
             f"`{d}` sweeps {_ps(lim['lo_s'], 0)} to {_ps(lim['hi_s'], 0)}"
             f" (derived {_ps(lim['derived_lo_s'])} to {_ps(lim['derived_hi_s'])}; the "
-            f"next `{other}` edge reaches the latch at least {_ps(lim['next_edge_clearance_s'], 0)} "
-            f"after the clock at the lower limit, the previous one at least "
+            f"next `{other}` edge is estimated to reach the latch at least "
+            f"{_ps(lim['next_edge_clearance_s'], 0)} after the clock at the lower limit, "
+            f"the previous one at least "
             f"{_ps(lim['previous_edge_clearance_s'], 0)} before it at the upper)"
             f", the reference edge's opposite crossings {_ps(lim['half_before_s'])} before "
             f"and {_ps(lim['half_after_s'])} after it"

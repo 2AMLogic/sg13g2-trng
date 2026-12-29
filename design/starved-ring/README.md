@@ -295,15 +295,24 @@ Readings, from the records:
   fast/cold/high) the ±200 ps sweep spans most of a half-period and brackets
   nothing. So the misses were the bench's limit, not the cell's. The bench
   now measures each direction's clock delay at the latch with a probe deck
-  and sweeps a direction only where the ring's next edge reaches the latch
-  at least 30 ps after the clock and its previous edge at least 50 ps before
-  it, inside the same ±200 ps: `l050-3s-ob`'s `up` and `down` sweeps run
+  and sweeps a direction only where it estimates that the ring's next edge
+  reaches the latch 30 ps or more after the clock and its previous edge 50 ps
+  or more before it, inside the same ±200 ps: `l050-3s-ob`'s `up` and `down` sweeps run
   −200 to 200 and −100 to 200 ps at nominal, the whole extent at
   slow/hot/low, and −130 to 180 and −60 to 200 ps at fast/cold/high, and
   its windows sit inside them. The committed ring's sweeps keep the whole
   extent at every tuple and its window edges are unchanged
   (`20261228-161601-d20d7d2` reproduces `20261220-030837-0cbe769` to the
   picosecond). `l050-3s-puw090` has not been re-measured.
+- **The 30 and 50 ps clearances are design targets, not verified
+  separations.** A limit is calculated from the clock delay measured at
+  offset 0, and the delay at the limit differs from it. At fast/cold/high,
+  `up`, the −130 ps lower limit of `l050-3s-ob` measures **28.555 ps** from
+  `c0` to the next rising `di` edge (that sweep deck with `v(xs.di)` also
+  exported, ngspice 47, IHP-Open-PDK 0.3.0), 1.4 ps short of the target.
+  Record `20261228-171600-d20d7d2` says "30 ps after the clock" there; read it
+  as this estimate. That tuple's `up` window (52.91 to 53.90 ps) is far from
+  the limit. The other limits' separations have not been measured.
 
 ## Not decided here
 
