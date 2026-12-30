@@ -12,6 +12,11 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-29
 
+- **PR #133**: Run native PDK DRC decks on the routed digital block (#131)
+- **PR #134**: Measure digital power using simulated switching activity (#132)
+- **PR #130**: Add input and output delay budgets to routed timing (#128)
+- **PR #129**: Remove unused synthetic stuck_bits and periodic_bits (#72)
+- **PR #119**: Limit sampler sweeps to the ring half-period and re-measure l050-3s-ob (#115)
 - **Issue #111** (closed): Signal: 200-draw sampler mismatch campaign record 20261228-090625-3af71b6 lands (park signal for #104)
 
 ### 2026-12-28
