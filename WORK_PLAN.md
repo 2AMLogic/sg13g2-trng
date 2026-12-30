@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T01:25:16Z (snapshot; compare against live labels)_
+_Generated: 2026-12-30T02:50:03Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -24,8 +24,8 @@ _None._
 
 `loom:important`; taken before unlabelled work.
 
-- **#104**: Sampler mismatch campaign *(blocked on #126)*
-- **#127**: Supply-ripple positive control *(operator-held)*
+- **#104**: Follow the sampler's mismatch window past the edge of the search and collect 200 draws *(held)*
+- **#127**: Find a supply tone that locks the starved ring, so the ripple bench has a working positive control *(held)*
 
 ## Ready
 
@@ -67,8 +67,8 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-- **#135**: Share the SG13G2 simulator prerequisite check between analog runners *(hermit)*
 - **#124**: Share SPICE fragment parameter scanning between the two bench builders *(hermit)*
+- **#135**: Share the SG13G2 simulator prerequisite check between analog runners *(hermit)*
 
 ## Epics
 

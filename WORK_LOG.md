@@ -12,12 +12,17 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-29
 
-- **PR #133**: Run native PDK DRC decks on the routed digital block (#131)
-- **PR #134**: Measure digital power using simulated switching activity (#132)
-- **PR #130**: Add input and output delay budgets to routed timing (#128)
-- **PR #129**: Remove unused synthetic stuck_bits and periodic_bits (#72)
-- **PR #119**: Limit sampler sweeps to the ring half-period and re-measure l050-3s-ob (#115)
+- **PR #133**: feat(flow): run the PDK's own DRC decks on the routed digital block
+- **PR #134**: feat(flow): measure digital power from simulated switching activity (#132)
+- **PR #130**: feat(flow): input and output delay budgets for the routed digital block
+- **PR #129**: refactor(harness): remove unused synthetic stuck_bits and periodic_bits
+- **PR #119**: fix(bench): limit each sampler sweep to the ring's own half-period; re-measure l050-3s-ob
+- **Issue #132** (closed): Measure digital power from real switching activity on the routed netlist
+- **Issue #131** (closed): Run the PDK's own DRC decks on the routed digital block
+- **Issue #128** (closed): Add input and output delay budgets to the routed digital block's timing run
+- **Issue #115** (closed): Limit the sampler sweep to the ring's own half-period, and re-measure the three-stage output-stage ring
 - **Issue #111** (closed): Signal: 200-draw sampler mismatch campaign record 20261228-090625-3af71b6 lands (park signal for #104)
+- **Issue #72** (closed): Remove unused bitstream helpers from the analog harness (grade_bits, synthetic stuck_bits and periodic_bits)
 
 ### 2026-12-28
 
