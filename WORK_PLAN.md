@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T02:50:03Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T05:01:09Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -69,6 +69,7 @@ Issues carrying `loom:curated`.
 
 - **#124**: Share SPICE fragment parameter scanning between the two bench builders *(hermit)*
 - **#135**: Share the SG13G2 simulator prerequisite check between analog runners *(hermit)*
+- **#137**: Share report editing and SHA-256 rebinding in the I/O timing and power negative controls *(hermit)*
 
 ## Epics
 
@@ -87,6 +88,6 @@ _None._
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 3 |
-| Architect / Hermit proposals | 2 |
+| Architect / Hermit proposals | 3 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
