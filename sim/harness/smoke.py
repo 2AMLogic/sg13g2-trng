@@ -99,14 +99,6 @@ class FixtureError(ValueError):
     """The smoke fixture is missing or malformed."""
 
 
-class SmokeSkipped(Exception):
-    """The SPICE stage cannot run here; ``reason`` says what is absent."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(reason)
-        self.reason = reason
-
-
 @dataclass(frozen=True)
 class Fixture:
     points: tuple[dict, ...]
@@ -275,32 +267,6 @@ def estimator_selfcheck(fixture: Fixture) -> list[dict]:
             }
         )
     return out
-
-
-def prerequisites(
-    sim_dir: Path,
-    *,
-    which=shutil.which,
-    pdk_finder=sg13g2.find_sg13g2_pdk,
-    osdi_support=None,
-) -> dict:
-    """Resolve everything the SPICE stage needs, or raise :class:`SmokeSkipped`."""
-    missing = []
-    if not which(runner.NGSPICE):
-        missing.append(f"{runner.NGSPICE} not found on PATH")
-    try:
-        pdk = pdk_finder(sim_dir)
-    except pdk_mod.PdkNotFound as exc:
-        missing.append(f"the IHP-Open-PDK sg13g2 install was not located: {exc}")
-    if missing:
-        raise SmokeSkipped("; ".join(missing))
-    support = (
-        osdi_support() if osdi_support is not None else sg13g2.ngspice_osdi_support()
-    )
-    problems = sg13g2.osdi_status(pdk, support)
-    if problems:
-        raise SmokeSkipped("; ".join(problems))
-    return {"pdk": pdk, "osdi_support": support}
 
 
 def _pvt_points(fixture: Fixture) -> list[corners.PvtPoint]:
@@ -558,13 +524,13 @@ def run_smoke(
 
     try:
         pins = toolchain_mod.load_pins(sim_dir)
-        pre = prerequisites(
+        pre = sg13g2.prerequisites(
             sim_dir, which=which, pdk_finder=pdk_finder, osdi_support=osdi_support
         )
     except (pdk_mod.PdkConfigError, toolchain_mod.PinsError) as exc:
         report["spice_stage"] = {"status": "error", "reason": str(exc)}
         return report
-    except SmokeSkipped as exc:
+    except sg13g2.PrerequisiteMissing as exc:
         report["spice_stage"] = {"status": "skipped", "reason": exc.reason}
         report["status"] = "pass" if selfcheck_ok else "fail"
         report["exit"] = EXIT_PASS if selfcheck_ok else EXIT_FAIL

@@ -90,6 +90,14 @@ quit
 """
 
 
+class PrerequisiteMissing(Exception):
+    """SG13G2 cannot be simulated here; ``reason`` says what is absent."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 def register_corners() -> None:
     """Bind the generic process corners to SG13G2's ``sg13_lv`` sections and
     register the mismatch twins and this block's corner sets.  Idempotent."""
@@ -257,9 +265,40 @@ def osdi_status(pdk: Sg13g2Pdk, support: tuple[bool, str]) -> list[str]:
     return problems
 
 
+def prerequisites(
+    sim_dir: Path,
+    *,
+    which=shutil.which,
+    pdk_finder=find_sg13g2_pdk,
+    osdi_support=None,
+) -> dict:
+    """Resolve everything an SG13G2 analog runner needs, or raise
+    :class:`PrerequisiteMissing`.
+
+    A missing simulator and a missing PDK are reported together.  A malformed
+    PDK configuration raises :class:`harness.pdk.PdkConfigError` whether or not
+    the simulator is present.  OSDI support is probed only once both resolve.
+    """
+    missing = []
+    if not which(NGSPICE):
+        missing.append(f"{NGSPICE} not found on PATH")
+    try:
+        pdk = pdk_finder(sim_dir)
+    except pdk_mod.PdkNotFound as exc:
+        missing.append(f"the IHP-Open-PDK sg13g2 install was not located: {exc}")
+    if missing:
+        raise PrerequisiteMissing("; ".join(missing))
+    support = osdi_support() if osdi_support is not None else ngspice_osdi_support()
+    problems = osdi_status(pdk, support)
+    if problems:
+        raise PrerequisiteMissing("; ".join(problems))
+    return {"pdk": pdk, "osdi_support": support}
+
+
 __all__ = [
     "LV_SECTIONS",
     "PSP103_OSDI",
+    "PrerequisiteMissing",
     "REQUIRED_OSDI",
     "SMOKE_CORNERS",
     "SMOKE_SET",
@@ -268,6 +307,7 @@ __all__ = [
     "ngspice_osdi_support",
     "osdi_prelude",
     "osdi_status",
+    "prerequisites",
     "read_release",
     "register_corners",
 ]
