@@ -145,14 +145,6 @@ class BenchError(ValueError):
     """The bench configuration or its inputs are malformed."""
 
 
-class BenchSkipped(Exception):
-    """The bench cannot run here; ``reason`` says what is absent."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(reason)
-        self.reason = reason
-
-
 # --------------------------------------------------------------------------
 # wrdata readers
 # --------------------------------------------------------------------------
@@ -1594,26 +1586,6 @@ def analyse_tuple(
 # --------------------------------------------------------------------------
 
 
-def prerequisites(
-    sim_dir: Path, *, which=shutil.which, pdk_finder=sg13g2.find_sg13g2_pdk, osdi_support=None
-):
-    """Resolve everything the bench needs, or raise :class:`BenchSkipped`."""
-    missing = []
-    if not which(runner.NGSPICE):
-        missing.append(f"{runner.NGSPICE} not found on PATH")
-    try:
-        pdk = pdk_finder(sim_dir)
-    except pdk_mod.PdkNotFound as exc:
-        missing.append(f"the IHP-Open-PDK sg13g2 install was not located: {exc}")
-    if missing:
-        raise BenchSkipped("; ".join(missing))
-    support = osdi_support() if osdi_support is not None else sg13g2.ngspice_osdi_support()
-    problems = sg13g2.osdi_status(pdk, support)
-    if problems:
-        raise BenchSkipped("; ".join(problems))
-    return {"pdk": pdk, "osdi_support": support}
-
-
 def _allocate_workspace(parent: Path) -> Path:
     parent = Path(parent)
     parent.mkdir(parents=True, exist_ok=True)
@@ -1775,7 +1747,7 @@ class BenchRun:
         report["tuples"] = [t.name for t in bench.tuples]
 
         try:
-            pre = prerequisites(
+            pre = sg13g2.prerequisites(
                 self.sim_dir, which=self.which, pdk_finder=pdk_finder, osdi_support=osdi_support
             )
             self.pdk = pre["pdk"]
@@ -1785,7 +1757,7 @@ class BenchRun:
             report["reason"] = str(exc)
             report["exit"] = EXIT_USAGE
             return False
-        except BenchSkipped as exc:
+        except sg13g2.PrerequisiteMissing as exc:
             report["skipped"] = exc.reason
             report["exit"] = EXIT_OK if no_write else EXIT_FAIL
             return False
