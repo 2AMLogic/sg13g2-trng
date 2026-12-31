@@ -1098,7 +1098,7 @@ class DeckTests(unittest.TestCase):
         for job in jobs:
             deck = runner.compose_deck(job.tb, self.pdk, job.point, extra_subckts=self.hook)
             defined = set(re.findall(r"(?m)^\.param (\w+)=", deck))
-            read = bench_mod.fragment_parameters(job.tb.netlist.read_text())
+            read = bench_mod.testbench_mod.fragment_parameters(job.tb.netlist.read_text())
             self.assertTrue(read, job.tb.netlist.name)
             self.assertLessEqual(read, defined, job.tb.netlist.name)
 
@@ -1117,7 +1117,7 @@ class DeckTests(unittest.TestCase):
 
     def test_a_fragment_parameter_without_a_value_is_refused(self):
         self.assertEqual(
-            bench_mod.fragment_parameters(
+            bench_mod.testbench_mod.fragment_parameters(
                 "* {in_comment}\nV1 a 0 pwl(0 {T_a-1e-9} {max(b, 2)*c} 0) ; {tail}\n"
             ),
             {"t_a", "b", "c"},
