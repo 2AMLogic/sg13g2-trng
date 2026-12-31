@@ -10,6 +10,19 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ## Entries
 
+### 2026-12-31
+
+- **PR #145**: Share the SG13G2 simulator prerequisite check between analog runners
+- **PR #143**: refactor(sim): share the fragment parameter scanner
+- **PR #144**: test: share report editing and SHA-256 rebinding in the negative controls
+- **PR #142**: refactor(sim): share atomic scratch workspace creation
+- **PR #140**: docs: update roadmap with measured digital results and tracker holds
+- **Issue #135** (closed): Share the SG13G2 simulator prerequisite check between analog runners
+- **Issue #124** (closed): Share SPICE fragment parameter scanning between the two bench builders
+- **Issue #137** (closed): Share report editing and SHA-256 rebinding in the I/O timing and power negative controls
+- **Issue #141** (closed): Share atomic scratch directory creation across the simulation CLI, smoke test and bench runs
+- **Issue #139** (closed): Bring ROADMAP.md up to date: RATE throughput, digital power and post-route timing simulation are measured
+
 ### 2026-12-29
 
 - **PR #133**: feat(flow): run the PDK's own DRC decks on the routed digital block
