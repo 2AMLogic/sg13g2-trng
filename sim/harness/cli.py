@@ -66,7 +66,6 @@ import datetime as _dt
 import difflib
 import shutil
 import sys
-import tempfile
 from pathlib import Path
 
 from . import HARNESS_VERSION, klt_request, sg13g2
@@ -90,6 +89,7 @@ from .report import (
     analyze_results,
     axis_sensitivity,
     build_record,
+    create_workspace,
     describe_failure,
     finalize_bundle,
     git_provenance,
@@ -152,22 +152,10 @@ def _select_corners(args: argparse.Namespace, tb) -> list[Corner] | None:
 
 
 def _allocate_workspace(parent: Path | str, kind: str) -> Path | None:
-    """Create this invocation's exclusive scratch workspace under ``parent``.
-
-    ``parent`` is ``--workdir`` (or the experiment's default scratch root);
-    it is created if missing and made absolute against the caller's cwd.
-    The workspace itself is ``<parent>/<kind>-<UTC timestamp>-<random>/``,
-    created atomically by :func:`tempfile.mkdtemp`, so concurrent
-    invocations sharing a parent each get a directory no other run writes
-    to. Called once per invocation, before any record is reserved or
-    simulator worker started; returns ``None`` (after printing why) if the
-    workspace cannot be created.
-    """
+    """Print and return the absolute scratch path, or report an error and return None."""
     parent = absolute_path(parent)
-    stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     try:
-        parent.mkdir(parents=True, exist_ok=True)
-        workspace = Path(tempfile.mkdtemp(prefix=f"{kind}-{stamp}-", dir=parent))
+        workspace = create_workspace(parent, kind)
     except OSError as exc:
         print(f"error: could not create a scratch workspace under {parent}: {exc}",
               file=sys.stderr)

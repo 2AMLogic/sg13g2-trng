@@ -51,12 +51,10 @@ skip-or-fail discipline follows gf180-trng's ``sim/selftest.sh
 from __future__ import annotations
 
 import argparse
-import datetime as _dt
 import json
 import math
 import shutil
 import sys
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -66,7 +64,7 @@ from . import pdk as pdk_mod
 from . import synthetic as synthetic_mod
 from . import testbench as testbench_mod
 from . import toolchain as toolchain_mod
-from .report import analyze_results
+from .report import analyze_results, create_workspace
 from .strict_json import no_duplicate_keys
 
 SIM_DIR = pdk_mod.SIM_DIR
@@ -561,7 +559,7 @@ def run_smoke(
         report["exit"] = EXIT_DRIFT
         return report
 
-    scratch = _allocate_workspace(workdir or sim_dir / EXPERIMENT / "_selftest")
+    scratch = create_workspace(workdir or sim_dir / EXPERIMENT / "_selftest", "smoke")
     report["scratch_workspace"] = str(scratch)
     rows, results, replay = run_spice_stage(
         sim_dir, fixture, pdk, scratch, run_point=run_point
@@ -581,13 +579,6 @@ def run_smoke(
     report["status"] = "pass" if ok else "fail"
     report["exit"] = EXIT_PASS if ok else EXIT_FAIL
     return report
-
-
-def _allocate_workspace(parent: Path) -> Path:
-    parent = Path(parent)
-    parent.mkdir(parents=True, exist_ok=True)
-    stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    return Path(tempfile.mkdtemp(prefix=f"smoke-{stamp}-", dir=parent))
 
 
 def _draws_text(row: dict) -> str:
