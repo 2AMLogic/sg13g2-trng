@@ -236,6 +236,24 @@ MANIFEST_KEYS = (
 RESERVED_PVT_PARAMS = ("vdd_val", "vdd_nom", "temp_c")
 
 
+#: A ``{...}`` expression of a fragment, and a parameter name inside one (not
+#: a function call, nor the suffix of a number).
+_EXPRESSION_RE = re.compile(r"\{([^{}]*)\}")
+_PARAM_NAME_RE = re.compile(r"(?<![\w.])[A-Za-z_]\w*(?![\w(]|\s*\()")
+
+
+def fragment_parameters(text: str) -> set[str]:
+    """The parameter names a fragment's ``{...}`` expressions read, comments
+    apart, in lower case (ngspice does not distinguish case)."""
+    names: set[str] = set()
+    for line in text.splitlines():
+        if line.lstrip().startswith("*"):
+            continue
+        for expression in _EXPRESSION_RE.findall(line.split(";")[0]):
+            names.update(n.lower() for n in _PARAM_NAME_RE.findall(expression))
+    return names
+
+
 def reserved_param_collisions(params) -> list[str]:
     """Keys of ``params`` that collide with a reserved PVT name (case-insensitive)."""
     return [k for k in params if str(k).strip().casefold() in RESERVED_PVT_PARAMS]
