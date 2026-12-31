@@ -19,6 +19,11 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
 
+if __package__:
+    from ._evidence_helpers import _edit_report
+else:
+    from _evidence_helpers import _edit_report
+
 ROOT = Path(__file__).resolve().parents[2]
 
 _spec = importlib.util.spec_from_file_location("par_io_timing", ROOT / "flow/par/io_timing.py")
@@ -47,17 +52,8 @@ class NegativeControlTests(unittest.TestCase):
         self.assertTrue(any(needle in p for p in problems), problems)
 
     def edit(self, name: str, change) -> None:
-        """Mutate one committed file and re-bind its hash, so that the refusal
-        comes from the check and not from the hash."""
-        path = self.io / name
-        data = json.loads(path.read_text())
-        change(data)
-        path.write_text(json.dumps(data))
-        summary = self.io / io_timing.SUMMARY
-        record = json.loads(summary.read_text())
-        if name != summary.name:
-            record["sha256"][name] = io_timing.sha256(path)
-            summary.write_text(json.dumps(record))
+        """Mutate one committed file and re-bind its hash."""
+        _edit_report(self.io / name, self.io / io_timing.SUMMARY, change)
 
     def rebuild_summary(self) -> None:
         summary = json.loads((self.io / io_timing.SUMMARY).read_text())

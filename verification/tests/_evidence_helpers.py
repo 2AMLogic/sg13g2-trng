@@ -1,7 +1,7 @@
-"""Helpers shared by ``test_flow_evidence.py`` and ``test_signoff_evidence.py``.
+"""Helpers shared by the ``test_*.py`` evidence test modules.
 
 Not a test module (the name must not match ``test*.py``). The digest and
-strict-decoding rules live here so the two checkers apply one definition.
+strict-decoding rules live here so the checkers apply one definition.
 ``verification/gate_level.py`` must not import from here: the tests re-derive
 digests independently of the code that writes records.
 
@@ -71,3 +71,22 @@ def _mutate_json(root: Path, rel: str, edit: Callable[[dict], None]) -> None:
     document = json.loads(path.read_text(encoding="utf-8"))
     edit(document)
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+
+
+def _rebind_report(summary: Path, report: Path) -> None:
+    """Set the ``sha256`` entry of ``summary`` for ``report`` to the digest of
+    the report's bytes, in the form the ``flow/par`` checkers record."""
+    record = json.loads(summary.read_text())
+    record["sha256"][report.name] = "sha256:" + sha256_file(report)
+    summary.write_text(json.dumps(record))
+
+
+def _edit_report(path: Path, summary: Path, change: Callable[[dict], object]) -> None:
+    """Apply ``change`` to the JSON document at ``path`` and, unless that is
+    ``summary`` itself, re-bind its hash there, so that a refusal comes from the
+    check and not from the hash."""
+    data = json.loads(path.read_text())
+    change(data)
+    path.write_text(json.dumps(data))
+    if path != summary:
+        _rebind_report(summary, path)

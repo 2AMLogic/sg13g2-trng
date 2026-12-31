@@ -18,6 +18,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+if __package__:
+    from ._evidence_helpers import _edit_report, _rebind_report
+else:
+    from _evidence_helpers import _edit_report, _rebind_report
+
 ROOT = Path(__file__).resolve().parents[2]
 
 _spec = importlib.util.spec_from_file_location("par_power_activity", ROOT / "flow/par/power_activity.py")
@@ -47,16 +52,8 @@ class NegativeControlTests(unittest.TestCase):
         self.assertTrue(any(needle in p for p in problems), problems)
 
     def edit(self, name: str, change) -> None:
-        """Mutate one committed file and re-bind its hash, so that the refusal
-        comes from the check and not from the hash."""
-        path = self.power / name
-        data = json.loads(path.read_text())
-        change(data)
-        path.write_text(json.dumps(data))
-        if name != power_activity.SUMMARY:
-            summary = json.loads((self.power / power_activity.SUMMARY).read_text())
-            summary["sha256"][name] = power_activity.sha256(path)
-            (self.power / power_activity.SUMMARY).write_text(json.dumps(summary))
+        """Mutate one committed file and re-bind its hash."""
+        _edit_report(self.power / name, self.power / power_activity.SUMMARY, change)
 
     def test_the_copy_is_clean(self) -> None:
         self.assertEqual(power_activity.record_problems(self.root), [])
@@ -152,15 +149,13 @@ class NegativeControlTests(unittest.TestCase):
 
     def test_a_default_activity_nominal_run_is_refused(self) -> None:
         shutil.copyfile(self.power / "sta-default.json", self.power / "sta-nominal.json")
-        summary = json.loads((self.power / power_activity.SUMMARY).read_text())
-        summary["sha256"]["sta-nominal.json"] = power_activity.sha256(self.power / "sta-nominal.json")
-        (self.power / power_activity.SUMMARY).write_text(json.dumps(summary))
+        _rebind_report(self.power / power_activity.SUMMARY, self.power / "sta-nominal.json")
         self.assertRefused("sta-nominal: power basis")
         self.assertRefused("sta-nominal: the engine's pin overrides differ from the request")
 
     def test_the_quiescent_report_is_not_the_nominal_one(self) -> None:
         shutil.copyfile(self.power / "sim-quiescent.json", self.power / "sim-nominal.json")
-        self.edit("sim-nominal.json", lambda d: None)
+        _rebind_report(self.power / power_activity.SUMMARY, self.power / "sim-nominal.json")
         self.assertRefused("sim-nominal: the report answers a different request")
 
     def test_a_breakdown_swapped_in_the_summary_is_refused(self) -> None:
