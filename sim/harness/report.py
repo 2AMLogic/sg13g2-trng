@@ -38,6 +38,7 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 
@@ -98,6 +99,14 @@ def git_provenance(repo_root: Path) -> dict:
         "branch": _git("rev-parse", "--abbrev-ref", "HEAD", cwd=repo_root) or "unknown",
         "dirty": dirty,
     }
+
+
+def create_workspace(parent: Path | str, kind: str) -> Path:
+    """Atomically create a per-run scratch directory under the given parent."""
+    parent = Path(parent)
+    parent.mkdir(parents=True, exist_ok=True)
+    stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return Path(tempfile.mkdtemp(prefix=f"{kind}-{stamp}-", dir=parent))
 
 
 def format_record_id(short_sha: str, when: _dt.datetime) -> str:

@@ -1614,15 +1614,6 @@ def prerequisites(
     return {"pdk": pdk, "osdi_support": support}
 
 
-def _allocate_workspace(parent: Path) -> Path:
-    parent = Path(parent)
-    parent.mkdir(parents=True, exist_ok=True)
-    stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    import tempfile
-
-    return Path(tempfile.mkdtemp(prefix=f"bench-{stamp}-", dir=parent))
-
-
 def _retain(directory: Path, name: str, text: str) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / name
@@ -1811,7 +1802,9 @@ class BenchRun:
             )
             report["record_id"] = self.record_id
         self.workspace = (
-            Path(self.resume) if self.resume is not None else _allocate_workspace(parent)
+            Path(self.resume)
+            if self.resume is not None
+            else report_mod.create_workspace(parent, "bench")
         )
         report["scratch_workspace"] = str(self.workspace)
         if self.resume is not None:
