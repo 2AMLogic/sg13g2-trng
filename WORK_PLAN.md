@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-31T11:16:27Z (snapshot; compare against live labels)_
+_Generated: 2027-01-01T14:09:06Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -25,7 +25,9 @@ _None._
 `loom:important`; taken before unlabelled work.
 
 - **#104**: Follow the sampler's mismatch window past the edge of the search and collect 200 draws *(held)*
+- **#126**: Signal: 200-draw sampler mismatch campaign record 20261229-023428-f0aa42e lands (park signal for #104) *(held)*
 - **#127**: Find a supply tone that locks the starved ring, so the ripple bench has a working positive control *(held)*
+- **#149**: Cut a tagged release with layout renders and signoff files (Bronze requirement) *(held)*
 
 ## Ready
 
@@ -61,6 +63,7 @@ _None._
 
 Issues carrying `loom:curated`.
 
+- **#4**: Gap-to-T1: track sg13g2-trng T1 (sim-validated) checklist closure *(curated)* *(held)*
 - **#15**: CI never runs the digital smoke bench: cocotb/Icarus results are local-only evidence *(curated)* *(held)*
 - **#104**: Follow the sampler's mismatch window past the edge of the search and collect 200 draws *(curated)* *(held)*
 - **#127**: Find a supply tone that locks the starved ring, so the ripple bench has a working positive control *(curated)* *(held)*
@@ -80,13 +83,13 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 0 |
-| Important | 2 |
+| Important | 4 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 0 |
-| Held, no other bucket | 3 |
+| Held, no other bucket | 1 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 3 |
+| Curated | 4 |
 | Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
