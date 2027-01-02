@@ -42,6 +42,13 @@ claimed met.  Per fixed PVT tuple it
 place of the committed cell, with its own stage count, and names it in the
 record.  Without the flag the bench measures ``design_netlist``, as before.
 
+``--grid full`` (issue #153) runs the same protocol at all 45 points of the
+spec's analog grid (:func:`full_grid`) instead of the three fixed tuples.
+Its three phases each cover every tuple in one request, and a tuple that
+cannot be measured -- a deck that errors or times out, a ring that does not
+oscillate -- is recorded as a failed tuple beside the others instead of
+ending the run.  The record names the tuple that needs the most rings.
+
 Every deck is composed by the core (``runner.compose_deck``) with the design
 netlist inlined through the ``extra_subckts`` hook, so a fleet-bound deck is
 self-contained.  A phase of two or more decks goes to the batch fleet as one
@@ -65,11 +72,13 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import functools
 import hashlib
 import json
 import math
 import shutil
 import sys
+import tempfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -116,6 +125,14 @@ SUBSET_REASON = (
     "the scope of issue #24's first slice; the full 45-point grid, mismatch Monte "
     "Carlo and the sampler aperture are out of scope"
 )
+GRID_SUBSET_REASON = (
+    "the run named some of the 45 points of the analog grid (--grid full --tuples); "
+    "mismatch Monte Carlo and the sampler aperture are out of scope"
+)
+FIXED_GRID, FULL_GRID = "fixed", "full"
+GRIDS = (FIXED_GRID, FULL_GRID)
+#: Where spec/target-spec.md (open item 3) expects the entropy-binding corner.
+EXPECTED_BINDING = ("ss", 125.0, 1.08)
 _COUNTS = ("no", "one", "two", "three")
 _ALL_TUPLES = "three fixed tuples"
 CLAIM = (
@@ -133,9 +150,17 @@ def tuples_phrase(bench: Bench) -> str:
     the usual phrase when it is all three, and otherwise the count with the
     names, so a record of one tuple does not claim three."""
     names = [t.name for t in bench.tuples]
+    if bench.grid == FULL_GRID:
+        size = len(full_grid(bench.tuples))
+        if len(names) == size:
+            return f"all {size} tuples of the analog grid"
+        return f"{len(names)} of the {size} tuples of the analog grid ({', '.join(names)})"
     if len(names) == 3:
         return _ALL_TUPLES
-    return f"{_COUNTS[len(names)]} fixed tuple{'' if len(names) == 1 else 's'} ({', '.join(names)})"
+    count = _COUNTS[len(names)] if len(names) < len(_COUNTS) else str(len(names))
+    return f"{count} fixed tuple{'' if len(names) == 1 else 's'} ({', '.join(names)})"
+
+
 DEFAULT_CANDIDATE_NOTE = (
     "the design netlist bench.json names when no --candidate is given"
 )
@@ -258,6 +283,9 @@ class Bench:
     source: Path
     #: the candidate cell the bench measures, when ``--candidate`` named one
     candidate: Candidate | None = None
+    #: which points ``tuples`` was taken from: ``bench.json``'s fixed tuples
+    #: or the spec's whole analog grid (:func:`full_grid`)
+    grid: str = FIXED_GRID
 
 
 _ANY = object()
@@ -556,6 +584,37 @@ def select_candidate(bench: Bench, name: str) -> Bench:
         f"{bench.source}: unknown candidate {name!r}; known: "
         + ", ".join(c.name for c in bench.candidates)
     )
+
+
+def full_grid(fixed: tuple[Tuple, ...]) -> tuple[Tuple, ...]:
+    """The spec's analog grid as bench tuples: the five process corners
+    crossed with the three temperatures and the three supplies, 45 points.
+
+    A point that is one of ``fixed`` (``bench.json``'s tuples) keeps that
+    tuple's name and ``tstop_s``, so the first record's account still finds
+    it by name; every other point is named after its coordinates
+    (``fs_-40c_1.08v``) and falls back to the longest fixed ``tstop_s``."""
+    sg13g2.register_corners()
+    known = {(t.corner, t.temp_c, t.vdd): t for t in fixed if t.name}
+    longest = max(t.tstop_s for t in fixed)
+    return tuple(
+        known.get((p.corner.name, p.temp_c, p.vdd))
+        or Tuple(p.corner_id, p.corner.name, p.temp_c, p.vdd, longest)
+        for p in corners.build_grid(
+            corners.resolve_corners(["mos"]),
+            corners.DEFAULT_TEMPERATURES_C,
+            corners.supply_points(),
+        )
+    )
+
+
+def select_grid(bench: Bench, grid: str) -> Bench:
+    """The bench over ``grid``: its own fixed tuples, or all 45 points."""
+    if grid not in GRIDS:
+        raise BenchError(f"unknown grid {grid!r}; choose one of {', '.join(GRIDS)}")
+    if grid == FIXED_GRID:
+        return bench
+    return replace(bench, tuples=full_grid(bench.tuples), grid=FULL_GRID)
 
 
 # --------------------------------------------------------------------------
@@ -858,6 +917,7 @@ def _stage_klt(
     max_workers=None,
     max_units_per_job=None,
     max_concurrent_jobs=None,
+    job_timeout_s=None,
     capacity_wait_s=None,
 ):
     """Stage every deck of one ``klt sim`` request and compose it: the same
@@ -889,6 +949,7 @@ def _stage_klt(
         capacity_wait_s=wait,
         max_units_per_job=max_units_per_job,
         max_concurrent_jobs=max_concurrent_jobs,
+        job_timeout_s=job_timeout_s,
     )
     request["backend"] = routing.backend
     if max_workers is not None:
@@ -896,12 +957,12 @@ def _stage_klt(
     return staged, units, request
 
 
-def _grade_klt(jobs, staged, units, report, outdir, dispatch, *, timeout_s):
+def _grade_klt(jobs, staged, units, entries, outdir, dispatch, *, timeout_s):
     """Every unit of one ``klt sim`` report graded from the collected
     streams, the same whether the report was just submitted or read back."""
     out = []
     for job, deck, unit in zip(jobs, staged, units):
-        outcome = klt_request.read_unit(report, outdir, unit.id)
+        outcome = klt_request.read_unit(entries, outdir, unit.id)
         if outcome is None:
             result = runner.PointResult(
                 point=job.point,
@@ -953,6 +1014,7 @@ def run_klt(
     max_workers=None,
     max_units_per_job=None,
     max_concurrent_jobs=None,
+    job_timeout_s=None,
     capacity_wait_s=None,
 ):
     """Every deck as one ``klt sim`` deck-list request; each unit is graded
@@ -960,7 +1022,9 @@ def run_klt(
     ``klt`` collected them, not copied.  A job cap splits the list into
     fleet jobs that ``klt sim`` merges back into the one report read here.
     ``capacity_wait_s`` is how long a batch launch waits out a capacity
-    refusal (``klt_request``'s default when ``None``)."""
+    refusal (``klt_request``'s default when ``None``).  A fleet report with
+    decks of a lost job raises ``klt_request.KltInterrupted``: the phase is
+    unfinished, and nothing may be submitted on part of it."""
     workdir = Path(workdir)
     wait = (
         klt_request.DEFAULT_CAPACITY_WAIT_S
@@ -970,7 +1034,8 @@ def run_klt(
     staged, units, request = _stage_klt(
         jobs, pdk, workdir, hook=hook, timeout_s=timeout_s, routing=routing,
         max_workers=max_workers, max_units_per_job=max_units_per_job,
-        max_concurrent_jobs=max_concurrent_jobs, capacity_wait_s=capacity_wait_s,
+        max_concurrent_jobs=max_concurrent_jobs, job_timeout_s=job_timeout_s,
+        capacity_wait_s=capacity_wait_s,
     )
     request_path = workdir / klt_request.REQUEST_FILENAME
     request_path.write_text(klt_request.request_text(request))
@@ -987,8 +1052,14 @@ def run_klt(
         **local_pdk,
     )
     dispatch = klt_request.dispatch_record(routing, report, capacity_wait_s=wait)
+    entries = klt_request.units_by_id(report)
+    if routing.backend == klt_request.BATCH:
+        klt_request.check_coverage(report, entries)
+        lost = klt_request.lost_units(report, entries)
+        if lost:
+            raise klt_request.KltInterrupted(lost, outdir / klt_request.REPORT_FILENAME)
     return (
-        _grade_klt(jobs, staged, units, report, outdir, dispatch, timeout_s=timeout_s),
+        _grade_klt(jobs, staged, units, entries, outdir, dispatch, timeout_s=timeout_s),
         dispatch,
     )
 
@@ -1013,14 +1084,27 @@ def replay_klt(
     max_workers=None,
     max_units_per_job=None,
     max_concurrent_jobs=None,
+    job_timeout_s=None,
 ):
     """The report an earlier submission of this phase left in ``workdir``,
     graded exactly as :func:`run_klt` grades a fresh one -- or ``None`` when
-    there is none to replay (then the phase is run).  The decks are staged
-    and the request composed again; it must equal the retained request
-    byte for byte (another campaign's phase is never mixed into this one),
-    and every unit's ``deck_sha256`` must equal its staged deck's, so a
-    changed design netlist or PDK is caught as if the worker had run it.
+    there is none to replay (then the phase is run).
+
+    The decks are first staged and the request composed in a directory of
+    their own.  The retained request must equal it byte for byte, and every
+    retained deck and stimulus its counterpart, whether or not the report is
+    complete: another campaign's phase is refused before anything in
+    ``workdir`` is written, cleared or submitted.  Every file the grading
+    reads must then have the SHA-256 the report states
+    (``klt_request.replay_fault``), and every deck a ``klt sim --resume``
+    reused must be traced to the fleet job that ran it
+    (``klt_request.unaccounted_units``).
+
+    A fleet phase is also refused when ``klt`` recorded a job that no report
+    names (``klt_request.check_recorded_jobs``) or a report's shards do not
+    cover its results (``klt_request.check_coverage``).  A report with decks
+    of a lost job is incomplete although it names every deck, so it is not
+    replayed (``klt_request.lost_units``).
 
     The one value taken from the retained request is its capacity wait: it
     only says how long that submission waited for the fleet, so a campaign
@@ -1028,28 +1112,76 @@ def replay_klt(
     wait the replayed submission really had."""
     workdir = Path(workdir)
     request_path = workdir / klt_request.REQUEST_FILENAME
-    staged, units, request = _stage_klt(
-        jobs, pdk, workdir, hook=hook, timeout_s=timeout_s, routing=routing,
+    stage = functools.partial(
+        _stage_klt, jobs, pdk, hook=hook, timeout_s=timeout_s, routing=routing,
         max_workers=max_workers, max_units_per_job=max_units_per_job,
         max_concurrent_jobs=max_concurrent_jobs,
+        job_timeout_s=job_timeout_s,
         capacity_wait_s=_retained_capacity_wait(request_path),
     )
-    report = klt_request.retained_report(request_path, [unit.id for unit in units])
+    with tempfile.TemporaryDirectory(prefix="klt-replay-") as scratch:
+        staged, _, request = stage(Path(scratch))
+        if (
+            request_path.is_file()
+            and request_path.read_text() != klt_request.request_text(request)
+        ):
+            raise klt_request.KltReplayError(
+                f"{request_path}: the retained request is not this phase's (the decks, "
+                "timeout or job caps differ); resuming would mix another campaign's "
+                "round into this one"
+            )
+        for path in sorted(Path(scratch).rglob("*")):
+            retained = workdir / path.relative_to(scratch)
+            if (
+                path.is_file()
+                and retained.is_file()
+                and retained.read_bytes() != path.read_bytes()
+            ):
+                raise klt_request.KltReplayError(
+                    f"{retained}: the retained file is not this phase's (the design, the "
+                    "PDK or the bench differs); resuming would mix another campaign's "
+                    "round into this one"
+                )
+    batch = routing.backend == klt_request.BATCH
+    if batch:
+        klt_request.check_recorded_jobs(request_path)
+    report = klt_request.retained_report(request_path, [job.point.corner_id for job in jobs])
     if report is None:
         return None
-    if request_path.read_text() != klt_request.request_text(request):
-        raise klt_request.KltReplayError(
-            f"{request_path}: the retained request is not this phase's (the decks, "
-            "timeout or job caps differ); resuming would mix another campaign's "
-            "round into this one"
+    entries = klt_request.units_by_id(report)
+    priors = list(klt_request.prior_reports(request_path).values()) if batch else []
+    if batch:
+        klt_request.check_coverage(report, entries)
+        for prior in priors:
+            klt_request.check_coverage(prior)
+        if klt_request.lost_units(report, entries):
+            return None
+    outdir = workdir / klt_request.ARTIFACTS_DIRNAME
+    for job, deck in zip(jobs, staged):
+        fault = klt_request.replay_fault(
+            entries, outdir, job.point.corner_id, deck_sha256=deck.deck_sha256, deck_dir=workdir,
+            include=f"{testbench_mod.FROZEN_DIRNAME}/{job.tb.netlist.name}",
         )
+        if fault:
+            raise klt_request.KltReplayError(
+                f"{outdir}: cannot replay {job.point.corner_id}: {fault}"
+            )
+    if batch:
+        unknown = klt_request.unaccounted_units(report, priors, units=entries)
+        if unknown:
+            raise klt_request.KltReplayError(
+                f"{outdir}: {len(unknown)} deck(s) reused from an earlier submission are in no "
+                f"retained report of the job that ran them ({', '.join(unknown[:3])}"
+                f"{', ...' if len(unknown) > 3 else ''}); keep that submission's report as "
+                f"klt-report-prior-<n>.json beside {request_path.name}"
+            )
+    staged, units, _ = stage(workdir)
     dispatch = klt_request.dispatch_record(
         routing, report, capacity_wait_s=request["batch"]["capacity_wait_s"]
     )
     dispatch["replayed"] = True
-    outdir = workdir / klt_request.ARTIFACTS_DIRNAME
     return (
-        _grade_klt(jobs, staged, units, report, outdir, dispatch, timeout_s=timeout_s),
+        _grade_klt(jobs, staged, units, entries, outdir, dispatch, timeout_s=timeout_s),
         dispatch,
     )
 
@@ -1065,12 +1197,20 @@ def replay_decks(
     max_workers=None,
     max_units_per_job=None,
     max_concurrent_jobs=None,
+    job_timeout_s=None,
 ):
     """:func:`replay_klt` under the routing :func:`run_decks` would give the
     same decks: ``None`` for a phase that would run locally or that left no
-    complete report."""
+    complete report.  A phase that would run locally but left a ``klt``
+    request is another campaign's."""
     routing = klt_request.route(len(jobs), backend)
     if routing.backend not in (klt_request.BATCH, klt_request.LOCAL_PARALLEL):
+        request_path = Path(workdir) / "klt" / klt_request.REQUEST_FILENAME
+        if request_path.is_file():
+            raise klt_request.KltReplayError(
+                f"{request_path}: this run would simulate the phase locally, but it was "
+                "submitted through klt; resume with the backend of the earlier run"
+            )
         return None
     return replay_klt(
         jobs,
@@ -1086,6 +1226,7 @@ def replay_decks(
         max_concurrent_jobs=(
             max_concurrent_jobs if routing.backend == klt_request.BATCH else None
         ),
+        job_timeout_s=job_timeout_s if routing.backend == klt_request.BATCH else None,
     )
 
 
@@ -1105,6 +1246,7 @@ def run_decks(
     capacity_wait_s=None,
     max_units_per_job=None,
     max_concurrent_jobs=None,
+    job_timeout_s=None,
 ):
     """Route and run one phase: a single deck stays on this host, two or more
     go to the fleet as one request unless ``backend`` says otherwise.  A job
@@ -1134,6 +1276,7 @@ def run_decks(
             max_concurrent_jobs=(
                 max_concurrent_jobs if routing.backend == klt_request.BATCH else None
             ),
+            job_timeout_s=job_timeout_s if routing.backend == klt_request.BATCH else None,
         )
     return (
         run_local(
@@ -1153,6 +1296,8 @@ def _interp_loglog(x, xs, ys) -> list[float]:
     """``ys`` at ``xs`` interpolated (linear in log-log) onto ``x``."""
     if len(xs) != len(ys) or len(xs) < 2:
         raise jitter.TraceError("need at least two points to interpolate")
+    if not x:
+        raise jitter.TraceError("the target grid of the interpolation is empty")
     if any(b <= a for a, b in zip(xs, xs[1:])) or min(ys) <= 0 or min(xs) <= 0:
         raise jitter.TraceError(
             "interpolation needs increasing positive abscissae and positive values"
@@ -1182,6 +1327,8 @@ def calibrate(bench: Bench, outcomes: list[DeckOutcome]) -> dict:
             read_wrdata_pairs(noise.files[NOISE_FILE]),
             read_wrdata_complex(ac.files[AC_FILE]),
         )
+        if not n_rows:
+            raise jitter.TraceError(f"{noise.job.point.corner_id}: the noise export is empty")
         f = [r[0] for r in n_rows]
         # ngspice-47 prints the spectrum as an amplitude density (V/sqrt(Hz)).
         sv = [r[1] ** 2 for r in n_rows]
@@ -1214,6 +1361,8 @@ def calibrate(bench: Bench, outcomes: list[DeckOutcome]) -> dict:
             "band_flatness_ratio": flat,
         }
     target = math.fsum(s["equivalent_density_a2_hz"] for s in states.values()) / len(states)
+    if target <= 0.0:
+        raise jitter.TraceError("the .noise decks give no positive noise density to inject")
     return {
         "band_hz": [bench.f1_hz, bench.f2_hz],
         "states": states,
@@ -1295,8 +1444,10 @@ def startup_summary(
         t for t in entropy_mod.crossing_times(time_s, voltage_v, vdd / 2) if t >= ramp_s
     ]
     after = [v for t, v in zip(time_s, voltage_v) if t >= ramp_s]
-    high = max(after) / vdd if after else 0.0
-    low = min(after) / vdd if after else 0.0
+    if len(after) < 2:
+        raise jitter.TraceError("truncated start-up waveform: need two samples at or after the ramp")
+    high = max(after) / vdd
+    low = min(after) / vdd
     rail_to_rail = high >= high_fraction and low <= low_fraction
     half = len(edges) // 2
     period = (edges[-1] - edges[half]) / (len(edges) - 1 - half) if len(edges) >= 4 else None
@@ -1326,14 +1477,24 @@ def startup_result(bench: Bench, outcome: DeckOutcome) -> dict:
         "error": None,
     }
     if outcome.result.status != "ok":
-        summary["error"] = outcome.result.message
+        summary["error"] = outcome.result.message or "no start-up result"
         return summary
-    rows = read_wrdata_pairs(outcome.files[WAVE_FILE])
-    summary.update(
-        startup_summary(
+    try:
+        rows = read_wrdata_pairs(outcome.files[WAVE_FILE])
+        # Allow for wrdata rounding the last timestamp to text.
+        stop = bench.startup_tstop_s
+        last = rows[-1][0] if rows else 0.0
+        if last < stop and not math.isclose(last, stop, rel_tol=1e-8):
+            raise jitter.TraceError(
+                f"truncated start-up waveform: ends at {last:g} s, expected {stop:g} s"
+            )
+        result = startup_summary(
             [r[0] for r in rows], [r[1] for r in rows], outcome.job.tup.vdd, bench.startup_ramp_s
         )
-    )
+    except ValueError as exc:
+        summary["error"] = str(exc)
+    else:
+        summary.update(result)
     return summary
 
 
@@ -1354,15 +1515,20 @@ def _started_text(s: dict) -> str:
 
 def startup_check(startup: dict) -> dict:
     """Grade the unforced start-up: the ring must start with no forced
-    initial condition when it carries the bench's noise equivalent."""
+    initial condition when it carries the bench's noise equivalent, and both
+    decks must have run.  A noise-free ring that ran and did not start is a
+    finding, not a failure."""
     noise, quiet = startup["startup-noise"], startup["startup-quiet"]
-    passed = noise["started"]
+    passed = noise["started"] and not quiet["error"]
+    if noise["error"] or quiet["error"]:
+        why = " -- a start-up deck gave no result"
+    else:
+        why = "" if passed else " -- it needs a forced initial condition"
     return {
         "name": "starts_unforced_with_noise",
         "pass": passed,
         "detail": f"no .ic, supply ramp: with the calibrated noise {_started_text(noise)}; "
-        f"noise-free {_started_text(quiet)}"
-        + ("" if passed else " -- it needs a forced initial condition"),
+        f"noise-free {_started_text(quiet)}{why}",
     }
 
 
@@ -1430,11 +1596,17 @@ def analyse_tuple(
         )
     sigmas = [r["stats"]["sigma_1_s"] for r in runs]
     a_interval = jitter.mean_interval([r["stats"]["a"] for r in runs])
+    if len(runs) < 2:  # one trial has a mean and no interval
+        a_interval.update(sd=None, se=None, t=None, lo=None, hi=None)
     pooled_sigma1_sq = math.fsum(s * s for s in sigmas) / len(sigmas)
     pooled = {
         k: math.fsum(r["stats"]["sigma_k_s"][k] ** 2 for r in runs) / len(runs)
         for k in map(str, KS)
     }
+    if pooled_sigma1_sq <= 0.0 or min(pooled.values()) <= 0.0:
+        raise jitter.TraceError(
+            f"the noise-on trials at {tup.name} are exactly periodic: no jitter to measure"
+        )
     residual = max(abs(pooled[str(k)] - k * pooled_sigma1_sq) / (k * pooled_sigma1_sq) for k in KS)
     xs = [math.log(k) for k in KS]
     ys = [math.log(pooled[str(k)]) for k in KS]
@@ -1582,6 +1754,284 @@ def analyse_tuple(
 
 
 # --------------------------------------------------------------------------
+# one tuple's chain, phase by phase
+# --------------------------------------------------------------------------
+
+
+def sense_jobs(bench: Bench, tup: Tuple, na0: float) -> list[DeckJob]:
+    """The first sense deck and, riding with it, the unforced start-up decks:
+    they give the trial transient its length, and they take the ideal
+    amplitude, which the correction moves by a few per cent."""
+    return [sense_job(bench, tup, na0, "a"), *startup_jobs(bench, tup, na0)]
+
+
+@dataclass
+class TrialPlan:
+    """What the sense phase settles for one tuple's trials."""
+
+    tup: Tuple  # the bench's own
+    trial_tuple: Tuple  # the same with the trial transient's length
+    calibration: dict
+    before: dict
+    startup: dict
+    na: float
+
+
+def plan_trials(
+    bench: Bench, tup: Tuple, calibration: dict, sensed: list[DeckOutcome]
+) -> TrialPlan:
+    """Correct the source amplitude once from what the first sense deck
+    delivered, and set the trial length from the unforced ring's period."""
+    startup = {o.job.kind: startup_result(bench, o) for o in sensed[1:]}
+    before = delivered(bench, sensed[0])
+    ratio = jitter.density_ratio(before["median_a2_hz"], calibration["target_density_a2_hz"])
+    if ratio <= 0.0:
+        raise jitter.TraceError(
+            f"{sensed[0].job.point.corner_id}: the sense trace carries no noise, so the source "
+            "amplitude cannot be corrected"
+        )
+    na = calibration["amplitude_a"] * math.sqrt(min(4.0, max(0.25, 1.0 / ratio)))
+    calibration["amplitude_used_a"] = na
+    trial_tuple = replace(tup, tstop_s=trial_tstop(bench, tup, startup))
+    return TrialPlan(tup, trial_tuple, calibration, before, startup, na)
+
+
+def trial_phase_jobs(bench: Bench, plan: TrialPlan) -> list[DeckJob]:
+    """The control, the trials and the sense deck that checks the corrected
+    amplitude."""
+    return [
+        *transient_jobs(bench, plan.trial_tuple, plan.na),
+        sense_job(bench, plan.tup, plan.na, "b"),
+    ]
+
+
+def measure_tuple(bench: Bench, plan: TrialPlan, outcomes: list[DeckOutcome]) -> dict:
+    """One tuple's result from its trial phase (:func:`trial_phase_jobs`)."""
+    after = delivered(bench, outcomes[-1])
+    control = next(o for o in outcomes if o.job.kind == "control")
+    trials = [o for o in outcomes if o.job.kind == "trial"]
+    result = analyse_tuple(
+        bench, plan.trial_tuple, plan.calibration, plan.before, control, trials, after, plan.startup
+    )
+    result["startup"].update(
+        ramp_s=bench.startup_ramp_s,
+        window_s=bench.startup_tstop_s,
+        startup_skip_s=bench.startup_s,
+        periods_target=bench.startup_periods,
+        tuple_tstop_s=plan.tup.tstop_s,
+    )
+    result["_outcomes"] = outcomes
+    return result
+
+
+def failed_tuple(tup: Tuple, phase: str, exc: Exception) -> dict:
+    """The result of a tuple the bench could not measure: where its chain
+    stopped and why, as a failed check, with no number in place of one."""
+    reason = str(exc) or type(exc).__name__
+    return {
+        "tuple": tup.name,
+        "corner": tup.corner,
+        "temp_c": tup.temp_c,
+        "vdd": tup.vdd,
+        "failed": {"phase": phase, "reason": reason},
+        "runs": [],
+        "checks": [
+            {
+                "name": "tuple_measured",
+                "pass": False,
+                "detail": f"not measured, the {phase} phase gave no usable result: {reason}",
+            }
+        ],
+    }
+
+
+def _not_run(bench: Bench, tup: Tuple, reason: str) -> list[DeckOutcome]:
+    """A failed tuple's trials that never ran, as error results, so the
+    record's grid still holds every requested point."""
+    return [
+        DeckOutcome(job, runner.PointResult(point=job.point, status="error", message=reason))
+        for job in transient_jobs(bench, tup, 0.0)
+    ]
+
+
+def run_fixed(run: BenchRun, bench: Bench) -> list[dict]:
+    """The chain tuple by tuple, three phases each; the first tuple that
+    cannot be measured ends the run."""
+    results = []
+    for tup in bench.tuples:
+        calibration = calibrate(
+            bench, run.phase("cal-" + tup.name, calibration_jobs(bench, tup))
+        )
+        sensed = run.phase(
+            "sense-a-" + tup.name, sense_jobs(bench, tup, calibration["amplitude_a"])
+        )
+        plan = plan_trials(bench, tup, calibration, sensed)
+        outcomes = run.phase("tran-" + tup.name, trial_phase_jobs(bench, plan))
+        results.append(measure_tuple(bench, plan, outcomes))
+    return results
+
+
+def run_full(run: BenchRun, bench: Bench) -> list[dict]:
+    """The same chain with each phase covering every tuple in one request.
+    A tuple that cannot be measured leaves the later phases and is recorded
+    as failed (:func:`failed_tuple`); the others go on.  A phase the fleet
+    returned no report for still ends the run (``--resume`` continues it)."""
+    failed: dict[str, dict] = {}
+
+    def phase(name: str, jobs: dict[str, list], read: Callable) -> dict:
+        """Run ``jobs`` (tuple name -> decks) as one phase and ``read`` each
+        tuple's own outcomes, setting the unreadable tuples aside."""
+        if not jobs:
+            return {}
+        outcomes: dict[str, list] = {key: [] for key in jobs}
+        for o in run.phase(name, [j for group in jobs.values() for j in group]):
+            outcomes[o.job.tup.name].append(o)
+        out = {}
+        for tup in bench.tuples:
+            if tup.name not in jobs:
+                continue
+            try:
+                out[tup.name] = read(tup, outcomes[tup.name])
+            except (jitter.TraceError, ValueError) as exc:
+                failed[tup.name] = failed_tuple(tup, name, exc)
+                failed[tup.name]["_outcomes"] = (
+                    outcomes[tup.name]
+                    if name == "tran"
+                    else _not_run(bench, tup, f"not run: the {name} phase failed")
+                )
+        return out
+
+    calibrations = phase(
+        "cal",
+        {t.name: calibration_jobs(bench, t) for t in bench.tuples},
+        lambda tup, outcomes: calibrate(bench, outcomes),
+    )
+    by_name = {t.name: t for t in bench.tuples}
+    plans = phase(
+        "sense-a",
+        {n: sense_jobs(bench, by_name[n], c["amplitude_a"]) for n, c in calibrations.items()},
+        lambda tup, outcomes: plan_trials(bench, tup, calibrations[tup.name], outcomes),
+    )
+    measured = phase(
+        "tran",
+        {n: trial_phase_jobs(bench, plan) for n, plan in plans.items()},
+        lambda tup, outcomes: measure_tuple(bench, plans[tup.name], outcomes),
+    )
+    return [measured.get(t.name) or failed[t.name] for t in bench.tuples]
+
+
+def rings_for(a: float, r: dict) -> float:
+    """How many rings (unrounded) the 8.0 MHz raw floor needs at constant
+    ``a`` with tuple ``r``'s own energy and ring power."""
+    if a <= 0.0:
+        return math.inf
+    p = r["pooled"]
+    window = jitter.planning_window(a, p["e_cycle_j"], r["temp_c"] + 273.15, p["power_w"])
+    return jitter.RAW_RATE_FLOOR_HZ / window["f_s_max_ring_hz"]
+
+
+def _rings_interval(r: dict) -> list | None:
+    """Tuple ``r``'s ring counts at the upper and the lower end of its
+    interval of ``a`` (``None`` for a count without bound), or ``None`` when
+    a single trial gave no interval."""
+    lo, hi = r["a"]["lo"], r["a"]["hi"]
+    if lo is None:
+        return None
+    return [math.ceil(rings_for(hi, r)), math.ceil(rings_for(lo, r)) if lo > 0 else None]
+
+
+def _interval_text(a: dict) -> str:
+    return "unavailable" if a["lo"] is None else f"[{a['lo']:.2f}, {a['hi']:.2f}]"
+
+
+def binding_summary(results: list[dict]) -> dict | None:
+    """Which measured tuple needs the most rings, and what could displace it:
+    the tuples whose own 95 % interval of ``a`` reaches the binding tuple's
+    count, and the ones that were not measured.  ``None`` when nothing was."""
+    measured = [r for r in results if not r.get("failed")]
+    if not measured:
+        return None
+    needed = {r["tuple"]: rings_for(r["a"]["mean"], r) for r in measured}
+    top = max(measured, key=lambda r: needed[r["tuple"]])
+    passing = [r for r in measured if all(c["pass"] for c in r["checks"])]
+    top_passing = max(passing, key=lambda r: needed[r["tuple"]], default=None)
+    return {
+        "tuple": top["tuple"],
+        "point": [top["corner"], top["temp_c"], top["vdd"]],
+        "is_expected": (top["corner"], top["temp_c"], top["vdd"]) == EXPECTED_BINDING,
+        "passes_every_check": top in passing,
+        "rings_exact": needed[top["tuple"]],
+        "rings": math.ceil(needed[top["tuple"]]),
+        "rings_interval": _rings_interval(top),
+        "expected": next(
+            (
+                {"tuple": r["tuple"], "rings_exact": needed[r["tuple"]]}
+                for r in measured
+                if (r["corner"], r["temp_c"], r["vdd"]) == EXPECTED_BINDING
+            ),
+            None,
+        ),
+        "within_interval": [
+            r["tuple"]
+            for r in measured
+            if r is not top
+            and r["a"]["lo"] is not None
+            and rings_for(r["a"]["lo"], r) >= needed[top["tuple"]]
+        ],
+        "no_interval": [r["tuple"] for r in measured if r["a"]["lo"] is None],
+        "binding_among_passing": top_passing["tuple"] if top_passing else None,
+        "not_measured": [r["tuple"] for r in results if r.get("failed")],
+    }
+
+
+def fleet_time(run: BenchRun) -> dict | None:
+    """The fleet time of a run: every batch phase's jobs as their own reports
+    state them, and the total in instance-hours.  The total is ``None`` when
+    a job reported no time; the whole result is when no phase was a batch."""
+    jobs = []
+    by_id = {}
+    for dispatch in run.dispatches:
+        if dispatch.get("resolved") != klt_request.BATCH:
+            continue
+        directory = run.workspace / dispatch["phase"] / "klt"
+        path = (
+            directory / dispatch["prior_report"]
+            if dispatch.get("prior_report")
+            else directory / klt_request.ARTIFACTS_DIRNAME / klt_request.REPORT_FILENAME
+        )
+        report = json.loads(path.read_text()) if path.is_file() else None
+        times = klt_request.job_times(report) or [
+            {"job_id": None, "instance_type": None, "elapsed_seconds": None}
+        ]
+        for job in times:
+            # A split job can appear in both an earlier report and the
+            # finished one. Keep its furthest reported elapsed time once.
+            job_id = job["job_id"]
+            if job_id and job_id in by_id:
+                existing = by_id[job_id]
+                elapsed = job["elapsed_seconds"]
+                previous = existing["elapsed_seconds"]
+                if elapsed is not None and (previous is None or elapsed > previous):
+                    existing["elapsed_seconds"] = elapsed
+                existing["instance_type"] = existing["instance_type"] or job["instance_type"]
+                continue
+            entry = {"phase": dispatch["phase"], **job}
+            jobs.append(entry)
+            if job_id:
+                by_id[job_id] = entry
+    if not jobs:
+        return None
+    unknown = [j for j in jobs if j["elapsed_seconds"] is None]
+    known = math.fsum(j["elapsed_seconds"] for j in jobs if j["elapsed_seconds"] is not None)
+    return {
+        "jobs": jobs,
+        "known_instance_hours": known / 3600.0,
+        "unknown_jobs": len(unknown),
+        "instance_hours": None if unknown else known / 3600.0,
+    }
+
+
+# --------------------------------------------------------------------------
 # the bench
 # --------------------------------------------------------------------------
 
@@ -1605,6 +2055,8 @@ def _worker_drift(tc_summary: dict, dispatch: dict) -> list:
     backend = dispatch.get("resolved")
     if backend not in (klt_request.BATCH, klt_request.LOCAL_PARALLEL):
         return []
+    if dispatch.get("returned_results") is False:
+        return []  # an earlier submission whose every job was lost: no worker to hold
     worker_pins = dict(tc_summary["pins"])
     worker_pins.pop("python_min", None)
     if backend != klt_request.BATCH:
@@ -1653,6 +2105,7 @@ class BenchRun:
     capacity_wait_s: float | None = None
     max_units_per_job: int | None = None
     max_concurrent_jobs: int | None = None
+    job_timeout_s: float | None = None
     supersedes: str = ""
     allow_toolchain_drift: bool = False
     which: Callable = shutil.which
@@ -1698,6 +2151,7 @@ class BenchRun:
         no_write=False,
         tune: Callable | None = None,
         validate: Callable | None = None,
+        prepare_workspace: Callable | None = None,
         pdk_finder=sg13g2.find_sg13g2_pdk,
         osdi_support=None,
         ngspice_version=runner.ngspice_version,
@@ -1707,8 +2161,9 @@ class BenchRun:
         loaded bench's design netlists and ``tune`` is the bench's own
         adjustment of it. ``validate`` checks the selected configuration
         before the run acquires resources. An unknown tuple or a failed
-        validation raises. ``False`` ends the run here:
-        the report carries the usage error, the skip or the pin drift."""
+        validation raises. ``prepare_workspace`` checks campaign identity
+        before a record is reserved. ``False`` ends the run here with the
+        reason in the report."""
         report = self.report
         try:
             bench = load(self.experiment_dir / testbench_mod.TESTBENCH_DIRNAME / BENCH_FILENAME)
@@ -1768,11 +2223,6 @@ class BenchRun:
         if self.resume is not None and not Path(self.resume).is_dir():
             raise BenchError(f"--resume: {self.resume} is not a scratch workspace")
         self.record_id, self.bundle = None, None
-        if not no_write:
-            self.record_id, self.bundle = report_mod.reserve_record_id(
-                self.sim_dir.parent, self.experiment_dir, self.started, self.git
-            )
-            report["record_id"] = self.record_id
         self.workspace = (
             Path(self.resume)
             if self.resume is not None
@@ -1781,6 +2231,17 @@ class BenchRun:
         report["scratch_workspace"] = str(self.workspace)
         if self.resume is not None:
             report["resumed_from"] = str(self.workspace)
+        if prepare_workspace is not None:
+            try:
+                prepare_workspace(self)
+            except klt_request.KltReplayError as exc:
+                self.aborted(exc)
+                return False
+        if not no_write:
+            self.record_id, self.bundle = report_mod.reserve_record_id(
+                self.sim_dir.parent, self.experiment_dir, self.started, self.git
+            )
+            report["record_id"] = self.record_id
         report["started_utc"] = self.started.isoformat()
         return True
 
@@ -1790,6 +2251,7 @@ class BenchRun:
         the ``klt`` request and report.  A resumed run first replays the
         phase from a complete report the earlier run left in the workspace;
         only a phase without one is run."""
+        request_path = self.workspace / name / "klt" / klt_request.REQUEST_FILENAME
         replayed = None
         if self.resume is not None:
             replayed = replay_decks(
@@ -1802,18 +2264,16 @@ class BenchRun:
                 max_workers=self.max_workers,
                 max_units_per_job=self.max_units_per_job,
                 max_concurrent_jobs=self.max_concurrent_jobs,
+                job_timeout_s=self.job_timeout_s,
             )
             if replayed is not None:
                 self.replayed.append(name)
             else:
-                # The phase runs again: what the refused submission left in
-                # its output directory (a partial report, unit trees of the
-                # shards that ran) is stale and must not be read as this
-                # run's.
-                shutil.rmtree(
-                    self.workspace / name / "klt" / klt_request.ARTIFACTS_DIRNAME,
-                    ignore_errors=True,
-                )
+                self._refuse_another_grid(name, len(jobs))
+                klt_request.preserve_attempt(request_path)
+                outdir = request_path.parent / klt_request.ARTIFACTS_DIRNAME
+                if outdir.exists():
+                    shutil.rmtree(outdir)
         outcomes, dispatch = replayed or self.run_decks(
             jobs,
             self.pdk,
@@ -1829,11 +2289,46 @@ class BenchRun:
             capacity_wait_s=self.capacity_wait_s,
             max_units_per_job=self.max_units_per_job,
             max_concurrent_jobs=self.max_concurrent_jobs,
+            job_timeout_s=self.job_timeout_s,
         )
+        priors = klt_request.prior_reports(request_path) if self.resume is not None else {}
+        for prior, report in priors.items():
+            # The reports of this phase's earlier submissions: their jobs ran
+            # decks of it, so they are recorded and held to the pins too.
+            earlier = klt_request.dispatch_record(
+                klt_request.Routing(
+                    dispatch["resolved"], dispatch["source"], dispatch["requested"]
+                ),
+                report,
+            )
+            if dispatch["resolved"] == klt_request.BATCH:
+                pdks = klt_request.supplied_pdks(report)
+                earlier["returned_results"] = bool(pdks)
+                if "worker_pdks" in earlier:
+                    earlier["worker_pdks"] = pdks
+            self.dispatches.append({"phase": name, "prior_report": prior, **earlier})
         self.dispatches.append({"phase": name, **dispatch})
         if self.bundle is not None:
             self._retain_phase(name, outcomes)
         return outcomes
+
+    def _refuse_another_grid(self, name: str, n_decks: int) -> None:
+        """Refuse to start a phase the resumed workspace does not know while
+        it holds phases this run has not come to: the phases of a campaign
+        run in order, so they are another campaign's (another ``--grid`` or
+        ``--tuples``)."""
+        if klt_request.route(n_decks, self.backend).backend == klt_request.LOCAL:
+            return
+        known = {
+            path.parent.parent.name
+            for path in self.workspace.glob(f"*/klt/{klt_request.REQUEST_FILENAME}")
+        }
+        others = known - {dispatch["phase"] for dispatch in self.dispatches}
+        if name not in known and others:
+            raise klt_request.KltReplayError(
+                f"{self.workspace}: no retained request for phase {name}, but for "
+                f"{', '.join(sorted(others))}: the workspace is another campaign's"
+            )
 
     def _retain_phase(self, name: str, outcomes) -> None:
         units = self.bundle / "units"
@@ -1875,6 +2370,8 @@ class BenchRun:
             fleet_report = klt_dir / klt_request.REPORT_FILENAME
             if fleet_report.is_file():
                 shutil.copyfile(fleet_report, units / f"{name}-{klt_request.REPORT_FILENAME}")
+            for prior in klt_request.prior_reports(request) if self.resume is not None else ():
+                shutil.copyfile(request.parent / prior, units / f"{name}-{prior}")
 
     def aborted(self, exc: Exception) -> dict:
         """End the run on a phase that failed: the reason goes on the report
@@ -2050,6 +2547,51 @@ def cli_main(
     return report["exit"]
 
 
+def _prepare_campaign(run: BenchRun) -> None:
+    """Pin the whole run before calibration. Later requests depend on earlier
+    measurements and may not even exist when a run is interrupted. A changed
+    fleet capacity wait is allowed, as in :func:`replay_klt`."""
+    bench = run.bench
+    path = run.workspace / "jitter-campaign.json"
+    settings = {
+        "grid": bench.grid,
+        "tuples": [t.name for t in bench.tuples],
+        "candidate": bench.candidate.name if bench.candidate else None,
+        "trials": bench.trials,
+        "backend": run.backend or klt_request.BATCH,  # every phase has at least three decks
+        "timeout_s": run.timeout_s,
+        "max_workers": run.max_workers,
+        "max_units_per_job": run.max_units_per_job,
+        "max_concurrent_jobs": run.max_concurrent_jobs,
+        "job_timeout_s": run.job_timeout_s,
+        "pdk": [run.pdk.variant, run.pdk.version],
+        "inputs": {
+            key: hashlib.sha256(getattr(bench, key).read_bytes()).hexdigest()
+            for key in ("source", "design", "cell_fragment", "ring_fragment", "startup_fragment")
+        },
+    }
+    if run.resume is None:
+        path.write_text(json.dumps(settings, indent=2) + "\n")
+        return
+    if run.backend == klt_request.LOCAL:
+        raise klt_request.KltReplayError(
+            "--resume requires fleet reports and cannot be used with --backend local"
+        )
+    try:
+        original = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        raise klt_request.KltReplayError(
+            f"{path}: cannot verify the original campaign ({exc})"
+        ) from exc
+    if not isinstance(original, dict):
+        raise klt_request.KltReplayError(f"{path}: invalid campaign settings")
+    changed = [k for k, v in settings.items() if k not in original or original[k] != v]
+    if changed:
+        raise klt_request.KltReplayError(
+            f"{path}: workspace is another campaign's (changed settings: {', '.join(changed)})"
+        )
+
+
 def run_bench(
     sim_dir: Path | None = None,
     workdir: Path | None = None,
@@ -2058,8 +2600,13 @@ def run_bench(
     trials=None,
     tuples=None,
     candidate=None,
+    grid=FIXED_GRID,
     max_workers=None,
+    max_units_per_job=None,
+    max_concurrent_jobs=None,
+    job_timeout_s=None,
     capacity_wait_s=None,
+    resume=None,
     no_write=False,
     allow_toolchain_drift=False,
     timeout_s=DEFAULT_TIMEOUT_S,
@@ -2073,6 +2620,11 @@ def run_bench(
 ) -> dict:
     """Run the three phases and return the bench report (see :func:`main`).
     ``candidate`` names a cell of ``bench.json``'s ``candidates``;
+    ``grid`` is ``fixed`` (the three tuples of ``bench.json``) or ``full``
+    (all 45 points, :func:`run_full`); ``max_units_per_job``,
+    ``max_concurrent_jobs`` and ``job_timeout_s`` split a fleet phase into
+    jobs and bound them, and ``resume`` is the scratch workspace of an
+    earlier run of the same campaign, whose finished phases are replayed;
     ``max_workers`` is the worker limit staged on every fleet request, so a
     ten-deck phase need not run two-wide; ``capacity_wait_s`` is how long
     each fleet launch waits out a capacity refusal before the run fails."""
@@ -2094,7 +2646,21 @@ def run_bench(
             f"capacity_wait_s must be a non-negative number of seconds, got {capacity_wait_s!r}"
         )
 
+    for name, value in (
+        ("max_units_per_job", max_units_per_job),
+        ("max_concurrent_jobs", max_concurrent_jobs),
+    ):
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, int) or value < 1
+        ):
+            raise BenchError(f"{name} must be a positive integer, got {value!r}")
+    if max_concurrent_jobs is not None and max_units_per_job is None:
+        raise BenchError("max_concurrent_jobs needs max_units_per_job")
+    if job_timeout_s is not None and not (math.isfinite(job_timeout_s) and job_timeout_s > 0):
+        raise BenchError(f"job_timeout_s must be a positive number, got {job_timeout_s!r}")
+
     def tune(bench: Bench):
+        bench = select_grid(bench, grid)
         if candidate is not None:
             bench = select_candidate(bench, candidate)
         return replace(bench, trials=trials) if trials is not None else bench
@@ -2109,11 +2675,15 @@ def run_bench(
         backend=backend,
         max_workers=max_workers,
         capacity_wait_s=capacity_wait_s,
+        max_units_per_job=max_units_per_job,
+        max_concurrent_jobs=max_concurrent_jobs,
+        job_timeout_s=job_timeout_s,
         supersedes=supersedes,
         allow_toolchain_drift=allow_toolchain_drift,
         which=which,
         run_point=run_point,
         submitter=submitter,
+        resume=Path(resume) if resume is not None else None,
     )
     if not run.resolve(
         load=load_bench,
@@ -2121,6 +2691,7 @@ def run_bench(
         tuples=tuples,
         no_write=no_write,
         tune=tune,
+        prepare_workspace=_prepare_campaign,
         pdk_finder=pdk_finder,
         osdi_support=osdi_support,
         ngspice_version=ngspice_version,
@@ -2131,75 +2702,39 @@ def run_bench(
     run.report["design"] = design
 
     try:
-        results = []
-        for tup in bench.tuples:
-            cal = run.phase("cal-" + tup.name, calibration_jobs(bench, tup))
-            calibration = calibrate(bench, cal)
-            na0 = calibration["amplitude_a"]
-            # The unforced start-up decks ride with the first sense deck: they
-            # give the trial transient its length, and they take the ideal
-            # amplitude, which the correction below moves by a few per cent.
-            sensed = run.phase(
-                "sense-a-" + tup.name,
-                [sense_job(bench, tup, na0, "a"), *startup_jobs(bench, tup, na0)],
-            )
-            sense0 = sensed[0]
-            startup = {o.job.kind: startup_result(bench, o) for o in sensed[1:]}
-            before = delivered(bench, sense0)
-            na = na0 * math.sqrt(
-                min(
-                    4.0,
-                    max(
-                        0.25,
-                        1.0
-                        / jitter.density_ratio(
-                            before["median_a2_hz"], calibration["target_density_a2_hz"]
-                        ),
-                    ),
-                )
-            )
-            calibration["amplitude_used_a"] = na
-            trial_tuple = replace(tup, tstop_s=trial_tstop(bench, tup, startup))
-            jobs = transient_jobs(bench, trial_tuple, na)
-            outcomes = run.phase("tran-" + tup.name, [*jobs, sense_job(bench, tup, na, "b")])
-            after = delivered(bench, outcomes[-1])
-            control = next(o for o in outcomes if o.job.kind == "control")
-            trials_ok = [o for o in outcomes if o.job.kind == "trial"]
-            results.append(
-                analyse_tuple(
-                    bench, trial_tuple, calibration, before, control, trials_ok, after, startup
-                )
-            )
-            results[-1]["startup"].update(
-                ramp_s=bench.startup_ramp_s,
-                window_s=bench.startup_tstop_s,
-                startup_skip_s=bench.startup_s,
-                periods_target=bench.startup_periods,
-                tuple_tstop_s=tup.tstop_s,
-            )
-            results[-1]["_outcomes"] = outcomes
+        results = (run_full if bench.grid == FULL_GRID else run_fixed)(run, bench)
         run.report["tuples"] = results
     except (jitter.TraceError, klt_request.KltSimError) as exc:
         return run.aborted(exc)
     if run.drift_refused():
         return run.report
     run.judge([c for r in results for c in r["checks"]])
+    grid_lines = []
+    if bench.grid == FULL_GRID:
+        run.report["binding"] = binding_summary(results)
+        run.report["fleet_time"] = fleet_time(run)
+        grid_lines = render_grid(results, run.report["binding"], run.report["fleet_time"])
+        resumed = replayed_lines(run.replayed, run.workspace.name if resume else None)
+        grid_lines += ["", resumed] if resumed else []
     if no_write:
         for r in results:
             r.pop("_outcomes", None)
         return run.report
 
     # The record: the trials as the grid, everything else as evidence lines.
-    trial_tb = results[0]["_outcomes"][1].job.tb
+    trial_tb = next(o for o in results[0]["_outcomes"] if o.job.kind == "trial").job.tb
     points = [o.job.point for r in results for o in r["_outcomes"] if o.job.kind == "trial"]
     trial_results = [o.result for r in results for o in r["_outcomes"] if o.job.kind == "trial"]
     record = run.build_record(
         trial_tb,
         points,
         trial_results,
-        render_evidence(run.record_id, design, results, bench.nt_s, run.dispatches),
+        render_evidence(
+            run.record_id, design, results, bench.nt_s, run.dispatches,
+            scope=scope_text(bench), grid_lines=grid_lines,
+        ),
         statistical_convention=STATISTICAL_CONVENTION,
-        subset_reason=SUBSET_REASON,
+        subset_reason=SUBSET_REASON if bench.grid == FIXED_GRID else GRID_SUBSET_REASON,
     )
     for r in results:
         r.pop("_outcomes", None)
@@ -2213,6 +2748,15 @@ def run_bench(
                     "design": design,
                     "dispatches": run.dispatches,
                     "replay_note": REPLAY_NOTE,
+                    **(
+                        {
+                            "grid": bench.grid,
+                            "binding": run.report["binding"],
+                            "fleet_time": run.report["fleet_time"],
+                        }
+                        if bench.grid == FULL_GRID
+                        else {}
+                    ),
                     "tuples": _jsonable(results),
                 },
                 indent=2,
@@ -2278,14 +2822,174 @@ def design_provenance(sim_dir: Path, bench: Bench, design_text: str) -> dict:
     }
 
 
-def render_evidence(record_id: str, design: dict, results, nt_s: float, dispatches) -> list[str]:
+def scope_text(bench: Bench) -> str:
+    """The record's ``Scope`` line: what this run covers and what it does not."""
+    if bench.grid == FIXED_GRID:
+        return FIXED_SCOPE
+    return (
+        f"characterization only, at {tuples_phrase(bench)} (process tt, ff, ss, fs, sf; "
+        "-40, 25, 125 C; 1.08, 1.20, 1.32 V); mismatch Monte Carlo, the sampler aperture and "
+        "any entropy or rate claim are out of scope. The ring count `N`, the liveness cutoffs "
+        "and every spec row stand as they were. No passive family is instantiated (MOS-only "
+        "decks)."
+    )
+
+
+def _point(r: dict) -> str:
+    return f"`{r['corner']}` / {r['temp_c']:g} C / {r['vdd']:.2f} V"
+
+
+def render_grid(results: list[dict], binding: dict | None, time: dict | None) -> list[str]:
+    """The full-grid record's own section: the binding tuple, every tuple's
+    ring count, and the fleet time the run used."""
+    by_name = {r["tuple"]: r for r in results}
+
+    def named(names) -> str:
+        return ", ".join(_point(by_name[n]) for n in names)
+
+    failed = [r for r in results if r.get("failed")]
+    lines = ["### Rings needed across the grid", ""]
+    if binding is None:
+        lines.append("- **Binding tuple**: none, no tuple was measured")
+    else:
+        top = by_name[binding["tuple"]]
+        if binding["rings_interval"] is None:
+            span = "no interval: one trial"
+        else:
+            low, high = binding["rings_interval"]
+            span = (
+                f"{low} to {high if high is not None else 'unbounded'} over the 95 % interval "
+                "of `a`"
+            )
+        lines.append(
+            f"- **Binding tuple (most rings)**: {_point(top)}, **{binding['rings']} rings** "
+            f"({binding['rings_exact']:.2f} before rounding up; {span}) for the "
+            "8.0 MHz raw floor at one ring's measured power. "
+            + (
+                "This is the tuple the spec expects to bind"
+                if binding["is_expected"]
+                else "This is **not** the tuple the spec expects to bind"
+            )
+            + " (`mos_ss` / 125 C / 1.08 V, open item 3)"
+            + (
+                f", which needs {binding['expected']['rings_exact']:.2f} before rounding up"
+                if binding["expected"] and not binding["is_expected"]
+                else ""
+            )
+            + "."
+        )
+        if not binding["passes_every_check"]:
+            other = binding["binding_among_passing"]
+            lines.append(
+                "- The binding tuple fails at least one bench check, so its count is not a "
+                "clean measurement; among the tuples that pass every check "
+                + (f"the most rings are needed at {named([other])}." if other else "there is none.")
+            )
+        near = binding["within_interval"]
+        lines.append(
+            "- **How firmly it is named**: "
+            + (
+                f"{len(near)} other tuple(s) reach its count within their own 95 % interval of "
+                f"`a`, so {binding['rings_exact']:.2f} is the largest mean, not a resolved "
+                f"maximum: {named(near)}."
+                if near
+                else "no other tuple reaches its count within its own 95 % interval of `a`."
+                if not binding["no_interval"]
+                else "not resolved."
+            )
+            + (
+                f" {len(binding['no_interval'])} tuple(s) had one trial and so no interval."
+                if binding["no_interval"]
+                else ""
+            )
+        )
+    lines.append(
+        "- **Not measured**: "
+        + (
+            f"{named([r['tuple'] for r in failed])}. No ring count exists there, so a tuple in "
+            "this list could be the binding one."
+            if failed
+            else f"none; all {len(results)} tuples gave a ring count."
+        )
+    )
+    if time is None:
+        lines.append("- **Instance-hours**: none, no phase ran on the batch fleet")
+    else:
+        total = time["instance_hours"]
+        kinds = sorted({j["instance_type"] or "type not reported" for j in time["jobs"]})
+        lines.append(
+            "- **Instance-hours**: "
+            + (
+                f"{total:.2f}"
+                if total is not None
+                else f"at least {time['known_instance_hours']:.2f} ({time['unknown_jobs']} job(s) "
+                "reported no time)"
+            )
+            + f" over {len(time['jobs'])} fleet job(s) ({', '.join(kinds)}): the sum of each "
+            "job's `elapsed_seconds` in the retained `klt` reports, one instance per job. That "
+            "clock runs from the runner's start to its last status write, so instance boot and "
+            "any launch a Spot reclaim ended are not in it."
+        )
+    lines += [
+        "",
+        "| Tuple | `a` (mean) | `a` 95 % interval | `E_cycle` | period | rings needed "
+        "[over the interval] | before rounding | checks |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for r in results:
+        if r.get("failed"):
+            lines.append(f"| {_point(r)} | not measured | | | | | | **FAIL** `tuple_measured` |")
+            continue
+        a, p = r["a"], r["pooled"]
+        bad = [c["name"] for c in r["checks"] if not c["pass"]]
+        span = _rings_interval(r)
+        over = (
+            "no interval"
+            if span is None
+            else f"{span[0]} to {span[1] if span[1] is not None else 'unbounded'}"
+        )
+        mark = " **(binding)**" if binding and r["tuple"] == binding["tuple"] else ""
+        lines.append(
+            f"| {_point(r)}{mark} | {a['mean']:.2f} | {_interval_text(a)} | "
+            f"{_fj(p['e_cycle_j'])} | {_ps(p['period_s'])} | {r['planning']['rings_needed']} "
+            f"[{over}] | "
+            f"{rings_for(a['mean'], r):.2f} | "
+            + ("pass" if not bad else "**FAIL** " + ", ".join(f"`{n}`" for n in bad))
+            + " |"
+        )
+    return lines
+
+
+FIXED_SCOPE = (
+    "the three fixed tuples of the spec; the full 45-point grid, mismatch "
+    "Monte Carlo, the sampler aperture and any entropy or rate claim are out of scope. "
+    "No passive family is instantiated (MOS-only decks)."
+)
+
+
+def render_evidence(
+    record_id: str, design: dict, results, nt_s: float, dispatches,
+    *, scope: str = FIXED_SCOPE, grid_lines=(),
+) -> list[str]:
     """The record's evidence as Markdown lines for the core's renderer;
-    ``design`` is :func:`design_provenance`'s account of the measured cell."""
+    ``design`` is :func:`design_provenance`'s account of the measured cell,
+    ``scope`` the run's :func:`scope_text` and ``grid_lines`` a full-grid
+    run's own section (:func:`render_grid`)."""
     from . import HARNESS_VERSION
 
+    everything, results = results, [r for r in results if not r.get("failed")]
+    # A tuple that failed calibration never had its start-up decks submitted.
+    no_startup = [r for r in everything if r.get("failed") and r["failed"]["phase"] == "cal"]
+    started_at = (
+        f"at {len(everything) - len(no_startup)} of {len(everything)} tuples (not at "
+        + ", ".join(_point(r) for r in no_startup)
+        + ", where calibration failed)"
+        if no_startup
+        else "at every tuple"
+    )
     startup_lines = (
         [
-            "- **Start-up**: at every tuple the ring also ran with no `.ic`, its supply "
+            f"- **Start-up**: {started_at} the ring also ran with no `.ic`, its supply "
             "ramping up from 0 V, noise-free and with the calibrated noise; the trials "
             "themselves keep the `.ic` every earlier record used, and their transient holds "
             f"{results[0]['startup']['periods_target']:g} periods after the start-up skip "
@@ -2306,7 +3010,7 @@ def render_evidence(record_id: str, design: dict, results, nt_s: float, dispatch
         "shunt-current `trnoise` source per node",
         f"- **Harness**: v{HARNESS_VERSION}; bench `sim/jitter-energy/testbench/bench.json`",
         f"- **Noise-source settings**: one `trnoise` current source per node "
-        f"({len(results[0]['delivered']['by_node_a2_hz'])} nodes), white, interval "
+        f"({design['stages']} nodes), white, interval "
         f"`nt` = {nt_s:g} s, amplitude per tuple below; flicker excluded by band (the "
         "target is the `.noise` integral above the flicker corner) and by source (a "
         "two-argument `trnoise` has no 1/f term)",
@@ -2318,10 +3022,9 @@ def render_evidence(record_id: str, design: dict, results, nt_s: float, dispatch
         *startup_lines,
         f"- **Replay and independence**: {REPLAY_NOTE}",
         "- **Where each phase ran**: " + phase_lines(dispatches),
-        "- **Scope**: the three fixed tuples of the spec; the full 45-point grid, mismatch "
-        "Monte Carlo, the sampler aperture and any entropy or rate claim are out of scope. "
-        "No passive family is instantiated (MOS-only decks).",
+        f"- **Scope**: {scope}",
         "",
+        *([*grid_lines, ""] if grid_lines else []),
         "### Summary per tuple",
         "",
         "| Tuple | `a` (mean) | `a` 95 % interval | `E_cycle` | ring power | period | "
@@ -2331,13 +3034,18 @@ def render_evidence(record_id: str, design: dict, results, nt_s: float, dispatch
         "rings needed at measured power | ring power at that count |",
         "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
-    for r in results:
+    for r in everything:
+        if r.get("failed"):
+            lines.append(
+                f"| {_point(r)} | **not measured** ({r['failed']['phase']} phase)" + " |" * 16
+            )
+            continue
         p, a, pl = r["pooled"], r["a"], r["planning"]
         worst = max(abs(x - 1.0) for x in r["calibration_ratios"])
         inside = "**inside**" if pl["floor_inside"] else "**outside**"
         lines.append(
             f"| `{r['corner']}` / {r['temp_c']:g} C / {r['vdd']:.2f} V | {a['mean']:.2f} | "
-            f"[{a['lo']:.2f}, {a['hi']:.2f}] | {_fj(p['e_cycle_j'])} | {_uw(p['power_w'])} | "
+            f"{_interval_text(a)} | {_fj(p['e_cycle_j'])} | {_uw(p['power_w'])} | "
             f"{_ps(p['period_s'])} | {_ps(p['sigma_1_s'])} | {_sci(p['kappa2_s'], 2)} | "
             f"{a['n']} | {worst:.3f} | {_sci(r['control']['stats']['sigma_1_s'], 2)} | "
             f"{_start_cell(r.get('startup'))} | "
@@ -2356,11 +3064,16 @@ def render_evidence(record_id: str, design: dict, results, nt_s: float, dispatch
         "in five stages and 5.6-9.6 at 2.5 fF; the measured `E_cycle` says which row applies.",
         "",
     ]
-    for r in results:
-        lines += _tuple_lines(r)
+    for r in everything:
+        lines += _failed_lines(r) if r.get("failed") else _tuple_lines(r)
     lines += ["### Checks", ""]
-    for c in (y for x in results for y in x["checks"]):
-        lines.append(f"- {'PASS' if c['pass'] else '**FAIL**'} `{c['name']}`: {c['detail']}")
+    for r in everything:
+        # A grid's checks each name their tuple: 45 tuples repeat every name.
+        where = f" ({_point(r)})" if grid_lines else ""
+        for c in r["checks"]:
+            lines.append(
+                f"- {'PASS' if c['pass'] else '**FAIL**'} `{c['name']}`{where}: {c['detail']}"
+            )
     lines.append("")
     return lines
 
@@ -2438,6 +3151,11 @@ def phase_lines(dispatches) -> str:
         phases.append(
             f"{dispatch.get('phase', '?')}: {execution}"
             + (" (replayed from the earlier run's report)" if dispatch.get("replayed") else "")
+            + (
+                " (an earlier submission of this phase)"
+                if dispatch.get("prior_report")
+                else ""
+            )
         )
     return "; ".join(phases)
 
@@ -2459,6 +3177,16 @@ def replayed_lines(replayed, workspace) -> str:
         "reports they left there (each deck's sha256 checked against the report; no "
         "deck of them ran again), and every later phase ran in this run."
     )
+
+
+def _failed_lines(r: dict) -> list[str]:
+    return [
+        f"### Tuple `{r['tuple']}`: {_point(r)}",
+        "",
+        f"- **Not measured**: the {r['failed']['phase']} phase gave no usable result: "
+        f"{r['failed']['reason']}",
+        "",
+    ]
 
 
 def _tuple_lines(r: dict) -> list[str]:
@@ -2488,8 +3216,8 @@ def _tuple_lines(r: dict) -> list[str]:
         + ")"
     )
     out.append(
-        f"- **Result**: `a` = {r['a']['mean']:.2f}, 95 % interval [{r['a']['lo']:.2f}, "
-        f"{r['a']['hi']:.2f}] over {r['a']['n']} trials; `E_cycle` = {_fj(p['e_cycle_j'])}; "
+        f"- **Result**: `a` = {r['a']['mean']:.2f}, 95 % interval {_interval_text(r['a'])} "
+        f"over {r['a']['n']} trial{'' if r['a']['n'] == 1 else 's'}; `E_cycle` = {_fj(p['e_cycle_j'])}; "
         f"ring power {_uw(p['power_w'])}; period {_ps(p['period_s'])}; `sigma_1` "
         f"{_ps(p['sigma_1_s'])}; `kappa^2` {_sci(p['kappa2_s'])} s; pooled `sigma_k` "
         + ", ".join(f"k={k}: {_ps(math.sqrt(v))}" for k, v in p["sigma_k_sq_s2"].items())
@@ -2566,15 +3294,21 @@ def format_report(report: dict) -> str:
         for r in report.get("tuples", []):
             if "checks" not in r:
                 continue
+            if r.get("failed"):
+                lines.append(f"  {r['tuple']:<16} NOT MEASURED: {r['failed']['reason']}")
+                continue
             p = r["pooled"]
             lines.append(
-                f"  {r['tuple']:<16} a={r['a']['mean']:.2f} [{r['a']['lo']:.2f}, {r['a']['hi']:.2f}] "
+                f"  {r['tuple']:<16} a={r['a']['mean']:.2f} {_interval_text(r['a'])} "
                 f"E_cycle={_fj(p['e_cycle_j'])} P={_uw(p['power_w'])} T0={_ps(p['period_s'])} "
                 f"sigma1={_ps(p['sigma_1_s'])} floor "
                 f"{'inside' if r['planning']['floor_inside'] else 'outside'}"
             )
         for c in report.get("checks", []):
             lines.append(f"  {'PASS' if c['pass'] else 'FAIL'}  {c['name']}: {c['detail']}")
+        if report.get("binding"):
+            b = report["binding"]
+            lines.append(f"binding tuple: {b['tuple']}, {b['rings']} rings ({b['rings_exact']:.2f})")
         if report.get("record"):
             lines.append(f"record: {report['record']} ({report['status']})")
     lines.append(f"RESULT: {report['status'].upper()}")
@@ -2598,8 +3332,33 @@ def main(argv: list[str] | None = None) -> int:
                 "place of the committed cell"),
             ),
             (
+                "--grid",
+                dict(choices=GRIDS, default=FIXED_GRID, help="the three fixed tuples (default) "
+                "or all 45 points of the analog grid, each phase one request"),
+            ),
+            (
                 "--max-workers",
                 dict(type=int, default=None, help="worker limit staged on every fleet request"),
+            ),
+            (
+                "--max-units-per-job",
+                dict(type=int, default=None, help="split a fleet phase into jobs of at most "
+                "this many decks"),
+            ),
+            (
+                "--max-concurrent-jobs",
+                dict(type=int, default=None, help="fleet jobs in flight at once (needs "
+                "--max-units-per-job)"),
+            ),
+            (
+                "--job-timeout-s",
+                dict(type=float, default=None, help="one fleet job's whole wall bound, in "
+                "place of klt's serial one"),
+            ),
+            (
+                "--resume",
+                dict(default=None, help="the scratch workspace of an earlier fleet run of the same "
+                "campaign: its finished phases are replayed, not run again"),
             ),
             (
                 "--capacity-wait-s",

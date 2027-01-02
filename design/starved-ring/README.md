@@ -314,6 +314,62 @@ Readings, from the records:
   as this estimate. That tuple's `up` window (52.91 to 53.90 ps) is far from
   the limit. The other limits' separations have not been measured.
 
+### The two finalists across the full analog grid (issue #153)
+
+On 2027-01-02 `l050-3s-ob` and `l050-3s-puw030` ran the jitter-energy bench
+at all 45 points of the analog grid (`--grid full`: `tt`, `ff`, `ss`, `fs`,
+`sf` x −40, 25, 125 °C x 1.08, 1.20, 1.32 V), with the same eight trials,
+per-tuple noise calibration and checks as before. This is characterization
+only: no cell is adopted, and `N`, the liveness cutoffs and every spec row
+stand as they were. "Rings" is the count the 8.0 MHz raw floor needs at the
+mean `a` and one ring's measured power, with the count over `a`'s 95 %
+interval in brackets. Each record tabulates all 45 tuples.
+
+| Cell | Tuple | `a` [95 % interval] | `E_cycle` | period | rings |
+|---|---|---|---|---|---|
+| `l050-3s-ob` | **most rings**: `mos_sf` / −40 °C / 1.08 V | 11.95 [10.63, 13.27] | 6.255 fJ | 773.6 ps | 6 [6 to 7] |
+| | expected by the spec: `mos_ss` / 125 °C / 1.08 V | 16.28 [13.62, 18.94] | 6.090 fJ | 1170.6 ps | 4 [4 to 5] |
+| `l050-3s-puw030` | **most rings**: `mos_ss` / −40 °C / 1.08 V | 9.86 [7.86, 11.86] | 4.730 fJ | 644.4 ps | 5 [4 to 6] |
+| | expected by the spec: `mos_ss` / 125 °C / 1.08 V | 10.98 [9.15, 12.82] | 4.549 fJ | 722.6 ps | 3 [3 to 4] |
+
+- **The most rings are needed cold, not hot.** Neither cell's count peaks at
+  the spec's expected `mos_ss` / +125 °C / 1.08 V (open item 3). The count
+  goes as `E_cycle · T₀ / (a · T)`: at `mos_ss` / 1.08 V, from −40 to 125 °C,
+  the period grows by 19 % (`l050-3s-ob`) and 12 % (`l050-3s-puw030`) and
+  `E_cycle` hardly moves, while the absolute temperature grows by 71 %. No
+  tuple at 125 °C needs more than 4 rings (`l050-3s-ob`) or 3
+  (`l050-3s-puw030`).
+- **Which cold tuple binds is not resolved.** With eight trials the interval
+  of `a` is wide. Six other tuples of `l050-3s-ob` (`mos_ss` at −40 °C at
+  all three supplies, `mos_ss` / 25 °C / 1.32 V and `mos_sf` / −40 °C at 1.20
+  and 1.32 V) and five of `l050-3s-puw030` (`mos_ss` / −40 °C at 1.20 and
+  1.32 V, `mos_ss` / 25 °C at 1.20 and 1.32 V and `mos_sf` / −40 °C / 1.08 V)
+  reach the named tuple's count within their own intervals. The expected hot
+  tuple does not, for either cell.
+- **The three fixed tuples understate the count.** They need 4, 4 and 5 rings
+  (`l050-3s-ob`) and 3, 3 and 3 (`l050-3s-puw030`) at nominal, slow/hot/low
+  and fast/cold/high in these records, against 6 and 5 over the grid. At the
+  lower end of `a`'s interval `l050-3s-ob` needs 7, above the `N ≤ 6` the
+  `HT` row's false-alarm budget is stated for.
+- **Checks.** `l050-3s-ob` passes every check at all 45 tuples
+  ([`20270102-172247-0a41545`](../../sim/jitter-energy/records/20270102-172247-0a41545.md),
+  status `characterized`). `l050-3s-puw030` passes at 44 and fails
+  `oscillates_rail_to_rail` at `mos_ff` / 125 °C / 1.32 V, so its record
+  ([`20270102-162457-55b3ef9`](../../sim/jitter-energy/records/20270102-162457-55b3ef9.md))
+  has status `fail`: the noise-off run peaks at 0.89995 of VDD against a
+  limit of 0.9, with `out` unloaded. That tuple needs 2 rings, so it does not
+  bear on the binding tuple.
+- **What this leaves out.** Local mismatch, the sampler's load and aperture
+  away from the three fixed tuples, flicker noise and the `l050-3s-ob` output
+  inverter's own noise. The entropy-binding corner of the spec rests on those
+  as well, so open item 3 stays open; this result says the ring's part of it
+  points at the cold, slow end.
+- **Cost.** 0.88 instance-hours for `l050-3s-puw030` and at least 1.35 for
+  `l050-3s-ob`, on `m6i.4xlarge`. A Spot reclaim ended one `l050-3s-ob` job;
+  its report carries no time, and the fleet's job status put it at 296 s.
+  Its 56 decks ran again in a new job, and the 394 decks already finished
+  were kept.
+
 ## Not decided here
 
 `N`, the sampler cell, the final starve ratio (this is one candidate point

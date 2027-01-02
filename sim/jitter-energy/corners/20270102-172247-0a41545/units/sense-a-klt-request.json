@@ -1,0 +1,966 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 2700.0,
+    "max_units_per_job": 60,
+    "max_concurrent_jobs": 4,
+    "job_timeout_s": 3480.0
+  },
+  "options": {
+    "timeout_s": 600,
+    "ngspice_init": [
+      "set num_threads=1"
+    ],
+    "max_workers": 8
+  },
+  "decks": [
+    {
+      "id": "tt-sense-a_-40c_1.08v",
+      "deck": "tt-sense-a_-40c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-quiet_-40c_1.08v",
+      "deck": "tt-startup-quiet_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-noise_-40c_1.08v",
+      "deck": "tt-startup-noise_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-a_-40c_1.20v",
+      "deck": "tt-sense-a_-40c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-quiet_-40c_1.20v",
+      "deck": "tt-startup-quiet_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-noise_-40c_1.20v",
+      "deck": "tt-startup-noise_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-a_-40c_1.32v",
+      "deck": "tt-sense-a_-40c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-quiet_-40c_1.32v",
+      "deck": "tt-startup-quiet_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-noise_-40c_1.32v",
+      "deck": "tt-startup-noise_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-a_25c_1.08v",
+      "deck": "tt-sense-a_25c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-quiet_25c_1.08v",
+      "deck": "tt-startup-quiet_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-noise_25c_1.08v",
+      "deck": "tt-startup-noise_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-a_25c_1.20v",
+      "deck": "tt-sense-a_25c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-quiet_25c_1.20v",
+      "deck": "tt-startup-quiet_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-noise_25c_1.20v",
+      "deck": "tt-startup-noise_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-a_25c_1.32v",
+      "deck": "tt-sense-a_25c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-quiet_25c_1.32v",
+      "deck": "tt-startup-quiet_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-noise_25c_1.32v",
+      "deck": "tt-startup-noise_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-a_125c_1.08v",
+      "deck": "tt-sense-a_125c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-quiet_125c_1.08v",
+      "deck": "tt-startup-quiet_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-noise_125c_1.08v",
+      "deck": "tt-startup-noise_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-a_125c_1.20v",
+      "deck": "tt-sense-a_125c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-quiet_125c_1.20v",
+      "deck": "tt-startup-quiet_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-noise_125c_1.20v",
+      "deck": "tt-startup-noise_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-a_125c_1.32v",
+      "deck": "tt-sense-a_125c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-quiet_125c_1.32v",
+      "deck": "tt-startup-quiet_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-startup-noise_125c_1.32v",
+      "deck": "tt-startup-noise_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-a_-40c_1.08v",
+      "deck": "ff-sense-a_-40c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-quiet_-40c_1.08v",
+      "deck": "ff-startup-quiet_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-noise_-40c_1.08v",
+      "deck": "ff-startup-noise_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-a_-40c_1.20v",
+      "deck": "ff-sense-a_-40c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-quiet_-40c_1.20v",
+      "deck": "ff-startup-quiet_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-noise_-40c_1.20v",
+      "deck": "ff-startup-noise_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-a_-40c_1.32v",
+      "deck": "ff-sense-a_-40c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-quiet_-40c_1.32v",
+      "deck": "ff-startup-quiet_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-noise_-40c_1.32v",
+      "deck": "ff-startup-noise_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-a_25c_1.08v",
+      "deck": "ff-sense-a_25c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-quiet_25c_1.08v",
+      "deck": "ff-startup-quiet_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-noise_25c_1.08v",
+      "deck": "ff-startup-noise_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-a_25c_1.20v",
+      "deck": "ff-sense-a_25c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-quiet_25c_1.20v",
+      "deck": "ff-startup-quiet_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-noise_25c_1.20v",
+      "deck": "ff-startup-noise_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-a_25c_1.32v",
+      "deck": "ff-sense-a_25c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-quiet_25c_1.32v",
+      "deck": "ff-startup-quiet_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-noise_25c_1.32v",
+      "deck": "ff-startup-noise_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-a_125c_1.08v",
+      "deck": "ff-sense-a_125c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-quiet_125c_1.08v",
+      "deck": "ff-startup-quiet_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-noise_125c_1.08v",
+      "deck": "ff-startup-noise_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-a_125c_1.20v",
+      "deck": "ff-sense-a_125c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-quiet_125c_1.20v",
+      "deck": "ff-startup-quiet_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-noise_125c_1.20v",
+      "deck": "ff-startup-noise_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-a_125c_1.32v",
+      "deck": "ff-sense-a_125c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-quiet_125c_1.32v",
+      "deck": "ff-startup-quiet_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-startup-noise_125c_1.32v",
+      "deck": "ff-startup-noise_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-a_-40c_1.08v",
+      "deck": "ss-sense-a_-40c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-quiet_-40c_1.08v",
+      "deck": "ss-startup-quiet_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-noise_-40c_1.08v",
+      "deck": "ss-startup-noise_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-a_-40c_1.20v",
+      "deck": "ss-sense-a_-40c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-quiet_-40c_1.20v",
+      "deck": "ss-startup-quiet_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-noise_-40c_1.20v",
+      "deck": "ss-startup-noise_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-a_-40c_1.32v",
+      "deck": "ss-sense-a_-40c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-quiet_-40c_1.32v",
+      "deck": "ss-startup-quiet_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-noise_-40c_1.32v",
+      "deck": "ss-startup-noise_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-a_25c_1.08v",
+      "deck": "ss-sense-a_25c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-quiet_25c_1.08v",
+      "deck": "ss-startup-quiet_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-noise_25c_1.08v",
+      "deck": "ss-startup-noise_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-a_25c_1.20v",
+      "deck": "ss-sense-a_25c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-quiet_25c_1.20v",
+      "deck": "ss-startup-quiet_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-noise_25c_1.20v",
+      "deck": "ss-startup-noise_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-a_25c_1.32v",
+      "deck": "ss-sense-a_25c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-quiet_25c_1.32v",
+      "deck": "ss-startup-quiet_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-noise_25c_1.32v",
+      "deck": "ss-startup-noise_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-a_125c_1.08v",
+      "deck": "ss-sense-a_125c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-quiet_125c_1.08v",
+      "deck": "ss-startup-quiet_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-noise_125c_1.08v",
+      "deck": "ss-startup-noise_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-a_125c_1.20v",
+      "deck": "ss-sense-a_125c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-quiet_125c_1.20v",
+      "deck": "ss-startup-quiet_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-noise_125c_1.20v",
+      "deck": "ss-startup-noise_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-a_125c_1.32v",
+      "deck": "ss-sense-a_125c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-quiet_125c_1.32v",
+      "deck": "ss-startup-quiet_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-startup-noise_125c_1.32v",
+      "deck": "ss-startup-noise_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-a_-40c_1.08v",
+      "deck": "fs-sense-a_-40c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-quiet_-40c_1.08v",
+      "deck": "fs-startup-quiet_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-noise_-40c_1.08v",
+      "deck": "fs-startup-noise_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-a_-40c_1.20v",
+      "deck": "fs-sense-a_-40c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-quiet_-40c_1.20v",
+      "deck": "fs-startup-quiet_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-noise_-40c_1.20v",
+      "deck": "fs-startup-noise_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-a_-40c_1.32v",
+      "deck": "fs-sense-a_-40c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-quiet_-40c_1.32v",
+      "deck": "fs-startup-quiet_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-noise_-40c_1.32v",
+      "deck": "fs-startup-noise_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-a_25c_1.08v",
+      "deck": "fs-sense-a_25c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-quiet_25c_1.08v",
+      "deck": "fs-startup-quiet_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-noise_25c_1.08v",
+      "deck": "fs-startup-noise_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-a_25c_1.20v",
+      "deck": "fs-sense-a_25c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-quiet_25c_1.20v",
+      "deck": "fs-startup-quiet_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-noise_25c_1.20v",
+      "deck": "fs-startup-noise_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-a_25c_1.32v",
+      "deck": "fs-sense-a_25c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-quiet_25c_1.32v",
+      "deck": "fs-startup-quiet_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-noise_25c_1.32v",
+      "deck": "fs-startup-noise_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-a_125c_1.08v",
+      "deck": "fs-sense-a_125c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-quiet_125c_1.08v",
+      "deck": "fs-startup-quiet_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-noise_125c_1.08v",
+      "deck": "fs-startup-noise_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-a_125c_1.20v",
+      "deck": "fs-sense-a_125c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-quiet_125c_1.20v",
+      "deck": "fs-startup-quiet_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-noise_125c_1.20v",
+      "deck": "fs-startup-noise_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-a_125c_1.32v",
+      "deck": "fs-sense-a_125c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-quiet_125c_1.32v",
+      "deck": "fs-startup-quiet_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-startup-noise_125c_1.32v",
+      "deck": "fs-startup-noise_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-a_-40c_1.08v",
+      "deck": "sf-sense-a_-40c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-quiet_-40c_1.08v",
+      "deck": "sf-startup-quiet_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-noise_-40c_1.08v",
+      "deck": "sf-startup-noise_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-a_-40c_1.20v",
+      "deck": "sf-sense-a_-40c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-quiet_-40c_1.20v",
+      "deck": "sf-startup-quiet_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-noise_-40c_1.20v",
+      "deck": "sf-startup-noise_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-a_-40c_1.32v",
+      "deck": "sf-sense-a_-40c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-quiet_-40c_1.32v",
+      "deck": "sf-startup-quiet_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-noise_-40c_1.32v",
+      "deck": "sf-startup-noise_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-a_25c_1.08v",
+      "deck": "sf-sense-a_25c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-quiet_25c_1.08v",
+      "deck": "sf-startup-quiet_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-noise_25c_1.08v",
+      "deck": "sf-startup-noise_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-a_25c_1.20v",
+      "deck": "sf-sense-a_25c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-quiet_25c_1.20v",
+      "deck": "sf-startup-quiet_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-noise_25c_1.20v",
+      "deck": "sf-startup-noise_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-a_25c_1.32v",
+      "deck": "sf-sense-a_25c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-quiet_25c_1.32v",
+      "deck": "sf-startup-quiet_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-noise_25c_1.32v",
+      "deck": "sf-startup-noise_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-a_125c_1.08v",
+      "deck": "sf-sense-a_125c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-quiet_125c_1.08v",
+      "deck": "sf-startup-quiet_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-noise_125c_1.08v",
+      "deck": "sf-startup-noise_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-a_125c_1.20v",
+      "deck": "sf-sense-a_125c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-quiet_125c_1.20v",
+      "deck": "sf-startup-quiet_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-noise_125c_1.20v",
+      "deck": "sf-startup-noise_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-a_125c_1.32v",
+      "deck": "sf-sense-a_125c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-quiet_125c_1.32v",
+      "deck": "sf-startup-quiet_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-startup-noise_125c_1.32v",
+      "deck": "sf-startup-noise_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    }
+  ]
+}

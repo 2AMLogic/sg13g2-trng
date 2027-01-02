@@ -894,8 +894,9 @@ def _run_on_fleet(
             shutil.copyfile(report_path, log_dir / klt_request.REPORT_FILENAME)
 
     results: list[PointResult] = []
+    entries = klt_request.units_by_id(report)
     for deck, unit in zip(staged, units):
-        outcome = klt_request.read_unit(report, outdir, unit.id)
+        outcome = klt_request.read_unit(entries, outdir, unit.id)
         result = _fleet_point_result(deck, outcome, timeout_s, workdir, unit.outputs)
         result.dispatch = dict(dispatch)
         if on_result is not None:

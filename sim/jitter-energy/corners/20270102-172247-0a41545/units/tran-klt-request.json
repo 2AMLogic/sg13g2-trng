@@ -1,0 +1,3171 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 2700.0,
+    "max_units_per_job": 60,
+    "max_concurrent_jobs": 4,
+    "job_timeout_s": 3480.0
+  },
+  "options": {
+    "timeout_s": 600,
+    "ngspice_init": [
+      "set num_threads=1"
+    ],
+    "max_workers": 8
+  },
+  "decks": [
+    {
+      "id": "tt-control_-40c_1.08v",
+      "deck": "tt-control_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.08v_seed1",
+      "deck": "tt_-40c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.08v_seed2",
+      "deck": "tt_-40c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.08v_seed3",
+      "deck": "tt_-40c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.08v_seed4",
+      "deck": "tt_-40c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.08v_seed5",
+      "deck": "tt_-40c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.08v_seed6",
+      "deck": "tt_-40c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.08v_seed7",
+      "deck": "tt_-40c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.08v_seed8",
+      "deck": "tt_-40c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-b_-40c_1.08v",
+      "deck": "tt-sense-b_-40c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-control_-40c_1.20v",
+      "deck": "tt-control_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.20v_seed1",
+      "deck": "tt_-40c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.20v_seed2",
+      "deck": "tt_-40c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.20v_seed3",
+      "deck": "tt_-40c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.20v_seed4",
+      "deck": "tt_-40c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.20v_seed5",
+      "deck": "tt_-40c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.20v_seed6",
+      "deck": "tt_-40c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.20v_seed7",
+      "deck": "tt_-40c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.20v_seed8",
+      "deck": "tt_-40c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-b_-40c_1.20v",
+      "deck": "tt-sense-b_-40c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-control_-40c_1.32v",
+      "deck": "tt-control_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.32v_seed1",
+      "deck": "tt_-40c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.32v_seed2",
+      "deck": "tt_-40c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.32v_seed3",
+      "deck": "tt_-40c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.32v_seed4",
+      "deck": "tt_-40c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.32v_seed5",
+      "deck": "tt_-40c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.32v_seed6",
+      "deck": "tt_-40c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.32v_seed7",
+      "deck": "tt_-40c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_-40c_1.32v_seed8",
+      "deck": "tt_-40c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-b_-40c_1.32v",
+      "deck": "tt-sense-b_-40c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-control_25c_1.08v",
+      "deck": "tt-control_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.08v_seed1",
+      "deck": "tt_25c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.08v_seed2",
+      "deck": "tt_25c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.08v_seed3",
+      "deck": "tt_25c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.08v_seed4",
+      "deck": "tt_25c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.08v_seed5",
+      "deck": "tt_25c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.08v_seed6",
+      "deck": "tt_25c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.08v_seed7",
+      "deck": "tt_25c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.08v_seed8",
+      "deck": "tt_25c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-b_25c_1.08v",
+      "deck": "tt-sense-b_25c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-control_25c_1.20v",
+      "deck": "tt-control_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed1",
+      "deck": "tt_25c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed2",
+      "deck": "tt_25c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed3",
+      "deck": "tt_25c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed4",
+      "deck": "tt_25c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed5",
+      "deck": "tt_25c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed6",
+      "deck": "tt_25c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed7",
+      "deck": "tt_25c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.20v_seed8",
+      "deck": "tt_25c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-b_25c_1.20v",
+      "deck": "tt-sense-b_25c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-control_25c_1.32v",
+      "deck": "tt-control_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.32v_seed1",
+      "deck": "tt_25c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.32v_seed2",
+      "deck": "tt_25c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.32v_seed3",
+      "deck": "tt_25c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.32v_seed4",
+      "deck": "tt_25c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.32v_seed5",
+      "deck": "tt_25c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.32v_seed6",
+      "deck": "tt_25c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.32v_seed7",
+      "deck": "tt_25c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_25c_1.32v_seed8",
+      "deck": "tt_25c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-b_25c_1.32v",
+      "deck": "tt-sense-b_25c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-control_125c_1.08v",
+      "deck": "tt-control_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.08v_seed1",
+      "deck": "tt_125c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.08v_seed2",
+      "deck": "tt_125c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.08v_seed3",
+      "deck": "tt_125c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.08v_seed4",
+      "deck": "tt_125c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.08v_seed5",
+      "deck": "tt_125c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.08v_seed6",
+      "deck": "tt_125c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.08v_seed7",
+      "deck": "tt_125c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.08v_seed8",
+      "deck": "tt_125c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-b_125c_1.08v",
+      "deck": "tt-sense-b_125c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-control_125c_1.20v",
+      "deck": "tt-control_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.20v_seed1",
+      "deck": "tt_125c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.20v_seed2",
+      "deck": "tt_125c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.20v_seed3",
+      "deck": "tt_125c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.20v_seed4",
+      "deck": "tt_125c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.20v_seed5",
+      "deck": "tt_125c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.20v_seed6",
+      "deck": "tt_125c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.20v_seed7",
+      "deck": "tt_125c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.20v_seed8",
+      "deck": "tt_125c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-b_125c_1.20v",
+      "deck": "tt-sense-b_125c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "tt-control_125c_1.32v",
+      "deck": "tt-control_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.32v_seed1",
+      "deck": "tt_125c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.32v_seed2",
+      "deck": "tt_125c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.32v_seed3",
+      "deck": "tt_125c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.32v_seed4",
+      "deck": "tt_125c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.32v_seed5",
+      "deck": "tt_125c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.32v_seed6",
+      "deck": "tt_125c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.32v_seed7",
+      "deck": "tt_125c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt_125c_1.32v_seed8",
+      "deck": "tt_125c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "tt-sense-b_125c_1.32v",
+      "deck": "tt-sense-b_125c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-control_-40c_1.08v",
+      "deck": "ff-control_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.08v_seed1",
+      "deck": "ff_-40c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.08v_seed2",
+      "deck": "ff_-40c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.08v_seed3",
+      "deck": "ff_-40c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.08v_seed4",
+      "deck": "ff_-40c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.08v_seed5",
+      "deck": "ff_-40c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.08v_seed6",
+      "deck": "ff_-40c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.08v_seed7",
+      "deck": "ff_-40c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.08v_seed8",
+      "deck": "ff_-40c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-b_-40c_1.08v",
+      "deck": "ff-sense-b_-40c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-control_-40c_1.20v",
+      "deck": "ff-control_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.20v_seed1",
+      "deck": "ff_-40c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.20v_seed2",
+      "deck": "ff_-40c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.20v_seed3",
+      "deck": "ff_-40c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.20v_seed4",
+      "deck": "ff_-40c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.20v_seed5",
+      "deck": "ff_-40c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.20v_seed6",
+      "deck": "ff_-40c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.20v_seed7",
+      "deck": "ff_-40c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.20v_seed8",
+      "deck": "ff_-40c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-b_-40c_1.20v",
+      "deck": "ff-sense-b_-40c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-control_-40c_1.32v",
+      "deck": "ff-control_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed1",
+      "deck": "ff_-40c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed2",
+      "deck": "ff_-40c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed3",
+      "deck": "ff_-40c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed4",
+      "deck": "ff_-40c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed5",
+      "deck": "ff_-40c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed6",
+      "deck": "ff_-40c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed7",
+      "deck": "ff_-40c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_-40c_1.32v_seed8",
+      "deck": "ff_-40c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-b_-40c_1.32v",
+      "deck": "ff-sense-b_-40c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-control_25c_1.08v",
+      "deck": "ff-control_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.08v_seed1",
+      "deck": "ff_25c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.08v_seed2",
+      "deck": "ff_25c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.08v_seed3",
+      "deck": "ff_25c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.08v_seed4",
+      "deck": "ff_25c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.08v_seed5",
+      "deck": "ff_25c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.08v_seed6",
+      "deck": "ff_25c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.08v_seed7",
+      "deck": "ff_25c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.08v_seed8",
+      "deck": "ff_25c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-b_25c_1.08v",
+      "deck": "ff-sense-b_25c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-control_25c_1.20v",
+      "deck": "ff-control_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.20v_seed1",
+      "deck": "ff_25c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.20v_seed2",
+      "deck": "ff_25c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.20v_seed3",
+      "deck": "ff_25c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.20v_seed4",
+      "deck": "ff_25c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.20v_seed5",
+      "deck": "ff_25c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.20v_seed6",
+      "deck": "ff_25c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.20v_seed7",
+      "deck": "ff_25c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.20v_seed8",
+      "deck": "ff_25c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-b_25c_1.20v",
+      "deck": "ff-sense-b_25c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-control_25c_1.32v",
+      "deck": "ff-control_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.32v_seed1",
+      "deck": "ff_25c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.32v_seed2",
+      "deck": "ff_25c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.32v_seed3",
+      "deck": "ff_25c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.32v_seed4",
+      "deck": "ff_25c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.32v_seed5",
+      "deck": "ff_25c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.32v_seed6",
+      "deck": "ff_25c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.32v_seed7",
+      "deck": "ff_25c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_25c_1.32v_seed8",
+      "deck": "ff_25c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-b_25c_1.32v",
+      "deck": "ff-sense-b_25c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-control_125c_1.08v",
+      "deck": "ff-control_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.08v_seed1",
+      "deck": "ff_125c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.08v_seed2",
+      "deck": "ff_125c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.08v_seed3",
+      "deck": "ff_125c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.08v_seed4",
+      "deck": "ff_125c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.08v_seed5",
+      "deck": "ff_125c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.08v_seed6",
+      "deck": "ff_125c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.08v_seed7",
+      "deck": "ff_125c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.08v_seed8",
+      "deck": "ff_125c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-b_125c_1.08v",
+      "deck": "ff-sense-b_125c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-control_125c_1.20v",
+      "deck": "ff-control_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.20v_seed1",
+      "deck": "ff_125c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.20v_seed2",
+      "deck": "ff_125c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.20v_seed3",
+      "deck": "ff_125c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.20v_seed4",
+      "deck": "ff_125c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.20v_seed5",
+      "deck": "ff_125c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.20v_seed6",
+      "deck": "ff_125c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.20v_seed7",
+      "deck": "ff_125c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.20v_seed8",
+      "deck": "ff_125c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-b_125c_1.20v",
+      "deck": "ff-sense-b_125c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ff-control_125c_1.32v",
+      "deck": "ff-control_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.32v_seed1",
+      "deck": "ff_125c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.32v_seed2",
+      "deck": "ff_125c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.32v_seed3",
+      "deck": "ff_125c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.32v_seed4",
+      "deck": "ff_125c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.32v_seed5",
+      "deck": "ff_125c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.32v_seed6",
+      "deck": "ff_125c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.32v_seed7",
+      "deck": "ff_125c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff_125c_1.32v_seed8",
+      "deck": "ff_125c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ff-sense-b_125c_1.32v",
+      "deck": "ff-sense-b_125c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-control_-40c_1.08v",
+      "deck": "ss-control_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.08v_seed1",
+      "deck": "ss_-40c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.08v_seed2",
+      "deck": "ss_-40c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.08v_seed3",
+      "deck": "ss_-40c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.08v_seed4",
+      "deck": "ss_-40c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.08v_seed5",
+      "deck": "ss_-40c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.08v_seed6",
+      "deck": "ss_-40c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.08v_seed7",
+      "deck": "ss_-40c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.08v_seed8",
+      "deck": "ss_-40c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-b_-40c_1.08v",
+      "deck": "ss-sense-b_-40c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-control_-40c_1.20v",
+      "deck": "ss-control_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.20v_seed1",
+      "deck": "ss_-40c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.20v_seed2",
+      "deck": "ss_-40c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.20v_seed3",
+      "deck": "ss_-40c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.20v_seed4",
+      "deck": "ss_-40c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.20v_seed5",
+      "deck": "ss_-40c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.20v_seed6",
+      "deck": "ss_-40c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.20v_seed7",
+      "deck": "ss_-40c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.20v_seed8",
+      "deck": "ss_-40c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-b_-40c_1.20v",
+      "deck": "ss-sense-b_-40c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-control_-40c_1.32v",
+      "deck": "ss-control_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.32v_seed1",
+      "deck": "ss_-40c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.32v_seed2",
+      "deck": "ss_-40c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.32v_seed3",
+      "deck": "ss_-40c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.32v_seed4",
+      "deck": "ss_-40c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.32v_seed5",
+      "deck": "ss_-40c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.32v_seed6",
+      "deck": "ss_-40c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.32v_seed7",
+      "deck": "ss_-40c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_-40c_1.32v_seed8",
+      "deck": "ss_-40c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-b_-40c_1.32v",
+      "deck": "ss-sense-b_-40c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-control_25c_1.08v",
+      "deck": "ss-control_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.08v_seed1",
+      "deck": "ss_25c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.08v_seed2",
+      "deck": "ss_25c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.08v_seed3",
+      "deck": "ss_25c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.08v_seed4",
+      "deck": "ss_25c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.08v_seed5",
+      "deck": "ss_25c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.08v_seed6",
+      "deck": "ss_25c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.08v_seed7",
+      "deck": "ss_25c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.08v_seed8",
+      "deck": "ss_25c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-b_25c_1.08v",
+      "deck": "ss-sense-b_25c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-control_25c_1.20v",
+      "deck": "ss-control_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.20v_seed1",
+      "deck": "ss_25c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.20v_seed2",
+      "deck": "ss_25c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.20v_seed3",
+      "deck": "ss_25c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.20v_seed4",
+      "deck": "ss_25c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.20v_seed5",
+      "deck": "ss_25c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.20v_seed6",
+      "deck": "ss_25c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.20v_seed7",
+      "deck": "ss_25c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.20v_seed8",
+      "deck": "ss_25c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-b_25c_1.20v",
+      "deck": "ss-sense-b_25c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-control_25c_1.32v",
+      "deck": "ss-control_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.32v_seed1",
+      "deck": "ss_25c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.32v_seed2",
+      "deck": "ss_25c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.32v_seed3",
+      "deck": "ss_25c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.32v_seed4",
+      "deck": "ss_25c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.32v_seed5",
+      "deck": "ss_25c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.32v_seed6",
+      "deck": "ss_25c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.32v_seed7",
+      "deck": "ss_25c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_25c_1.32v_seed8",
+      "deck": "ss_25c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-b_25c_1.32v",
+      "deck": "ss-sense-b_25c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-control_125c_1.08v",
+      "deck": "ss-control_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed1",
+      "deck": "ss_125c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed2",
+      "deck": "ss_125c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed3",
+      "deck": "ss_125c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed4",
+      "deck": "ss_125c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed5",
+      "deck": "ss_125c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed6",
+      "deck": "ss_125c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed7",
+      "deck": "ss_125c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.08v_seed8",
+      "deck": "ss_125c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-b_125c_1.08v",
+      "deck": "ss-sense-b_125c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-control_125c_1.20v",
+      "deck": "ss-control_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.20v_seed1",
+      "deck": "ss_125c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.20v_seed2",
+      "deck": "ss_125c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.20v_seed3",
+      "deck": "ss_125c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.20v_seed4",
+      "deck": "ss_125c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.20v_seed5",
+      "deck": "ss_125c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.20v_seed6",
+      "deck": "ss_125c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.20v_seed7",
+      "deck": "ss_125c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.20v_seed8",
+      "deck": "ss_125c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-b_125c_1.20v",
+      "deck": "ss-sense-b_125c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "ss-control_125c_1.32v",
+      "deck": "ss-control_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.32v_seed1",
+      "deck": "ss_125c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.32v_seed2",
+      "deck": "ss_125c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.32v_seed3",
+      "deck": "ss_125c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.32v_seed4",
+      "deck": "ss_125c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.32v_seed5",
+      "deck": "ss_125c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.32v_seed6",
+      "deck": "ss_125c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.32v_seed7",
+      "deck": "ss_125c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss_125c_1.32v_seed8",
+      "deck": "ss_125c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "ss-sense-b_125c_1.32v",
+      "deck": "ss-sense-b_125c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-control_-40c_1.08v",
+      "deck": "fs-control_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.08v_seed1",
+      "deck": "fs_-40c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.08v_seed2",
+      "deck": "fs_-40c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.08v_seed3",
+      "deck": "fs_-40c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.08v_seed4",
+      "deck": "fs_-40c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.08v_seed5",
+      "deck": "fs_-40c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.08v_seed6",
+      "deck": "fs_-40c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.08v_seed7",
+      "deck": "fs_-40c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.08v_seed8",
+      "deck": "fs_-40c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-b_-40c_1.08v",
+      "deck": "fs-sense-b_-40c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-control_-40c_1.20v",
+      "deck": "fs-control_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.20v_seed1",
+      "deck": "fs_-40c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.20v_seed2",
+      "deck": "fs_-40c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.20v_seed3",
+      "deck": "fs_-40c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.20v_seed4",
+      "deck": "fs_-40c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.20v_seed5",
+      "deck": "fs_-40c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.20v_seed6",
+      "deck": "fs_-40c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.20v_seed7",
+      "deck": "fs_-40c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.20v_seed8",
+      "deck": "fs_-40c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-b_-40c_1.20v",
+      "deck": "fs-sense-b_-40c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-control_-40c_1.32v",
+      "deck": "fs-control_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.32v_seed1",
+      "deck": "fs_-40c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.32v_seed2",
+      "deck": "fs_-40c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.32v_seed3",
+      "deck": "fs_-40c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.32v_seed4",
+      "deck": "fs_-40c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.32v_seed5",
+      "deck": "fs_-40c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.32v_seed6",
+      "deck": "fs_-40c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.32v_seed7",
+      "deck": "fs_-40c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_-40c_1.32v_seed8",
+      "deck": "fs_-40c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-b_-40c_1.32v",
+      "deck": "fs-sense-b_-40c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-control_25c_1.08v",
+      "deck": "fs-control_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.08v_seed1",
+      "deck": "fs_25c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.08v_seed2",
+      "deck": "fs_25c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.08v_seed3",
+      "deck": "fs_25c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.08v_seed4",
+      "deck": "fs_25c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.08v_seed5",
+      "deck": "fs_25c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.08v_seed6",
+      "deck": "fs_25c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.08v_seed7",
+      "deck": "fs_25c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.08v_seed8",
+      "deck": "fs_25c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-b_25c_1.08v",
+      "deck": "fs-sense-b_25c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-control_25c_1.20v",
+      "deck": "fs-control_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.20v_seed1",
+      "deck": "fs_25c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.20v_seed2",
+      "deck": "fs_25c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.20v_seed3",
+      "deck": "fs_25c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.20v_seed4",
+      "deck": "fs_25c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.20v_seed5",
+      "deck": "fs_25c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.20v_seed6",
+      "deck": "fs_25c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.20v_seed7",
+      "deck": "fs_25c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.20v_seed8",
+      "deck": "fs_25c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-b_25c_1.20v",
+      "deck": "fs-sense-b_25c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-control_25c_1.32v",
+      "deck": "fs-control_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.32v_seed1",
+      "deck": "fs_25c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.32v_seed2",
+      "deck": "fs_25c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.32v_seed3",
+      "deck": "fs_25c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.32v_seed4",
+      "deck": "fs_25c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.32v_seed5",
+      "deck": "fs_25c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.32v_seed6",
+      "deck": "fs_25c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.32v_seed7",
+      "deck": "fs_25c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_25c_1.32v_seed8",
+      "deck": "fs_25c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-b_25c_1.32v",
+      "deck": "fs-sense-b_25c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-control_125c_1.08v",
+      "deck": "fs-control_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.08v_seed1",
+      "deck": "fs_125c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.08v_seed2",
+      "deck": "fs_125c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.08v_seed3",
+      "deck": "fs_125c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.08v_seed4",
+      "deck": "fs_125c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.08v_seed5",
+      "deck": "fs_125c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.08v_seed6",
+      "deck": "fs_125c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.08v_seed7",
+      "deck": "fs_125c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.08v_seed8",
+      "deck": "fs_125c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-b_125c_1.08v",
+      "deck": "fs-sense-b_125c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-control_125c_1.20v",
+      "deck": "fs-control_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.20v_seed1",
+      "deck": "fs_125c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.20v_seed2",
+      "deck": "fs_125c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.20v_seed3",
+      "deck": "fs_125c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.20v_seed4",
+      "deck": "fs_125c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.20v_seed5",
+      "deck": "fs_125c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.20v_seed6",
+      "deck": "fs_125c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.20v_seed7",
+      "deck": "fs_125c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.20v_seed8",
+      "deck": "fs_125c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-b_125c_1.20v",
+      "deck": "fs-sense-b_125c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "fs-control_125c_1.32v",
+      "deck": "fs-control_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.32v_seed1",
+      "deck": "fs_125c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.32v_seed2",
+      "deck": "fs_125c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.32v_seed3",
+      "deck": "fs_125c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.32v_seed4",
+      "deck": "fs_125c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.32v_seed5",
+      "deck": "fs_125c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.32v_seed6",
+      "deck": "fs_125c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.32v_seed7",
+      "deck": "fs_125c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs_125c_1.32v_seed8",
+      "deck": "fs_125c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "fs-sense-b_125c_1.32v",
+      "deck": "fs-sense-b_125c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-control_-40c_1.08v",
+      "deck": "sf-control_-40c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.08v_seed1",
+      "deck": "sf_-40c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.08v_seed2",
+      "deck": "sf_-40c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.08v_seed3",
+      "deck": "sf_-40c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.08v_seed4",
+      "deck": "sf_-40c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.08v_seed5",
+      "deck": "sf_-40c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.08v_seed6",
+      "deck": "sf_-40c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.08v_seed7",
+      "deck": "sf_-40c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.08v_seed8",
+      "deck": "sf_-40c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-b_-40c_1.08v",
+      "deck": "sf-sense-b_-40c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-control_-40c_1.20v",
+      "deck": "sf-control_-40c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.20v_seed1",
+      "deck": "sf_-40c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.20v_seed2",
+      "deck": "sf_-40c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.20v_seed3",
+      "deck": "sf_-40c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.20v_seed4",
+      "deck": "sf_-40c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.20v_seed5",
+      "deck": "sf_-40c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.20v_seed6",
+      "deck": "sf_-40c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.20v_seed7",
+      "deck": "sf_-40c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.20v_seed8",
+      "deck": "sf_-40c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-b_-40c_1.20v",
+      "deck": "sf-sense-b_-40c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-control_-40c_1.32v",
+      "deck": "sf-control_-40c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.32v_seed1",
+      "deck": "sf_-40c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.32v_seed2",
+      "deck": "sf_-40c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.32v_seed3",
+      "deck": "sf_-40c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.32v_seed4",
+      "deck": "sf_-40c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.32v_seed5",
+      "deck": "sf_-40c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.32v_seed6",
+      "deck": "sf_-40c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.32v_seed7",
+      "deck": "sf_-40c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_-40c_1.32v_seed8",
+      "deck": "sf_-40c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-b_-40c_1.32v",
+      "deck": "sf-sense-b_-40c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-control_25c_1.08v",
+      "deck": "sf-control_25c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.08v_seed1",
+      "deck": "sf_25c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.08v_seed2",
+      "deck": "sf_25c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.08v_seed3",
+      "deck": "sf_25c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.08v_seed4",
+      "deck": "sf_25c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.08v_seed5",
+      "deck": "sf_25c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.08v_seed6",
+      "deck": "sf_25c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.08v_seed7",
+      "deck": "sf_25c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.08v_seed8",
+      "deck": "sf_25c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-b_25c_1.08v",
+      "deck": "sf-sense-b_25c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-control_25c_1.20v",
+      "deck": "sf-control_25c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.20v_seed1",
+      "deck": "sf_25c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.20v_seed2",
+      "deck": "sf_25c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.20v_seed3",
+      "deck": "sf_25c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.20v_seed4",
+      "deck": "sf_25c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.20v_seed5",
+      "deck": "sf_25c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.20v_seed6",
+      "deck": "sf_25c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.20v_seed7",
+      "deck": "sf_25c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.20v_seed8",
+      "deck": "sf_25c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-b_25c_1.20v",
+      "deck": "sf-sense-b_25c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-control_25c_1.32v",
+      "deck": "sf-control_25c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.32v_seed1",
+      "deck": "sf_25c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.32v_seed2",
+      "deck": "sf_25c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.32v_seed3",
+      "deck": "sf_25c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.32v_seed4",
+      "deck": "sf_25c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.32v_seed5",
+      "deck": "sf_25c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.32v_seed6",
+      "deck": "sf_25c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.32v_seed7",
+      "deck": "sf_25c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_25c_1.32v_seed8",
+      "deck": "sf_25c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-b_25c_1.32v",
+      "deck": "sf-sense-b_25c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-control_125c_1.08v",
+      "deck": "sf-control_125c_1.08v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.08v_seed1",
+      "deck": "sf_125c_1.08v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.08v_seed2",
+      "deck": "sf_125c_1.08v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.08v_seed3",
+      "deck": "sf_125c_1.08v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.08v_seed4",
+      "deck": "sf_125c_1.08v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.08v_seed5",
+      "deck": "sf_125c_1.08v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.08v_seed6",
+      "deck": "sf_125c_1.08v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.08v_seed7",
+      "deck": "sf_125c_1.08v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.08v_seed8",
+      "deck": "sf_125c_1.08v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-b_125c_1.08v",
+      "deck": "sf-sense-b_125c_1.08v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-control_125c_1.20v",
+      "deck": "sf-control_125c_1.20v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.20v_seed1",
+      "deck": "sf_125c_1.20v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.20v_seed2",
+      "deck": "sf_125c_1.20v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.20v_seed3",
+      "deck": "sf_125c_1.20v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.20v_seed4",
+      "deck": "sf_125c_1.20v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.20v_seed5",
+      "deck": "sf_125c_1.20v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.20v_seed6",
+      "deck": "sf_125c_1.20v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.20v_seed7",
+      "deck": "sf_125c_1.20v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.20v_seed8",
+      "deck": "sf_125c_1.20v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-b_125c_1.20v",
+      "deck": "sf-sense-b_125c_1.20v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    },
+    {
+      "id": "sf-control_125c_1.32v",
+      "deck": "sf-control_125c_1.32v.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.32v_seed1",
+      "deck": "sf_125c_1.32v_seed1.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.32v_seed2",
+      "deck": "sf_125c_1.32v_seed2.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.32v_seed3",
+      "deck": "sf_125c_1.32v_seed3.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.32v_seed4",
+      "deck": "sf_125c_1.32v_seed4.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.32v_seed5",
+      "deck": "sf_125c_1.32v_seed5.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.32v_seed6",
+      "deck": "sf_125c_1.32v_seed6.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.32v_seed7",
+      "deck": "sf_125c_1.32v_seed7.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf_125c_1.32v_seed8",
+      "deck": "sf_125c_1.32v_seed8.spice",
+      "outputs": [
+        "wave.txt"
+      ]
+    },
+    {
+      "id": "sf-sense-b_125c_1.32v",
+      "deck": "sf-sense-b_125c_1.32v.spice",
+      "outputs": [
+        "sense.txt"
+      ]
+    }
+  ]
+}

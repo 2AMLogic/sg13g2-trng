@@ -1,0 +1,1281 @@
+{
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2"
+  },
+  "batch": {
+    "capacity_wait_s": 2700.0,
+    "max_units_per_job": 60,
+    "max_concurrent_jobs": 4,
+    "job_timeout_s": 3480.0
+  },
+  "options": {
+    "timeout_s": 600,
+    "ngspice_init": [
+      "set num_threads=1"
+    ],
+    "max_workers": 8
+  },
+  "decks": [
+    {
+      "id": "tt-cal-pull_down-noise_-40c_1.08v",
+      "deck": "tt-cal-pull_down-noise_-40c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-ac_-40c_1.08v",
+      "deck": "tt-cal-pull_down-ac_-40c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-noise_-40c_1.08v",
+      "deck": "tt-cal-pull_up-noise_-40c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-ac_-40c_1.08v",
+      "deck": "tt-cal-pull_up-ac_-40c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-noise_-40c_1.20v",
+      "deck": "tt-cal-pull_down-noise_-40c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-ac_-40c_1.20v",
+      "deck": "tt-cal-pull_down-ac_-40c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-noise_-40c_1.20v",
+      "deck": "tt-cal-pull_up-noise_-40c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-ac_-40c_1.20v",
+      "deck": "tt-cal-pull_up-ac_-40c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-noise_-40c_1.32v",
+      "deck": "tt-cal-pull_down-noise_-40c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-ac_-40c_1.32v",
+      "deck": "tt-cal-pull_down-ac_-40c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-noise_-40c_1.32v",
+      "deck": "tt-cal-pull_up-noise_-40c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-ac_-40c_1.32v",
+      "deck": "tt-cal-pull_up-ac_-40c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-noise_25c_1.08v",
+      "deck": "tt-cal-pull_down-noise_25c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-ac_25c_1.08v",
+      "deck": "tt-cal-pull_down-ac_25c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-noise_25c_1.08v",
+      "deck": "tt-cal-pull_up-noise_25c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-ac_25c_1.08v",
+      "deck": "tt-cal-pull_up-ac_25c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-noise_25c_1.20v",
+      "deck": "tt-cal-pull_down-noise_25c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-ac_25c_1.20v",
+      "deck": "tt-cal-pull_down-ac_25c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-noise_25c_1.20v",
+      "deck": "tt-cal-pull_up-noise_25c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-ac_25c_1.20v",
+      "deck": "tt-cal-pull_up-ac_25c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-noise_25c_1.32v",
+      "deck": "tt-cal-pull_down-noise_25c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-ac_25c_1.32v",
+      "deck": "tt-cal-pull_down-ac_25c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-noise_25c_1.32v",
+      "deck": "tt-cal-pull_up-noise_25c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-ac_25c_1.32v",
+      "deck": "tt-cal-pull_up-ac_25c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-noise_125c_1.08v",
+      "deck": "tt-cal-pull_down-noise_125c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-ac_125c_1.08v",
+      "deck": "tt-cal-pull_down-ac_125c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-noise_125c_1.08v",
+      "deck": "tt-cal-pull_up-noise_125c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-ac_125c_1.08v",
+      "deck": "tt-cal-pull_up-ac_125c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-noise_125c_1.20v",
+      "deck": "tt-cal-pull_down-noise_125c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-ac_125c_1.20v",
+      "deck": "tt-cal-pull_down-ac_125c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-noise_125c_1.20v",
+      "deck": "tt-cal-pull_up-noise_125c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-ac_125c_1.20v",
+      "deck": "tt-cal-pull_up-ac_125c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-noise_125c_1.32v",
+      "deck": "tt-cal-pull_down-noise_125c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_down-ac_125c_1.32v",
+      "deck": "tt-cal-pull_down-ac_125c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-noise_125c_1.32v",
+      "deck": "tt-cal-pull_up-noise_125c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "tt-cal-pull_up-ac_125c_1.32v",
+      "deck": "tt-cal-pull_up-ac_125c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-noise_-40c_1.08v",
+      "deck": "ff-cal-pull_down-noise_-40c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-ac_-40c_1.08v",
+      "deck": "ff-cal-pull_down-ac_-40c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-noise_-40c_1.08v",
+      "deck": "ff-cal-pull_up-noise_-40c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-ac_-40c_1.08v",
+      "deck": "ff-cal-pull_up-ac_-40c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-noise_-40c_1.20v",
+      "deck": "ff-cal-pull_down-noise_-40c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-ac_-40c_1.20v",
+      "deck": "ff-cal-pull_down-ac_-40c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-noise_-40c_1.20v",
+      "deck": "ff-cal-pull_up-noise_-40c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-ac_-40c_1.20v",
+      "deck": "ff-cal-pull_up-ac_-40c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-noise_-40c_1.32v",
+      "deck": "ff-cal-pull_down-noise_-40c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-ac_-40c_1.32v",
+      "deck": "ff-cal-pull_down-ac_-40c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-noise_-40c_1.32v",
+      "deck": "ff-cal-pull_up-noise_-40c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-ac_-40c_1.32v",
+      "deck": "ff-cal-pull_up-ac_-40c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-noise_25c_1.08v",
+      "deck": "ff-cal-pull_down-noise_25c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-ac_25c_1.08v",
+      "deck": "ff-cal-pull_down-ac_25c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-noise_25c_1.08v",
+      "deck": "ff-cal-pull_up-noise_25c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-ac_25c_1.08v",
+      "deck": "ff-cal-pull_up-ac_25c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-noise_25c_1.20v",
+      "deck": "ff-cal-pull_down-noise_25c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-ac_25c_1.20v",
+      "deck": "ff-cal-pull_down-ac_25c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-noise_25c_1.20v",
+      "deck": "ff-cal-pull_up-noise_25c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-ac_25c_1.20v",
+      "deck": "ff-cal-pull_up-ac_25c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-noise_25c_1.32v",
+      "deck": "ff-cal-pull_down-noise_25c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-ac_25c_1.32v",
+      "deck": "ff-cal-pull_down-ac_25c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-noise_25c_1.32v",
+      "deck": "ff-cal-pull_up-noise_25c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-ac_25c_1.32v",
+      "deck": "ff-cal-pull_up-ac_25c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-noise_125c_1.08v",
+      "deck": "ff-cal-pull_down-noise_125c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-ac_125c_1.08v",
+      "deck": "ff-cal-pull_down-ac_125c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-noise_125c_1.08v",
+      "deck": "ff-cal-pull_up-noise_125c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-ac_125c_1.08v",
+      "deck": "ff-cal-pull_up-ac_125c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-noise_125c_1.20v",
+      "deck": "ff-cal-pull_down-noise_125c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-ac_125c_1.20v",
+      "deck": "ff-cal-pull_down-ac_125c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-noise_125c_1.20v",
+      "deck": "ff-cal-pull_up-noise_125c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-ac_125c_1.20v",
+      "deck": "ff-cal-pull_up-ac_125c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-noise_125c_1.32v",
+      "deck": "ff-cal-pull_down-noise_125c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_down-ac_125c_1.32v",
+      "deck": "ff-cal-pull_down-ac_125c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-noise_125c_1.32v",
+      "deck": "ff-cal-pull_up-noise_125c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ff-cal-pull_up-ac_125c_1.32v",
+      "deck": "ff-cal-pull_up-ac_125c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-noise_-40c_1.08v",
+      "deck": "ss-cal-pull_down-noise_-40c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-ac_-40c_1.08v",
+      "deck": "ss-cal-pull_down-ac_-40c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-noise_-40c_1.08v",
+      "deck": "ss-cal-pull_up-noise_-40c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-ac_-40c_1.08v",
+      "deck": "ss-cal-pull_up-ac_-40c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-noise_-40c_1.20v",
+      "deck": "ss-cal-pull_down-noise_-40c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-ac_-40c_1.20v",
+      "deck": "ss-cal-pull_down-ac_-40c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-noise_-40c_1.20v",
+      "deck": "ss-cal-pull_up-noise_-40c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-ac_-40c_1.20v",
+      "deck": "ss-cal-pull_up-ac_-40c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-noise_-40c_1.32v",
+      "deck": "ss-cal-pull_down-noise_-40c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-ac_-40c_1.32v",
+      "deck": "ss-cal-pull_down-ac_-40c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-noise_-40c_1.32v",
+      "deck": "ss-cal-pull_up-noise_-40c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-ac_-40c_1.32v",
+      "deck": "ss-cal-pull_up-ac_-40c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-noise_25c_1.08v",
+      "deck": "ss-cal-pull_down-noise_25c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-ac_25c_1.08v",
+      "deck": "ss-cal-pull_down-ac_25c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-noise_25c_1.08v",
+      "deck": "ss-cal-pull_up-noise_25c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-ac_25c_1.08v",
+      "deck": "ss-cal-pull_up-ac_25c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-noise_25c_1.20v",
+      "deck": "ss-cal-pull_down-noise_25c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-ac_25c_1.20v",
+      "deck": "ss-cal-pull_down-ac_25c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-noise_25c_1.20v",
+      "deck": "ss-cal-pull_up-noise_25c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-ac_25c_1.20v",
+      "deck": "ss-cal-pull_up-ac_25c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-noise_25c_1.32v",
+      "deck": "ss-cal-pull_down-noise_25c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-ac_25c_1.32v",
+      "deck": "ss-cal-pull_down-ac_25c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-noise_25c_1.32v",
+      "deck": "ss-cal-pull_up-noise_25c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-ac_25c_1.32v",
+      "deck": "ss-cal-pull_up-ac_25c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-noise_125c_1.08v",
+      "deck": "ss-cal-pull_down-noise_125c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-ac_125c_1.08v",
+      "deck": "ss-cal-pull_down-ac_125c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-noise_125c_1.08v",
+      "deck": "ss-cal-pull_up-noise_125c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-ac_125c_1.08v",
+      "deck": "ss-cal-pull_up-ac_125c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-noise_125c_1.20v",
+      "deck": "ss-cal-pull_down-noise_125c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-ac_125c_1.20v",
+      "deck": "ss-cal-pull_down-ac_125c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-noise_125c_1.20v",
+      "deck": "ss-cal-pull_up-noise_125c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-ac_125c_1.20v",
+      "deck": "ss-cal-pull_up-ac_125c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-noise_125c_1.32v",
+      "deck": "ss-cal-pull_down-noise_125c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_down-ac_125c_1.32v",
+      "deck": "ss-cal-pull_down-ac_125c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-noise_125c_1.32v",
+      "deck": "ss-cal-pull_up-noise_125c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "ss-cal-pull_up-ac_125c_1.32v",
+      "deck": "ss-cal-pull_up-ac_125c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-noise_-40c_1.08v",
+      "deck": "fs-cal-pull_down-noise_-40c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-ac_-40c_1.08v",
+      "deck": "fs-cal-pull_down-ac_-40c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-noise_-40c_1.08v",
+      "deck": "fs-cal-pull_up-noise_-40c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-ac_-40c_1.08v",
+      "deck": "fs-cal-pull_up-ac_-40c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-noise_-40c_1.20v",
+      "deck": "fs-cal-pull_down-noise_-40c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-ac_-40c_1.20v",
+      "deck": "fs-cal-pull_down-ac_-40c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-noise_-40c_1.20v",
+      "deck": "fs-cal-pull_up-noise_-40c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-ac_-40c_1.20v",
+      "deck": "fs-cal-pull_up-ac_-40c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-noise_-40c_1.32v",
+      "deck": "fs-cal-pull_down-noise_-40c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-ac_-40c_1.32v",
+      "deck": "fs-cal-pull_down-ac_-40c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-noise_-40c_1.32v",
+      "deck": "fs-cal-pull_up-noise_-40c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-ac_-40c_1.32v",
+      "deck": "fs-cal-pull_up-ac_-40c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-noise_25c_1.08v",
+      "deck": "fs-cal-pull_down-noise_25c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-ac_25c_1.08v",
+      "deck": "fs-cal-pull_down-ac_25c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-noise_25c_1.08v",
+      "deck": "fs-cal-pull_up-noise_25c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-ac_25c_1.08v",
+      "deck": "fs-cal-pull_up-ac_25c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-noise_25c_1.20v",
+      "deck": "fs-cal-pull_down-noise_25c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-ac_25c_1.20v",
+      "deck": "fs-cal-pull_down-ac_25c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-noise_25c_1.20v",
+      "deck": "fs-cal-pull_up-noise_25c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-ac_25c_1.20v",
+      "deck": "fs-cal-pull_up-ac_25c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-noise_25c_1.32v",
+      "deck": "fs-cal-pull_down-noise_25c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-ac_25c_1.32v",
+      "deck": "fs-cal-pull_down-ac_25c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-noise_25c_1.32v",
+      "deck": "fs-cal-pull_up-noise_25c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-ac_25c_1.32v",
+      "deck": "fs-cal-pull_up-ac_25c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-noise_125c_1.08v",
+      "deck": "fs-cal-pull_down-noise_125c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-ac_125c_1.08v",
+      "deck": "fs-cal-pull_down-ac_125c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-noise_125c_1.08v",
+      "deck": "fs-cal-pull_up-noise_125c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-ac_125c_1.08v",
+      "deck": "fs-cal-pull_up-ac_125c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-noise_125c_1.20v",
+      "deck": "fs-cal-pull_down-noise_125c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-ac_125c_1.20v",
+      "deck": "fs-cal-pull_down-ac_125c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-noise_125c_1.20v",
+      "deck": "fs-cal-pull_up-noise_125c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-ac_125c_1.20v",
+      "deck": "fs-cal-pull_up-ac_125c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-noise_125c_1.32v",
+      "deck": "fs-cal-pull_down-noise_125c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_down-ac_125c_1.32v",
+      "deck": "fs-cal-pull_down-ac_125c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-noise_125c_1.32v",
+      "deck": "fs-cal-pull_up-noise_125c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "fs-cal-pull_up-ac_125c_1.32v",
+      "deck": "fs-cal-pull_up-ac_125c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-noise_-40c_1.08v",
+      "deck": "sf-cal-pull_down-noise_-40c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-ac_-40c_1.08v",
+      "deck": "sf-cal-pull_down-ac_-40c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-noise_-40c_1.08v",
+      "deck": "sf-cal-pull_up-noise_-40c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-ac_-40c_1.08v",
+      "deck": "sf-cal-pull_up-ac_-40c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-noise_-40c_1.20v",
+      "deck": "sf-cal-pull_down-noise_-40c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-ac_-40c_1.20v",
+      "deck": "sf-cal-pull_down-ac_-40c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-noise_-40c_1.20v",
+      "deck": "sf-cal-pull_up-noise_-40c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-ac_-40c_1.20v",
+      "deck": "sf-cal-pull_up-ac_-40c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-noise_-40c_1.32v",
+      "deck": "sf-cal-pull_down-noise_-40c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-ac_-40c_1.32v",
+      "deck": "sf-cal-pull_down-ac_-40c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-noise_-40c_1.32v",
+      "deck": "sf-cal-pull_up-noise_-40c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-ac_-40c_1.32v",
+      "deck": "sf-cal-pull_up-ac_-40c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-noise_25c_1.08v",
+      "deck": "sf-cal-pull_down-noise_25c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-ac_25c_1.08v",
+      "deck": "sf-cal-pull_down-ac_25c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-noise_25c_1.08v",
+      "deck": "sf-cal-pull_up-noise_25c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-ac_25c_1.08v",
+      "deck": "sf-cal-pull_up-ac_25c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-noise_25c_1.20v",
+      "deck": "sf-cal-pull_down-noise_25c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-ac_25c_1.20v",
+      "deck": "sf-cal-pull_down-ac_25c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-noise_25c_1.20v",
+      "deck": "sf-cal-pull_up-noise_25c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-ac_25c_1.20v",
+      "deck": "sf-cal-pull_up-ac_25c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-noise_25c_1.32v",
+      "deck": "sf-cal-pull_down-noise_25c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-ac_25c_1.32v",
+      "deck": "sf-cal-pull_down-ac_25c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-noise_25c_1.32v",
+      "deck": "sf-cal-pull_up-noise_25c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-ac_25c_1.32v",
+      "deck": "sf-cal-pull_up-ac_25c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-noise_125c_1.08v",
+      "deck": "sf-cal-pull_down-noise_125c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-ac_125c_1.08v",
+      "deck": "sf-cal-pull_down-ac_125c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-noise_125c_1.08v",
+      "deck": "sf-cal-pull_up-noise_125c_1.08v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-ac_125c_1.08v",
+      "deck": "sf-cal-pull_up-ac_125c_1.08v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-noise_125c_1.20v",
+      "deck": "sf-cal-pull_down-noise_125c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-ac_125c_1.20v",
+      "deck": "sf-cal-pull_down-ac_125c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-noise_125c_1.20v",
+      "deck": "sf-cal-pull_up-noise_125c_1.20v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-ac_125c_1.20v",
+      "deck": "sf-cal-pull_up-ac_125c_1.20v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-noise_125c_1.32v",
+      "deck": "sf-cal-pull_down-noise_125c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_down-ac_125c_1.32v",
+      "deck": "sf-cal-pull_down-ac_125c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-noise_125c_1.32v",
+      "deck": "sf-cal-pull_up-noise_125c_1.32v.spice",
+      "outputs": [
+        "noise.txt"
+      ]
+    },
+    {
+      "id": "sf-cal-pull_up-ac_125c_1.32v",
+      "deck": "sf-cal-pull_up-ac_125c_1.32v.spice",
+      "outputs": [
+        "ac.txt"
+      ]
+    }
+  ]
+}

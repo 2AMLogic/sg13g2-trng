@@ -370,6 +370,20 @@ class RequestTests(HarnessCase):
             klt_request.request_text(json.loads(klt_request.request_text(request))),
         )
 
+    def test_a_stated_job_bound_rides_the_batch_block_only_when_given(self):
+        request = klt_request.build_request(
+            self.units(), pdk=self.pdk, timeout_s=1, max_units_per_job=90, job_timeout_s=3480
+        )
+        self.assertEqual(
+            request["batch"],
+            {"capacity_wait_s": 600, "max_units_per_job": 90, "job_timeout_s": 3480},
+        )
+        for bad in (0, -1, float("nan"), True, "60"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "job_timeout_s"):
+                klt_request.build_request(
+                    self.units(), pdk=self.pdk, timeout_s=1, job_timeout_s=bad
+                )
+
     def test_a_malformed_job_cap_is_refused_before_any_request_exists(self):
         for name in ("max_units_per_job", "max_concurrent_jobs"):
             for bad in (0, -5, 2.5, True, "10", "ten"):

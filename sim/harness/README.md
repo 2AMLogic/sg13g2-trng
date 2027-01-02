@@ -625,6 +625,9 @@ python3 -m harness.jitter_energy --backend local     # every deck on this host
 python3 -m harness.jitter_energy --tuples nominal --trials 1 --no-write
 python3 -m harness.jitter_energy --candidate l050-3s --max-workers 10
 python3 -m harness.jitter_energy --candidate l050-3s --max-workers 10 --capacity-wait-s 2700
+python3 -m harness.jitter_energy --grid full --candidate l050-3s-ob --max-workers 8 \
+    --max-units-per-job 60 --max-concurrent-jobs 4 --job-timeout-s 3480 --timeout-s 600 \
+    --capacity-wait-s 2700                           # all 45 points, one record
 ```
 
 Per tuple it runs three phases, each a `klt sim` deck-list request on the
@@ -678,6 +681,84 @@ the `--wait-for-capacity` flag and the record's backend line all carry it. A
 refusal that outlasts the wait ends the run, and a re-run starts from the
 first phase, so under a contended fleet a longer wait keeps a run's earlier
 phases from being run again.
+
+**The full analog grid (`--grid full`, issue #153).** The default stays the
+three fixed tuples of `bench.json`. `--grid full` runs the same trial count,
+per-tuple calibration and checks at all 45 points (`tt`, `ff`, `ss`, `fs`,
+`sf` x -40, 25, 125 C x 1.08, 1.20, 1.32 V). The three fixed tuples keep
+their names, so the first record's noise-off comparison still applies to
+them; the other 42 are named after their coordinates (`fs_-40c_1.08v`) and
+have no first-record reference. What differs from the default:
+
+- Each phase (`cal`, `sense-a`, `tran`) covers every tuple in one request,
+  so a run is three submissions instead of 135.
+- A tuple that cannot be measured (a deck that errors or times out, a ring
+  that stalls) leaves the later phases and is recorded as a failed tuple
+  with its reason, under a failed `tuple_measured` check; the record's
+  status is then `fail`. In the default mode such a tuple still ends the
+  run. A phase the fleet returned no report for ends the run in both modes.
+- The record opens with the rings each tuple needs for the 8.0 MHz raw
+  floor at the measured power of one ring, names the tuple that needs the
+  most, says whether it is the spec's expected `mos_ss` / 125 C / 1.08 V,
+  and lists the tuples whose own 95 % interval of `a` reaches the same count
+  and any tuple that was not measured. A run with `--trials 1` has no
+  interval: the record says so and the evidence holds `null`.
+- The record sums `elapsed_seconds` once per fleet job ID across all
+  attempts, including interrupted phases. If a job reported no time, the
+  record gives a lower bound. The runner's clock excludes instance boot
+  and any launch a Spot reclaim ended.
+
+`--max-units-per-job N` splits a phase into fleet jobs of at most `N` decks
+and `--max-concurrent-jobs K` keeps at most `K` of them in flight.
+`klt sim` bounds a job by the sum of its decks' timeouts and refuses a split
+job whose bound exceeds the fleet's whole-job ceiling (3600 s);
+`--job-timeout-s` states the real bound of a job that runs `--max-workers`
+decks side by side.
+
+**Resuming a fleet run.** Pass `--resume WORKSPACE` and the original
+campaign options. You can change `--capacity-wait-s`. Before reserving a
+record or submitting work, the bench compares the grid, tuple selection,
+candidate, trial count, backend, timeouts, worker and job limits, PDK and
+bench input hashes with `jitter-campaign.json` in the scratch workspace.
+Start a fresh run for `--backend local` or for an older workspace without
+that file.
+
+The bench replays complete reports. Before retrying an incomplete phase,
+it saves the partial report beside the request as `klt-report-prior-N.json`
+and clears the old outputs. The bundle includes these earlier reports.
+To rerun only the unfinished decks after a Spot reclaim, save the first
+report as `klt-report-prior-1.json` beside the request **before** running
+`klt sim <request> --resume` in the phase's own output directory.
+
+A report can name every deck and still be incomplete: `klt` fills a lost
+job's place with one entry per deck that never ran. A fresh run stops there,
+before it submits a later phase, and a resumed run treats the phase as
+incomplete and runs all of it again. A deck that timed out, or whose engine
+did not start on a worker that reported back, is graded as a failed deck.
+
+If `klt` recorded a job (`batch-shards*.json`, `batch-receipt*.json`) that no
+retained report names, the bench refuses to replay or retry the phase and
+leaves the directory as it was, because that job may still be running.
+Collect it with `klt sim <request> --resume` first. Jobs the map shows as
+never submitted, or as refused for capacity, do not block a retry.
+
+The shards of a split report must match its `shard_count`, name each deck
+and each job once, and cover every deck that ran. This holds for fresh,
+replayed and earlier reports.
+
+Each unit ID must be unique in its report. The reuse count must agree with
+the identified units. Each reused unit must match its originating job's
+deck, stimulus, input, stream and output digests. A job that supplied
+results and names no PDK counts as an unknown release. Only a job whose
+every deck came back without a run is exempt from the pin.
+
+A tuple with an unusable trace (an empty noise export, a sense trace with no
+noise, trials with no jitter) is recorded as failed and the other tuples go
+on. Both start-up decks must supply a trace with at least two samples at
+or after the ramp and reach `startup_tstop_s`. A missing or truncated trace
+fails `starts_unforced_with_noise`. A complete noise-free trace with no
+crossings records a ring that did not start and leaves that check to the
+noisy deck.
 
 The `committed` candidate carries `control`, the first record's account,
 stated before the sweep runs: `a` with its 95 % interval, `E_cycle`, the
@@ -1101,14 +1182,18 @@ workspace its report named (`scratch workspace:` in the harness output,
 reuses that workspace, and each phase that left a complete `klt` report
 there -- one with an entry for every deck of the phase -- is replayed from
 it instead of submitted again, graded exactly as a fresh report is (each
-deck's sha256 held to the report's, each worker's PDK held to the pin). The
-decks are staged and the request composed again, and the retained request
-must equal it byte for byte, so another campaign's rounds are never mixed
+worker's PDK held to the pin). The deck, its stimulus, the two streams and
+every output must have the sha256 the report states, and a digest the report
+lacks refuses the replay. The decks are staged and the request composed again
+in a directory of their own, and the retained request, decks and stimulus
+must equal them byte for byte, so another campaign's rounds are never mixed
 in: a resumed run repeats the first run's `--draws`, `--tuples`,
-`--timeout-s`, job caps and design netlists, and anything else is a usage
-error. A phase without a complete report (the refused one, or one whose
-report lacks a deck) runs again on what the fleet has then, from a cleared
-output directory. The record states the workspace and the phases it
+`--timeout-s`, job caps, backend and design netlists, and anything else ends
+the run before the workspace is changed or a deck submitted. A phase without a complete report (the refused one, or one whose
+report lacks a deck or has decks of a lost job) runs again on what the fleet
+has then, from a cleared output directory. A job that `klt` recorded and no
+report names blocks that, and a split report's shards must cover every deck
+that ran (see "Resuming a fleet run" under the jitter-energy bench). The record states the workspace and the phases it
 replayed, and a replayed round's dispatch line names the first run's job.
 The first run's bundle stays incomplete (diagnostics only) and is not
 committed.
