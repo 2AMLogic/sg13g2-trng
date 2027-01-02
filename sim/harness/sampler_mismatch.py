@@ -734,7 +734,7 @@ def reference_group(kind: str, seed: int | None) -> str:
     return {NEGATIVE: "n", DRAW: "d", REPEAT: "r"}[kind] + str(seed)
 
 
-def reference_jobs(bench, cfg: MismatchConfig, tup: Tuple, seeds, control_seeds, repeat_seeds=()):
+def reference_jobs(bench, tup: Tuple, seeds, control_seeds, repeat_seeds=()):
     """The control's, the negative control's, every draw's reference deck and
     each repeat's own reference deck of one tuple, each tagged with the group
     its searches read."""
@@ -834,7 +834,7 @@ def read_draw_reference(outcome, bench, tup: Tuple) -> dict:
     }
 
 
-def streams_for(bench, cfg: MismatchConfig, tup: Tuple, refs: dict, seeds, control_seeds, repeat_seeds=()):
+def streams_for(cfg: MismatchConfig, tup: Tuple, refs: dict, seeds, control_seeds, repeat_seeds=()):
     """Every search of one tuple, placed by its reference's data edges and
     bounded by the neighbouring edges and the exported trace."""
     mm = mm_corner(tup)
@@ -1044,7 +1044,7 @@ def run_campaign(
         ref_jobs = [
             j
             for tup in bench.tuples
-            for j in reference_jobs(bench, cfg, tup, seeds, control_seeds, repeat_seeds)
+            for j in reference_jobs(bench, tup, seeds, control_seeds, repeat_seeds)
         ]
         ref_outcomes = run.phase("reference", ref_jobs)
         refs = {tup.name: {} for tup in bench.tuples}
@@ -1067,7 +1067,7 @@ def run_campaign(
             st
             for tup in bench.tuples
             for st in streams_for(
-                bench, cfg, tup, refs[tup.name], seeds, control_seeds, repeat_seeds
+                cfg, tup, refs[tup.name], seeds, control_seeds, repeat_seeds
             )
         ]
         # A reference that could not be read leaves its searches unplaced.
@@ -1134,7 +1134,7 @@ def run_campaign(
         campaign["compared_with"] = compare
     results = [
         tuple_result(
-            bench, cfg, tup, [s for s in streams if s.tup == tup], refs[tup.name], ref_failures[tup.name],
+            cfg, tup, [s for s in streams if s.tup == tup], refs[tup.name], ref_failures[tup.name],
             probe_decks, seeds, earlier[tup.name] if earlier is not None else None, compare,
         )
         for tup in bench.tuples
@@ -1162,7 +1162,7 @@ def run_campaign(
         points,
         ref_results,
         render_campaign(
-            design_sha, results, run.dispatches, bench, cfg, campaign, evidence_prefix
+            design_sha, results, run.dispatches, cfg, campaign, evidence_prefix
         ),
         statistical_convention=STATISTICAL_CONVENTION,
         subset_reason=SUBSET_REASON,
@@ -1189,7 +1189,7 @@ def run_campaign(
 
 
 def tuple_result(
-    bench, cfg: MismatchConfig, tup: Tuple, streams, refs, ref_failures, probe_decks, seeds,
+    cfg: MismatchConfig, tup: Tuple, streams, refs, ref_failures, probe_decks, seeds,
     earlier=None, compare: str | None = None,
 ) -> dict:
     """Everything the record states for one tuple, with its checks (and, when
@@ -1774,7 +1774,7 @@ def record_dir(run: BenchRun) -> str:
 
 
 def render_campaign(
-    design_sha, results, dispatches, bench, cfg: MismatchConfig, campaign, evidence_prefix: str = "evidence"
+    design_sha, results, dispatches, cfg: MismatchConfig, campaign, evidence_prefix: str = "evidence"
 ) -> list[str]:
     """The mismatch record's evidence as Markdown lines."""
     from . import HARNESS_VERSION
