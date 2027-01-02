@@ -353,6 +353,21 @@ def kind_of(tb) -> str:
     return "ref" if parked(tb.params["t_clk"], tb.analyses[0]) else "sweep"
 
 
+def file_digests(request_dir, unit_dir, outputs) -> dict:
+    """The digests ``klt sim`` states for one unit beside its deck's: the
+    stimulus staged with the request, the two streams and each output."""
+    digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()  # noqa: E731
+    return {
+        "stdout_sha256": digest(unit_dir / "stdout.bin"),
+        "stderr_sha256": digest(unit_dir / "stderr.bin"),
+        "output_sha256": {name: digest(unit_dir / name) for name in outputs},
+        "include_sha256": {
+            path.relative_to(request_dir).as_posix(): digest(path)
+            for path in (request_dir / "frozen").iterdir()
+        },
+    }
+
+
 class FakeFleet:
     """Answers like ``klt sim`` on the fleet: keeps each unit's outputs and a report.
 

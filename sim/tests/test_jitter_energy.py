@@ -189,6 +189,10 @@ def _fake_run_point(sigma_1, period=1.01e-9, sense_sigma=None):
     return run_point
 
 
+def _sha256(path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
 class FakeFleet:
     """Answers like ``klt sim`` on the fleet: keeps each unit's outputs and a report.
 
@@ -204,6 +208,10 @@ class FakeFleet:
         self.disputed = disputed
         self.calls = []
         self.outdirs = []
+
+    def text(self, unit_id, name) -> str:
+        """What a unit wrote to its output ``name``."""
+        return "0 0\n"
 
     def __call__(self, request_path, *, backend, outdir, capacity_wait_s):
         request_path, outdir = Path(request_path), Path(outdir)
@@ -228,7 +236,7 @@ class FakeFleet:
             present = [n for n in deck.get("outputs", []) if n not in self.drop]
             for name in present:
                 if name not in self.vanish:
-                    (unit_dir / name).write_text("0 0\n")
+                    (unit_dir / name).write_text(self.text(unit_id, name))
             units.append(
                 {
                     "id": unit_id,
@@ -237,9 +245,16 @@ class FakeFleet:
                     "status": "pass",
                     "exit_code": 0,
                     "timed_out": False,
-                    "deck_sha256": hashlib.sha256(
-                        (request_path.parent / deck["deck"]).read_bytes()
-                    ).hexdigest(),
+                    "deck_sha256": _sha256(request_path.parent / deck["deck"]),
+                    "stdout_sha256": _sha256(unit_dir / "stdout.bin"),
+                    "stderr_sha256": _sha256(unit_dir / "stderr.bin"),
+                    "output_sha256": {
+                        n: _sha256(unit_dir / n) for n in present if n not in self.vanish
+                    },
+                    "include_sha256": {
+                        str(p.relative_to(request_path.parent)): _sha256(p)
+                        for p in (request_path.parent / "frozen").iterdir()
+                    },
                     "stdout": f"{unit_id}/stdout.bin",
                     "stderr": f"{unit_id}/stderr.bin",
                     "outputs": present,
@@ -268,6 +283,23 @@ class FakeFleet:
         }
         (outdir / klt_request.REPORT_FILENAME).write_text(json.dumps(report))
         return report
+
+
+class RingFleet(FakeFleet):
+    """A :class:`FakeFleet` whose units answer from the synthetic ring at
+    1.20 V, as :func:`_fake_run_point` does on this host."""
+
+    def text(self, unit_id, name):
+        if name == bench_mod.NOISE_FILE:
+            return _noise_text()
+        if name == bench_mod.AC_FILE:
+            return _ac_text()
+        if name == bench_mod.SENSE_FILE:
+            return _sense_text(math.sqrt(S1 / (2 * NT)), 2e-8, 4e-8)
+        seed = int(unit_id.split("_seed")[1]) if "_seed" in unit_id else 1
+        quiet = "-control_" in unit_id or "-quiet_" in unit_id
+        edges = synthetic.ring_edges(260, 1.01e-9, 0.0 if quiet else 2e-12, seed=seed)
+        return _wave_text(edges, 1.01e-9, VDD)
 
 
 class EstimatorTests(unittest.TestCase):
@@ -428,6 +460,11 @@ class StartUpTests(unittest.TestCase):
         check = bench_mod.startup_check({"startup-noise": STUCK, "startup-quiet": STARTED})
         self.assertFalse(check["pass"])
         self.assertTrue(check["detail"].endswith("-- it needs a forced initial condition"))
+        # A noise-free deck that gave no result settles nothing about the ring.
+        check = bench_mod.startup_check({"startup-noise": STARTED, "startup-quiet": FAILED})
+        self.assertFalse(check["pass"])
+        self.assertIn("noise-free the deck failed (ngspice exited 1)", check["detail"])
+        self.assertTrue(check["detail"].endswith("-- a start-up deck gave no result"))
         check = bench_mod.startup_check({"startup-noise": FAILED, "startup-quiet": STUCK})
         self.assertFalse(check["pass"])
         self.assertIn("with the calibrated noise the deck failed (ngspice exited 1)", check["detail"])
@@ -1711,9 +1748,9 @@ class BindingTests(unittest.TestCase):
             self.assertIsNone(bench_mod.fleet_time(run))
 
 
-class EndToEndTests(unittest.TestCase):
-    """The whole bench on a temporary copy of the experiment, with the
-    simulator and the fleet injected."""
+class BenchCase(unittest.TestCase):
+    """A temporary copy of the experiment, run with the simulator and the
+    fleet injected."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1741,6 +1778,7 @@ class EndToEndTests(unittest.TestCase):
 
     def _run(self, **kwargs):
         injections = dict(
+            backend="local",
             which=lambda name: f"/fake/bin/{name}",
             osdi_support=lambda: (True, "fake osdi"),
             ngspice_version=lambda: "ngspice-47",
@@ -1749,8 +1787,15 @@ class EndToEndTests(unittest.TestCase):
         trials = kwargs.pop("trials", 8)
         injections.update(kwargs)
         return bench_mod.run_bench(
-            self.sim, self.root / "scratch", backend="local", trials=trials, **injections
+            self.sim, self.root / "scratch", trials=trials, **injections
         )
+
+    def _record(self, report) -> Path:
+        return self.sim / bench_mod.EXPERIMENT / "records" / f"{report['record_id']}.md"
+
+
+class EndToEndTests(BenchCase):
+    """The whole bench from the configuration to the record."""
 
     def test_no_write_run_passes_and_records_nothing(self):
         report = self._run(no_write=True)
@@ -1992,15 +2037,71 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("| no / no |", text)
         self.assertIn("(the unforced ring gave no period)", text)
 
+    def test_an_unusable_measurement_fails_its_own_tuple_alone(self):
+        healthy = _fake_run_point(2e-12, sense_sigma=math.sqrt(S1 / (2 * NT)))
+        bad = "fs_125c_1.08v"
+        silent = _sense_text(0.0, 2e-8, 4e-8)
+        edges = [i * 1.01e-9 for i in range(260)]
+        cases = (
+            ("fs-cal-pull_up-noise_125c", bench_mod.NOISE_FILE, "", "cal", "noise export is empty"),
+            ("fs-cal-pull_up-ac_125c", bench_mod.AC_FILE, "", "cal", "at least two points"),
+            ("fs-sense-a_125c", bench_mod.SENSE_FILE, silent, "sense-a", "carries no noise"),
+            ("fs_125c", bench_mod.WAVE_FILE, _wave_text(edges, 1.01e-9, 1.08), "tran", "exactly periodic"),
+        )
+        for prefix, name, text, phase, reason in cases:
+
+            def one_bad_tuple(tb, pdk, point, workdir, **kwargs):
+                result = healthy(tb, pdk, point, workdir, **kwargs)
+                if point.corner_id.startswith(prefix):
+                    Path(result.deck_path).with_name(name).write_text(text)
+                return result
+
+            with self.subTest(deck=prefix):
+                report = self._run(
+                    grid="full", tuples=f"nominal,{bad}", candidate="l050-3s",
+                    run_point=one_bad_tuple,
+                )
+                self.assertEqual(report["status"], "fail", report.get("reason"))
+                good, failed = sorted(report["tuples"], key=lambda r: r["tuple"] == bad)
+                self.assertTrue(all(c["pass"] for c in good["checks"]))
+                self.assertGreater(good["a"]["mean"], 0.0)
+                self.assertEqual(failed["failed"]["phase"], phase)
+                self.assertIn(reason, failed["failed"]["reason"])
+                self.assertEqual(
+                    [(c["name"], c["pass"]) for c in failed["checks"]], [("tuple_measured", False)]
+                )
+                self.assertEqual(report["binding"]["tuple"], "nominal")
+                self.assertIn("**Status**: fail", self._record(report).read_text())
+
+    def test_a_start_up_deck_that_did_not_run_fails_the_record(self):
+        healthy = _fake_run_point(2e-12, sense_sigma=math.sqrt(S1 / (2 * NT)))
+
+        def timed_out(tb, pdk, point, workdir, **kwargs):
+            result = healthy(tb, pdk, point, workdir, **kwargs)
+            if point.corner_id == "tt-startup-quiet_25c_1.20v":
+                result.status, result.message = "error", "ngspice timed out after 600s"
+            return result
+
+        report = self._run(
+            grid="full", tuples="nominal", candidate="l050-3s", run_point=timed_out
+        )
+        self.assertEqual((report["status"], report["exit"]), ("fail", bench_mod.EXIT_FAIL))
+        self.assertEqual(
+            [c["name"] for c in report["checks"] if not c["pass"]], ["starts_unforced_with_noise"]
+        )
+        self.assertGreater(report["tuples"][0]["a"]["mean"], 0.0)
+        self.assertIn("**FAIL** `starts_unforced_with_noise`", self._record(report).read_text())
+
     def test_a_resumed_phase_records_the_jobs_of_its_earlier_submission(self):
         scratch = self.root / "finished"
         (scratch / "cal" / "klt").mkdir(parents=True)
         shard = lambda i, version: {  # noqa: E731
-            "job_id": f"old-{i}",
+            "job_id": f"old-{i}", "unit_ids": [f"u{i}"],
             "worker_pdk": {"install": {"version": version}} if version else None,
         }
         for version, drifted in (("0.3.0", False), ("0.2.0", True)):
-            prior = {"environment": {"engine_version": "47", "remote": {
+            units = [{"id": "u1", "exit_code": 0}, {"id": "u2", "exit_code": None}]
+            prior = {"units": units, "environment": {"engine_version": "47", "remote": {
                 "split": True, "shard_count": 2, "shards": [shard(1, version), shard(2, None)],
             }}}
             (scratch / "cal" / "klt" / "klt-report-prior-1.json").write_text(json.dumps(prior))
@@ -2129,6 +2230,165 @@ class EndToEndTests(unittest.TestCase):
                 self.assertIn(
                     "capacity_wait_s must be a non-negative number of seconds", errors.getvalue()
                 )
+
+
+class ResumeTests(BenchCase):
+    """``--resume``: only what the earlier run retained and the fleet
+    vouches for is graded again."""
+
+    def _fleet_run(self, fleet, **kwargs):
+        settings = dict(grid="full", tuples="nominal", candidate="l050-3s", backend="batch")
+        return self._run(**{**settings, "submitter": fleet, **kwargs})
+
+    def _finished(self, **kwargs) -> Path:
+        report = self._fleet_run(RingFleet(), **kwargs)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        return Path(report["scratch_workspace"])
+
+    @staticmethod
+    def _files(workspace):
+        return {p: p.read_bytes() for p in Path(workspace).rglob("*") if p.is_file()}
+
+    def _refused(self, workspace, reason, **kwargs):
+        """Resuming is refused, submits nothing, records nothing and leaves
+        every file of the workspace as it was."""
+        before, fleet = self._files(workspace), RingFleet()
+        report = self._fleet_run(fleet, resume=workspace, **kwargs)
+        self.assertEqual(report["status"], "fail")
+        self.assertIn("KltReplayError", report.get("reason", ""))
+        self.assertIn(reason, report["reason"])
+        self.assertEqual(fleet.calls, [])
+        self.assertFalse(self._record(report).exists())
+        self.assertEqual(self._files(workspace), before)
+
+    @staticmethod
+    def _report_path(workspace, phase="tran"):
+        return (
+            workspace / phase / "klt" / klt_request.ARTIFACTS_DIRNAME / klt_request.REPORT_FILENAME
+        )
+
+    def _edit(self, path, change):
+        body = json.loads(path.read_text())
+        change(body)
+        path.write_text(json.dumps(body))
+
+    def test_a_finished_run_is_replayed_without_a_submission(self):
+        workspace, fleet = self._finished(), RingFleet()
+        report = self._fleet_run(fleet, resume=workspace)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(fleet.calls, [])
+
+    def test_a_file_the_report_does_not_describe_is_not_graded(self):
+        workspace = self._finished()
+        unit = "tt_25c_1.20v_seed1"
+        out = self._report_path(workspace).parent
+        wave, stdout = out / unit / bench_mod.WAVE_FILE, out / unit / "stdout.bin"
+        other = (out / "tt_25c_1.20v_seed2" / bench_mod.WAVE_FILE).read_text()
+        for path, text in ((wave, other), (stdout, "m_i_supply_a = 1e-06\n"), (wave, None)):
+            kept = path.read_bytes()
+            path.write_text(text) if text is not None else path.unlink()
+            with self.subTest(file=path.name, text=text is not None):
+                self._refused(workspace, f"cannot replay {unit}: {path.name}")
+            path.write_bytes(kept)
+        report_path = self._report_path(workspace)
+        kept = report_path.read_text()
+        for key in ("deck_sha256", "output_sha256", "stdout_sha256", "include_sha256"):
+            self._edit(report_path, lambda r: next(
+                u for u in r["units"] if u["id"] == unit).pop(key))
+            with self.subTest(missing=key):
+                self._refused(workspace, f"cannot replay {unit}: the report states no")
+            report_path.write_text(kept)
+
+    def test_another_campaign_is_refused_before_the_workspace_changes(self):
+        workspace = self._finished()
+        self._refused(workspace, "request is not this phase's", tuples=None)
+        self._refused(workspace, "file is not this phase's", candidate="l050-3s-ob")
+        self._refused(workspace, "workspace is another campaign's", grid="fixed")
+        self._refused(workspace, "backend of the earlier run", backend="local")
+        # Nor does an incomplete report let another campaign clear it.
+        self._edit(self._report_path(workspace, "cal"), lambda r: r["units"].pop())
+        self._refused(workspace, "request is not this phase's", tuples=None)
+        self._refused(workspace, "file is not this phase's", candidate="l050-3s-ob")
+
+    def _lose_a_job(self, workspace):
+        """Rewrite the trial phase as two submissions: of the first one's two
+        jobs one was lost, and its decks ran again in a third job."""
+        path = self._report_path(workspace)
+        final = json.loads(path.read_text())
+        kept = [u["id"] for u in final["units"]][:3]
+        prior = json.loads(path.read_text())
+        pdk = final["environment"]["remote"]["worker_environment"]["pdk"]
+        for unit in prior["units"]:
+            if unit["id"] not in kept:
+                unit.update(status="error", exit_code=None, deck_sha256=None, outputs=[])
+        prior["environment"]["remote"] = {"split": True, "shard_count": 2, "shards": [
+            {"job_id": "old-1", "unit_ids": kept, "worker_pdk": pdk,
+             "remote": {"job_id": "old-1", "elapsed_seconds": 1800}},
+            {"job_id": "old-2", "worker_pdk": None,
+             "unit_ids": [u["id"] for u in prior["units"] if u["id"] not in kept]},
+        ]}
+        for unit in final["units"]:
+            unit["resumed"] = unit["id"] in kept
+        final["environment"]["resume"] = {"resumed_units": 3, "resumed_ids": kept}
+        final["environment"]["remote"]["elapsed_seconds"] = 900
+        path.write_text(json.dumps(final))
+        prior_path = workspace / "tran" / "klt" / "klt-report-prior-1.json"
+        prior_path.write_text(json.dumps(prior))
+        return prior_path
+
+    def test_every_reused_deck_is_traced_to_the_job_that_ran_it(self):
+        workspace = self._finished()
+        prior = self._lose_a_job(workspace)
+        kept = prior.read_text()
+
+        report = self._fleet_run(RingFleet(), resume=workspace)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertTrue(report["toolchain"]["conforms"])
+        # The lost job has no worker to hold, and its time is not guessed.
+        time = report["fleet_time"]
+        self.assertIsNone(time["instance_hours"])
+        self.assertIn("old-2", [j["job_id"] for j in time["jobs"] if j["elapsed_seconds"] is None])
+
+        prior.unlink()
+        self._refused(workspace, "3 deck(s) reused from an earlier submission")
+
+        # A report of some other run of the decks does not vouch for them.
+        prior.write_text(kept)
+        self._edit(prior, lambda r: r["units"][0].update(output_sha256={"wave.txt": "0" * 64}))
+        self._refused(workspace, "1 deck(s) reused from an earlier submission")
+
+        # A job that supplied decks and names no PDK is an unknown worker.
+        prior.write_text(kept)
+        self._edit(prior, lambda r: r["environment"]["remote"]["shards"][0].update(worker_pdk=None))
+        report = self._fleet_run(RingFleet(), resume=workspace)
+        self.assertEqual(report["exit"], bench_mod.EXIT_DRIFT)
+        self.assertIn("found unknown", report["reason"])
+        self.assertFalse(self._record(report).exists())
+        report = self._fleet_run(RingFleet(), resume=workspace, allow_toolchain_drift=True)
+        self.assertFalse(report["toolchain"]["conforms"])
+
+    def test_the_committed_resubmission_accounts_for_every_reused_deck(self):
+        units = (
+            SIM_DIR / bench_mod.EXPERIMENT / "corners" / "20270102-172247-0a41545" / "units"
+        )
+        final = json.loads((units / "tran-klt-report.json").read_text())
+        prior = json.loads((units / "tran-klt-report-prior-1.json").read_text())
+        self.assertEqual(klt_request.unaccounted_units(final, [prior]), [])
+        self.assertEqual(len(klt_request.unaccounted_units(final, [])), 394)
+        pdks = klt_request.supplied_pdks(prior)
+        self.assertEqual([p["install"]["version"] for p in pdks], ["0.3.0"] * 7)
+
+    def test_a_submission_that_lost_every_job_has_no_worker_to_hold(self):
+        lost = [{"id": "a", "exit_code": None}, {"id": "b", "exit_code": None}]
+        remote = {"split": True, "shards": [{"job_id": "j", "unit_ids": ["a", "b"]}]}
+        for environment in ({"remote": remote}, {"remote": {"job_id": "j"}}):
+            prior = {"units": lost, "environment": environment}
+            self.assertEqual(klt_request.supplied_pdks(prior), [])
+        # A job whose decks the report does not name may have supplied some.
+        remote["shards"][0].pop("unit_ids")
+        self.assertEqual(
+            klt_request.supplied_pdks({"units": lost, "environment": {"remote": remote}}), [None]
+        )
 
 
 if __name__ == "__main__":

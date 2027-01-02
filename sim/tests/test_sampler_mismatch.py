@@ -255,6 +255,7 @@ class SeededFleet(fx.FakeFleet):
                     "outputs": list(deck.get("outputs", [])),
                     "missing_outputs": [],
                     "diagnostics": [],
+                    **fx.file_digests(request_path.parent, unit_dir, deck.get("outputs", [])),
                 }
             )
         report = {

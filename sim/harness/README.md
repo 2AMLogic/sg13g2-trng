@@ -720,6 +720,15 @@ in the phase's own output directory, which runs the unfinished decks alone,
 and keep the first submission's report as `klt-report-prior-1.json` beside
 the phase's request: the resumed run then lists those jobs too, holds their
 workers to the PDK pin, counts their time and keeps the report in the bundle.
+Every reused deck must be in such a report with the same deck, stream and
+output digests, or the run is refused. A job that supplied results and names
+no PDK counts as an unknown release; only a job whose every deck came back
+without a run is exempt from the pin.
+
+A tuple with an unusable trace (an empty noise export, a sense trace with no
+noise, trials with no jitter) is recorded as failed and the other tuples go
+on. `starts_unforced_with_noise` also fails when either start-up deck gave no
+result; a noise-free ring that ran and did not start is only reported.
 
 The `committed` candidate carries `control`, the first record's account,
 stated before the sweep runs: `a` with its 95 % interval, `E_cycle`, the
@@ -1143,12 +1152,14 @@ workspace its report named (`scratch workspace:` in the harness output,
 reuses that workspace, and each phase that left a complete `klt` report
 there -- one with an entry for every deck of the phase -- is replayed from
 it instead of submitted again, graded exactly as a fresh report is (each
-deck's sha256 held to the report's, each worker's PDK held to the pin). The
-decks are staged and the request composed again, and the retained request
-must equal it byte for byte, so another campaign's rounds are never mixed
+worker's PDK held to the pin). The deck, its stimulus, the two streams and
+every output must have the sha256 the report states, and a digest the report
+lacks refuses the replay. The decks are staged and the request composed again
+in a directory of their own, and the retained request, decks and stimulus
+must equal them byte for byte, so another campaign's rounds are never mixed
 in: a resumed run repeats the first run's `--draws`, `--tuples`,
-`--timeout-s`, job caps and design netlists, and anything else is a usage
-error. A phase without a complete report (the refused one, or one whose
+`--timeout-s`, job caps, backend and design netlists, and anything else ends
+the run before the workspace is changed or a deck submitted. A phase without a complete report (the refused one, or one whose
 report lacks a deck) runs again on what the fleet has then, from a cleared
 output directory. The record states the workspace and the phases it
 replayed, and a replayed round's dispatch line names the first run's job.

@@ -72,11 +72,13 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import functools
 import hashlib
 import json
 import math
 import shutil
 import sys
+import tempfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -1078,11 +1080,17 @@ def replay_klt(
 ):
     """The report an earlier submission of this phase left in ``workdir``,
     graded exactly as :func:`run_klt` grades a fresh one -- or ``None`` when
-    there is none to replay (then the phase is run).  The decks are staged
-    and the request composed again; it must equal the retained request
-    byte for byte (another campaign's phase is never mixed into this one),
-    and every unit's ``deck_sha256`` must equal its staged deck's, so a
-    changed design netlist or PDK is caught as if the worker had run it.
+    there is none to replay (then the phase is run).
+
+    The decks are first staged and the request composed in a directory of
+    their own.  The retained request must equal it byte for byte, and every
+    retained deck and stimulus its counterpart, whether or not the report is
+    complete: another campaign's phase is refused before anything in
+    ``workdir`` is written, cleared or submitted.  Every file the grading
+    reads must then have the SHA-256 the report states
+    (``klt_request.replay_fault``), and every deck a ``klt sim --resume``
+    reused must be traced to the fleet job that ran it
+    (``klt_request.unaccounted_units``).
 
     The one value taken from the retained request is its capacity wait: it
     only says how long that submission waited for the fleet, so a campaign
@@ -1090,27 +1098,65 @@ def replay_klt(
     wait the replayed submission really had."""
     workdir = Path(workdir)
     request_path = workdir / klt_request.REQUEST_FILENAME
-    staged, units, request = _stage_klt(
-        jobs, pdk, workdir, hook=hook, timeout_s=timeout_s, routing=routing,
+    stage = functools.partial(
+        _stage_klt, jobs, pdk, hook=hook, timeout_s=timeout_s, routing=routing,
         max_workers=max_workers, max_units_per_job=max_units_per_job,
         max_concurrent_jobs=max_concurrent_jobs,
         job_timeout_s=job_timeout_s,
         capacity_wait_s=_retained_capacity_wait(request_path),
     )
-    report = klt_request.retained_report(request_path, [unit.id for unit in units])
+    with tempfile.TemporaryDirectory(prefix="klt-replay-") as scratch:
+        _, _, request = stage(Path(scratch))
+        if (
+            request_path.is_file()
+            and request_path.read_text() != klt_request.request_text(request)
+        ):
+            raise klt_request.KltReplayError(
+                f"{request_path}: the retained request is not this phase's (the decks, "
+                "timeout or job caps differ); resuming would mix another campaign's "
+                "round into this one"
+            )
+        for path in sorted(Path(scratch).rglob("*")):
+            retained = workdir / path.relative_to(scratch)
+            if (
+                path.is_file()
+                and retained.is_file()
+                and retained.read_bytes() != path.read_bytes()
+            ):
+                raise klt_request.KltReplayError(
+                    f"{retained}: the retained file is not this phase's (the design, the "
+                    "PDK or the bench differs); resuming would mix another campaign's "
+                    "round into this one"
+                )
+    report = klt_request.retained_report(request_path, [job.point.corner_id for job in jobs])
     if report is None:
         return None
-    if request_path.read_text() != klt_request.request_text(request):
-        raise klt_request.KltReplayError(
-            f"{request_path}: the retained request is not this phase's (the decks, "
-            "timeout or job caps differ); resuming would mix another campaign's "
-            "round into this one"
+    staged, units, _ = stage(workdir)
+    outdir = workdir / klt_request.ARTIFACTS_DIRNAME
+    for job, deck in zip(jobs, staged):
+        fault = klt_request.replay_fault(
+            report, outdir, job.point.corner_id, deck_sha256=deck.deck_sha256, deck_dir=workdir,
+            include=f"{testbench_mod.FROZEN_DIRNAME}/{job.tb.netlist.name}",
         )
+        if fault:
+            raise klt_request.KltReplayError(
+                f"{outdir}: cannot replay {job.point.corner_id}: {fault}"
+            )
+    if routing.backend == klt_request.BATCH:
+        unknown = klt_request.unaccounted_units(
+            report, klt_request.prior_reports(request_path).values()
+        )
+        if unknown:
+            raise klt_request.KltReplayError(
+                f"{outdir}: {len(unknown)} deck(s) reused from an earlier submission are in no "
+                f"retained report of the job that ran them ({', '.join(unknown[:3])}"
+                f"{', ...' if len(unknown) > 3 else ''}); keep that submission's report as "
+                f"klt-report-prior-<n>.json beside {request_path.name}"
+            )
     dispatch = klt_request.dispatch_record(
         routing, report, capacity_wait_s=request["batch"]["capacity_wait_s"]
     )
     dispatch["replayed"] = True
-    outdir = workdir / klt_request.ARTIFACTS_DIRNAME
     return (
         _grade_klt(jobs, staged, units, report, outdir, dispatch, timeout_s=timeout_s),
         dispatch,
@@ -1132,9 +1178,16 @@ def replay_decks(
 ):
     """:func:`replay_klt` under the routing :func:`run_decks` would give the
     same decks: ``None`` for a phase that would run locally or that left no
-    complete report."""
+    complete report.  A phase that would run locally but left a ``klt``
+    request is another campaign's."""
     routing = klt_request.route(len(jobs), backend)
     if routing.backend not in (klt_request.BATCH, klt_request.LOCAL_PARALLEL):
+        request_path = Path(workdir) / "klt" / klt_request.REQUEST_FILENAME
+        if request_path.is_file():
+            raise klt_request.KltReplayError(
+                f"{request_path}: this run would simulate the phase locally, but it was "
+                "submitted through klt; resume with the backend of the earlier run"
+            )
         return None
     return replay_klt(
         jobs,
@@ -1220,6 +1273,8 @@ def _interp_loglog(x, xs, ys) -> list[float]:
     """``ys`` at ``xs`` interpolated (linear in log-log) onto ``x``."""
     if len(xs) != len(ys) or len(xs) < 2:
         raise jitter.TraceError("need at least two points to interpolate")
+    if not x:
+        raise jitter.TraceError("the target grid of the interpolation is empty")
     if any(b <= a for a, b in zip(xs, xs[1:])) or min(ys) <= 0 or min(xs) <= 0:
         raise jitter.TraceError(
             "interpolation needs increasing positive abscissae and positive values"
@@ -1249,6 +1304,8 @@ def calibrate(bench: Bench, outcomes: list[DeckOutcome]) -> dict:
             read_wrdata_pairs(noise.files[NOISE_FILE]),
             read_wrdata_complex(ac.files[AC_FILE]),
         )
+        if not n_rows:
+            raise jitter.TraceError(f"{noise.job.point.corner_id}: the noise export is empty")
         f = [r[0] for r in n_rows]
         # ngspice-47 prints the spectrum as an amplitude density (V/sqrt(Hz)).
         sv = [r[1] ** 2 for r in n_rows]
@@ -1281,6 +1338,8 @@ def calibrate(bench: Bench, outcomes: list[DeckOutcome]) -> dict:
             "band_flatness_ratio": flat,
         }
     target = math.fsum(s["equivalent_density_a2_hz"] for s in states.values()) / len(states)
+    if target <= 0.0:
+        raise jitter.TraceError("the .noise decks give no positive noise density to inject")
     return {
         "band_hz": [bench.f1_hz, bench.f2_hz],
         "states": states,
@@ -1421,15 +1480,20 @@ def _started_text(s: dict) -> str:
 
 def startup_check(startup: dict) -> dict:
     """Grade the unforced start-up: the ring must start with no forced
-    initial condition when it carries the bench's noise equivalent."""
+    initial condition when it carries the bench's noise equivalent, and both
+    decks must have run.  A noise-free ring that ran and did not start is a
+    finding, not a failure."""
     noise, quiet = startup["startup-noise"], startup["startup-quiet"]
-    passed = noise["started"]
+    passed = noise["started"] and not quiet["error"]
+    if noise["error"] or quiet["error"]:
+        why = " -- a start-up deck gave no result"
+    else:
+        why = "" if passed else " -- it needs a forced initial condition"
     return {
         "name": "starts_unforced_with_noise",
         "pass": passed,
         "detail": f"no .ic, supply ramp: with the calibrated noise {_started_text(noise)}; "
-        f"noise-free {_started_text(quiet)}"
-        + ("" if passed else " -- it needs a forced initial condition"),
+        f"noise-free {_started_text(quiet)}{why}",
     }
 
 
@@ -1502,6 +1566,10 @@ def analyse_tuple(
         k: math.fsum(r["stats"]["sigma_k_s"][k] ** 2 for r in runs) / len(runs)
         for k in map(str, KS)
     }
+    if pooled_sigma1_sq <= 0.0 or min(pooled.values()) <= 0.0:
+        raise jitter.TraceError(
+            f"the noise-on trials at {tup.name} are exactly periodic: no jitter to measure"
+        )
     residual = max(abs(pooled[str(k)] - k * pooled_sigma1_sq) / (k * pooled_sigma1_sq) for k in KS)
     xs = [math.log(k) for k in KS]
     ys = [math.log(pooled[str(k)]) for k in KS]
@@ -1680,6 +1748,11 @@ def plan_trials(
     startup = {o.job.kind: startup_result(bench, o) for o in sensed[1:]}
     before = delivered(bench, sensed[0])
     ratio = jitter.density_ratio(before["median_a2_hz"], calibration["target_density_a2_hz"])
+    if ratio <= 0.0:
+        raise jitter.TraceError(
+            f"{sensed[0].job.point.corner_id}: the sense trace carries no noise, so the source "
+            "amplitude cannot be corrected"
+        )
     na = calibration["amplitude_a"] * math.sqrt(min(4.0, max(0.25, 1.0 / ratio)))
     calibration["amplitude_used_a"] = na
     trial_tuple = replace(tup, tstop_s=trial_tstop(bench, tup, startup))
@@ -1915,6 +1988,8 @@ def _worker_drift(tc_summary: dict, dispatch: dict) -> list:
     backend = dispatch.get("resolved")
     if backend not in (klt_request.BATCH, klt_request.LOCAL_PARALLEL):
         return []
+    if dispatch.get("returned_results") is False:
+        return []  # an earlier submission whose every job was lost: no worker to hold
     worker_pins = dict(tc_summary["pins"])
     worker_pins.pop("python_min", None)
     if backend != klt_request.BATCH:
@@ -2118,6 +2193,7 @@ class BenchRun:
             if replayed is not None:
                 self.replayed.append(name)
             else:
+                self._refuse_another_grid(name, len(jobs))
                 # The phase runs again: what the refused submission left in
                 # its output directory (a partial report, unit trees of the
                 # shards that ran) is stale and must not be read as this
@@ -2143,30 +2219,44 @@ class BenchRun:
             max_concurrent_jobs=self.max_concurrent_jobs,
             job_timeout_s=self.job_timeout_s,
         )
-        for prior in self._prior_reports(name) if replayed else ():
+        request_path = self.workspace / name / "klt" / klt_request.REQUEST_FILENAME
+        for prior, report in klt_request.prior_reports(request_path).items() if replayed else ():
             # The reports of this phase's earlier submissions: their jobs ran
-            # decks of it, so they are recorded and held to the pins too.  A
-            # job that returned nothing has no worker to hold.
+            # decks of it, so they are recorded and held to the pins too.
             earlier = klt_request.dispatch_record(
                 klt_request.Routing(
                     dispatch["resolved"], dispatch["source"], dispatch["requested"]
                 ),
-                json.loads(prior.read_text()),
+                report,
             )
-            if earlier.get("worker_pdks"):
-                earlier["worker_pdks"] = [pdk for pdk in earlier["worker_pdks"] if pdk]
-            self.dispatches.append({"phase": name, "prior_report": prior.name, **earlier})
+            if dispatch["resolved"] == klt_request.BATCH:
+                pdks = klt_request.supplied_pdks(report)
+                earlier["returned_results"] = bool(pdks)
+                if "worker_pdks" in earlier:
+                    earlier["worker_pdks"] = pdks
+            self.dispatches.append({"phase": name, "prior_report": prior, **earlier})
         self.dispatches.append({"phase": name, **dispatch})
         if self.bundle is not None:
             self._retain_phase(name, outcomes)
         return outcomes
 
-    def _prior_reports(self, name: str) -> list[Path]:
-        """The ``klt`` reports of a phase's earlier submissions, when it took
-        more than one (a job lost to a Spot reclaim, its decks finished by
-        ``klt sim --resume``): ``klt-report-prior-<n>.json`` beside the
-        phase's request."""
-        return sorted((self.workspace / name / "klt").glob("klt-report-prior-*.json"))
+    def _refuse_another_grid(self, name: str, n_decks: int) -> None:
+        """Refuse to start a phase the resumed workspace does not know while
+        it holds phases this run has not come to: the phases of a campaign
+        run in order, so they are another campaign's (another ``--grid`` or
+        ``--tuples``)."""
+        if klt_request.route(n_decks, self.backend).backend == klt_request.LOCAL:
+            return
+        known = {
+            path.parent.parent.name
+            for path in self.workspace.glob(f"*/klt/{klt_request.REQUEST_FILENAME}")
+        }
+        others = known - {dispatch["phase"] for dispatch in self.dispatches}
+        if name not in known and others:
+            raise klt_request.KltReplayError(
+                f"{self.workspace}: no retained request for phase {name}, but for "
+                f"{', '.join(sorted(others))}: the workspace is another campaign's"
+            )
 
     def _retain_phase(self, name: str, outcomes) -> None:
         units = self.bundle / "units"
@@ -2208,8 +2298,8 @@ class BenchRun:
             fleet_report = klt_dir / klt_request.REPORT_FILENAME
             if fleet_report.is_file():
                 shutil.copyfile(fleet_report, units / f"{name}-{klt_request.REPORT_FILENAME}")
-            for prior in self._prior_reports(name) if self.resume is not None else ():
-                shutil.copyfile(prior, units / f"{name}-{prior.name}")
+            for prior in klt_request.prior_reports(request) if self.resume is not None else ():
+                shutil.copyfile(request.parent / prior, units / f"{name}-{prior}")
 
     def aborted(self, exc: Exception) -> dict:
         """End the run on a phase that failed: the reason goes on the report
