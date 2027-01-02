@@ -701,7 +701,8 @@ have no first-record reference. What differs from the default:
   floor at the measured power of one ring, names the tuple that needs the
   most, says whether it is the spec's expected `mos_ss` / 125 C / 1.08 V,
   and lists the tuples whose own 95 % interval of `a` reaches the same count
-  and any tuple that was not measured.
+  and any tuple that was not measured. A run with `--trials 1` has no
+  interval: the record says so and the evidence holds `null`.
 - The record sums `elapsed_seconds` once per fleet job ID across all
   attempts, including interrupted phases. If a job reported no time, the
   record gives a lower bound. The runner's clock excludes instance boot
@@ -728,6 +729,22 @@ and clears the old outputs. The bundle includes these earlier reports.
 To rerun only the unfinished decks after a Spot reclaim, save the first
 report as `klt-report-prior-1.json` beside the request **before** running
 `klt sim <request> --resume` in the phase's own output directory.
+
+A report can name every deck and still be incomplete: `klt` fills a lost
+job's place with one entry per deck that never ran. A fresh run stops there,
+before it submits a later phase, and a resumed run treats the phase as
+incomplete and runs all of it again. A deck that timed out, or whose engine
+did not start on a worker that reported back, is graded as a failed deck.
+
+If `klt` recorded a job (`batch-shards*.json`, `batch-receipt*.json`) that no
+retained report names, the bench refuses to replay or retry the phase and
+leaves the directory as it was, because that job may still be running.
+Collect it with `klt sim <request> --resume` first. Jobs the map shows as
+never submitted, or as refused for capacity, do not block a retry.
+
+The shards of a split report must match its `shard_count`, name each deck
+and each job once, and cover every deck that ran. This holds for fresh,
+replayed and earlier reports.
 
 Each unit ID must be unique in its report. The reuse count must agree with
 the identified units. Each reused unit must match its originating job's
@@ -1173,8 +1190,10 @@ must equal them byte for byte, so another campaign's rounds are never mixed
 in: a resumed run repeats the first run's `--draws`, `--tuples`,
 `--timeout-s`, job caps, backend and design netlists, and anything else ends
 the run before the workspace is changed or a deck submitted. A phase without a complete report (the refused one, or one whose
-report lacks a deck) runs again on what the fleet has then, from a cleared
-output directory. The record states the workspace and the phases it
+report lacks a deck or has decks of a lost job) runs again on what the fleet
+has then, from a cleared output directory. A job that `klt` recorded and no
+report names blocks that, and a split report's shards must cover every deck
+that ran (see "Resuming a fleet run" under the jitter-energy bench). The record states the workspace and the phases it
 replayed, and a replayed round's dispatch line names the first run's job.
 The first run's bundle stays incomplete (diagnostics only) and is not
 committed.

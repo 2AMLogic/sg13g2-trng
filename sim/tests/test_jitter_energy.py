@@ -34,7 +34,7 @@ import harness.jitter_energy as bench_mod  # noqa: E402
 import harness.runner as runner  # noqa: E402
 import harness.report as report_mod  # noqa: E402
 import harness.synthetic as synthetic  # noqa: E402
-from harness import klt_request, ring_start  # noqa: E402
+from harness import klt_request, ring_start, strict_json  # noqa: E402
 
 BENCH_PATH = SIM_DIR / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME
 S1 = 8.0e-25  # A^2/Hz, a synthetic target density
@@ -1957,6 +1957,32 @@ class EndToEndTests(BenchCase):
             .read_text()
         )
         self.assertEqual(len({r["tuple"] for r in evidence["tuples"]}), 45)
+        # The start-up decks went to the tuples that passed calibration only.
+        self.assertIn(
+            "- **Start-up**: at 44 of 45 tuples (not at `fs` / 125 C / 1.08 V, where calibration "
+            "failed) the ring also ran", text
+        )
+        self.assertNotIn("**Start-up**: at every tuple", text)
+
+    def test_one_trial_has_no_interval_and_the_evidence_is_strict_json(self):
+        report = self._run(trials=1, grid="full", tuples="nominal", candidate="l050-3s")
+        record = self._record(report)
+        evidence = strict_json.loads_strict(
+            (record.parent.parent / "corners" / report["record_id"] / "evidence"
+             / "jitter-energy.json").read_text()
+        )
+        a = evidence["tuples"][0]["a"]
+        self.assertEqual([a[k] for k in ("n", "sd", "se", "t", "lo", "hi")], [1] + [None] * 5)
+        self.assertIsNone(evidence["binding"]["rings_interval"])
+        self.assertEqual(evidence["binding"]["no_interval"], ["nominal"])
+        text = record.read_text()
+        self.assertIn("before rounding up; no interval: one trial)", text)
+        self.assertIn("| unavailable |", text)
+        self.assertIn("95 % interval unavailable over 1 trial;", text)
+        self.assertNotIn("over the 95 % interval of `a`", text)
+        self.assertNotIn("no other tuple reaches its count", text)
+        self.assertIn("**Start-up**: at every tuple", text)
+        self.assertIn("unavailable", bench_mod.format_report(report))
 
     def test_recorded_decks_include_their_stimulus_inside_the_bundle(self):
         report = self._run(trials=2)
@@ -2465,6 +2491,211 @@ class ResumeTests(BenchCase):
         prior_path = workspace / "tran" / "klt" / "klt-report-prior-1.json"
         prior_path.write_text(json.dumps(prior))
         return prior_path
+
+    @staticmethod
+    def _split(report, lost=(), jobs=("job-1", "job-2")):
+        """Rewrite a one-job report as two shards.  The ``lost`` decks are the
+        second one, in the shape ``klt`` gives an abandoned shard."""
+        ids = [u["id"] for u in report["units"]]
+        second = list(lost) or ids[3:]
+        pdk = report["environment"]["remote"]["worker_environment"]["pdk"]
+        shards = [
+            {"index": i, "job_id": job, "state": "collected", "unit_ids": group,
+             "worker_pdk": pdk, "remote": {"job_id": job, "elapsed_seconds": 900}}
+            for i, (job, group) in enumerate(
+                zip(jobs, ([u for u in ids if u not in second], second))
+            )
+        ]
+        report["environment"]["remote"] = {"split": True, "shard_count": 2, "shards": shards}
+        if lost:
+            report["status"] = "error"
+            report["environment"]["remote"]["interrupted"] = True
+            shards[1].update(state="failed", worker_pdk=None, remote={"error": "client interrupted"})
+            for unit in report["units"]:
+                if unit["id"] in second:
+                    unit.update(
+                        status="error", exit_code=None, timed_out=False, deck_sha256=None,
+                        outputs=[], diagnostics=[{"code": "batch_client_interrupted"}],
+                    )
+
+    def _changing(self, fleet, phase, change):
+        """``fleet`` with its report of ``phase`` changed by ``change``."""
+
+        def submit(request_path, **kwargs):
+            report = fleet(request_path, **kwargs)
+            if Path(request_path).parent.parent.name == phase:
+                change(report)
+                path = Path(kwargs["outdir"]) / klt_request.REPORT_FILENAME
+                path.write_text(json.dumps(report))
+            return report
+
+        return submit
+
+    def test_a_lost_job_stops_the_run_before_any_later_phase(self):
+        bad = "fs_125c_1.08v"
+        fleet = RingFleet()
+
+        def lose(report):
+            self._split(report, lost=[u["id"] for u in report["units"] if u["id"].startswith("fs-")])
+
+        first = self._fleet_run(self._changing(fleet, "cal", lose), tuples=f"nominal,{bad}")
+        self.assertIn("KltInterrupted: 4 deck(s) never ran", first["reason"])
+        self.assertEqual(len(fleet.calls), 1)
+        self.assertFalse(self._record(first).exists())
+
+        # The resumed run keeps that report and runs the whole phase again.
+        workspace = Path(first["scratch_workspace"])
+        partial = self._report_path(workspace, "cal").read_bytes()
+        fleet = RingFleet()
+        report = self._fleet_run(fleet, resume=workspace, tuples=f"nominal,{bad}")
+        self.assertIn("record", report, report.get("reason"))
+        self.assertEqual([len(c["decks"]) for c in fleet.calls][0], 8)
+        self.assertEqual(len(fleet.calls), 3)
+        self.assertEqual((workspace / "cal/klt/klt-report-prior-1.json").read_bytes(), partial)
+        time = report["fleet_time"]
+        self.assertIsNone(time["instance_hours"])
+        self.assertLessEqual({"job-1", "job-2"}, {j["job_id"] for j in time["jobs"]})
+
+    def test_an_interrupted_report_with_every_deck_named_is_retried(self):
+        workspace = self._finished()
+        path = self._report_path(workspace)
+        self._edit(path, lambda r: self._split(r, lost=[u["id"] for u in r["units"]][-4:]))
+        fleet = RingFleet()
+        report = self._fleet_run(fleet, resume=workspace)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(len(fleet.calls), 1)
+        self.assertTrue((workspace / "tran/klt/klt-report-prior-1.json").is_file())
+
+    def test_a_deck_that_failed_on_its_worker_is_graded_not_retried(self):
+        unit_id = "tt_25c_1.20v_seed1"
+        cases = (
+            dict(status="timeout", exit_code=None, timed_out=True),
+            dict(status="error", exit_code=None, diagnostics=[{"code": "engine_not_started"}]),
+        )
+        for split in (False, True):
+            for fields in cases:
+
+                def change(report):
+                    next(u for u in report["units"] if u["id"] == unit_id).update(fields)
+                    if split:
+                        self._split(report)
+
+                with self.subTest(split=split, status=fields["status"]):
+                    first = self._fleet_run(self._changing(RingFleet(), "tran", change))
+                    fleet = RingFleet()
+                    again = self._fleet_run(fleet, resume=Path(first["scratch_workspace"]))
+                    self.assertEqual(fleet.calls, [])
+                    for report in (first, again):
+                        self.assertEqual(report["status"], "fail")
+                        self.assertEqual(
+                            [c["name"] for c in report["checks"] if not c["pass"]],
+                            ["tuple_measured"],
+                        )
+                        self.assertTrue(self._record(report).is_file())
+
+    def test_a_recorded_job_without_a_report_blocks_the_retry(self):
+        workspace = self._finished()
+        path = self._report_path(workspace)
+        kept = path.read_bytes()
+        shard_map, receipt = path.with_name("batch-shards.json"), path.with_name("batch-receipt.json")
+        row = lambda **f: {"shards": [{"index": 0, "job_id": "job-gone", **f}]}  # noqa: E731
+        refused = {"state": "submitted", "last_capacity_refusal": "MaxSpotInstanceCountExceeded"}
+        for record, body in (
+            (shard_map, row(state="launched", launched_at="2027-01-02T16:42:31Z")),
+            (shard_map, row(state="launching")),
+            (shard_map, row(state="submitted")),
+            (shard_map, row()),
+            (shard_map, row(**refused, launch_outcome_unknown=True)),
+            (receipt, {"job_id": "job-gone", "state": None}),
+        ):
+            record.write_text(json.dumps(body))
+            for present in (False, True):  # a stale report does not vouch for it either
+                path.write_bytes(kept) if present else path.unlink()
+                with self.subTest(record=record.name, body=body, report=present):
+                    self._refused(workspace, f"1 fleet job(s) in {record.name} are in no")
+            record.unlink()
+        path.unlink()
+        shard_map.write_text("{")
+        self._refused(workspace, "unreadable job record")
+        # A job the fleet refused spent nothing, so its phase can just run.
+        # klt leaves the refusal's error envelope where the report would be.
+        shard_map.write_text(json.dumps(row(**refused)))
+        path.write_text(json.dumps({"error": {"code": "batch_no_capacity"}}))
+        fleet = RingFleet()
+        report = self._fleet_run(fleet, resume=workspace)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(len(fleet.calls), 1)
+        self.assertEqual(list(workspace.glob("tran/klt/klt-report-prior-*")), [])
+
+    def test_shards_must_cover_every_graded_deck_once(self):
+        workspace = self._finished()
+        path = self._report_path(workspace)
+        self._edit(path, self._split)
+        kept = path.read_text()
+        fleet = RingFleet()
+        report = self._fleet_run(fleet, resume=workspace)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(fleet.calls, [])
+
+        def dropped(remote):
+            remote["shards"].pop()
+            remote["shard_count"] = 1
+
+        cases = {
+            "shard_count=2 but lists 1": lambda r: r["shards"].pop(),
+            "shard_count=None": lambda r: r.pop("shard_count"),
+            "ran in no listed job": dropped,
+            "more than one shard in klt report claims":
+                lambda r: r["shards"][1]["unit_ids"].append(r["shards"][0]["unit_ids"][0]),
+            "more than one shard in klt report is job":
+                lambda r: r["shards"][1].update(job_id="job-1"),
+            "has no list of unit_ids": lambda r: r["shards"][1].pop("unit_ids"),
+            "deck(s) in klt report ran in no": lambda r: r["shards"][1].update(job_id=None),
+            "not marked split": lambda r: r.pop("split"),
+            "no list of shards": lambda r: r.pop("shards"),
+        }
+        for reason, change in cases.items():
+            self._edit(path, lambda r: change(r["environment"]["remote"]))
+            with self.subTest(reason=reason):
+                self._refused(workspace, reason)
+            path.write_text(kept)
+        # The same holds for an earlier report that reused decks rely on.
+        path.write_text(kept)
+        other = self._finished()
+        prior = self._lose_a_job(other)
+        self._edit(prior, lambda r: r["environment"]["remote"]["shards"].pop())
+        self._refused(other, "shard_count=2 but lists 1")
+
+    def test_a_fresh_report_with_a_missing_shard_is_not_graded(self):
+        def change(report):
+            self._split(report)
+            report["environment"]["remote"]["shards"].pop()
+
+        fleet = RingFleet()
+        report = self._fleet_run(self._changing(fleet, "cal", change))
+        self.assertIn("shard_count=2 but lists 1", report["reason"])
+        self.assertEqual(len(fleet.calls), 1)
+
+    def test_the_committed_reports_cover_every_deck(self):
+        corners = SIM_DIR / bench_mod.EXPERIMENT / "corners"
+        seen = 0
+        for record in ("20270102-162457-55b3ef9", "20270102-172247-0a41545"):
+            for path in sorted((corners / record / "units").glob("*-klt-report*.json")):
+                report = json.loads(path.read_text())
+                units = klt_request.units_by_id(report)
+                with self.subTest(report=path.name):
+                    klt_request.check_coverage(report, units)
+                    self.assertEqual(
+                        len(klt_request.lost_units(report, units)), 56 if "prior" in path.name else 0
+                    )
+                seen += 1
+                if record.startswith("20270102-162457") and path.name.startswith("tran"):
+                    remote = report["environment"]["remote"]
+                    remote["shards"].pop()
+                    remote["shard_count"] -= 1
+                    with self.assertRaisesRegex(klt_request.KltReplayError, "^56 deck"):
+                        klt_request.check_coverage(report)
+        self.assertEqual(seen, 7)
 
     def test_every_reused_deck_is_traced_to_the_job_that_ran_it(self):
         workspace = self._finished()

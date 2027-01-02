@@ -1022,7 +1022,9 @@ def run_klt(
     ``klt`` collected them, not copied.  A job cap splits the list into
     fleet jobs that ``klt sim`` merges back into the one report read here.
     ``capacity_wait_s`` is how long a batch launch waits out a capacity
-    refusal (``klt_request``'s default when ``None``)."""
+    refusal (``klt_request``'s default when ``None``).  A fleet report with
+    decks of a lost job raises ``klt_request.KltInterrupted``: the phase is
+    unfinished, and nothing may be submitted on part of it."""
     workdir = Path(workdir)
     wait = (
         klt_request.DEFAULT_CAPACITY_WAIT_S
@@ -1051,6 +1053,11 @@ def run_klt(
     )
     dispatch = klt_request.dispatch_record(routing, report, capacity_wait_s=wait)
     entries = klt_request.units_by_id(report)
+    if routing.backend == klt_request.BATCH:
+        klt_request.check_coverage(report, entries)
+        lost = klt_request.lost_units(report, entries)
+        if lost:
+            raise klt_request.KltInterrupted(lost, outdir / klt_request.REPORT_FILENAME)
     return (
         _grade_klt(jobs, staged, units, entries, outdir, dispatch, timeout_s=timeout_s),
         dispatch,
@@ -1093,6 +1100,12 @@ def replay_klt(
     reused must be traced to the fleet job that ran it
     (``klt_request.unaccounted_units``).
 
+    A fleet phase is also refused when ``klt`` recorded a job that no report
+    names (``klt_request.check_recorded_jobs``) or a report's shards do not
+    cover its results (``klt_request.check_coverage``).  A report with decks
+    of a lost job is incomplete although it names every deck, so it is not
+    replayed (``klt_request.lost_units``).
+
     The one value taken from the retained request is its capacity wait: it
     only says how long that submission waited for the fleet, so a campaign
     may be resumed with a longer one, and the dispatch record keeps the
@@ -1129,10 +1142,20 @@ def replay_klt(
                     "PDK or the bench differs); resuming would mix another campaign's "
                     "round into this one"
                 )
+    batch = routing.backend == klt_request.BATCH
+    if batch:
+        klt_request.check_recorded_jobs(request_path)
     report = klt_request.retained_report(request_path, [job.point.corner_id for job in jobs])
     if report is None:
         return None
     entries = klt_request.units_by_id(report)
+    priors = list(klt_request.prior_reports(request_path).values()) if batch else []
+    if batch:
+        klt_request.check_coverage(report, entries)
+        for prior in priors:
+            klt_request.check_coverage(prior)
+        if klt_request.lost_units(report, entries):
+            return None
     outdir = workdir / klt_request.ARTIFACTS_DIRNAME
     for job, deck in zip(jobs, staged):
         fault = klt_request.replay_fault(
@@ -1143,10 +1166,8 @@ def replay_klt(
             raise klt_request.KltReplayError(
                 f"{outdir}: cannot replay {job.point.corner_id}: {fault}"
             )
-    if routing.backend == klt_request.BATCH:
-        unknown = klt_request.unaccounted_units(
-            report, klt_request.prior_reports(request_path).values(), units=entries
-        )
+    if batch:
+        unknown = klt_request.unaccounted_units(report, priors, units=entries)
         if unknown:
             raise klt_request.KltReplayError(
                 f"{outdir}: {len(unknown)} deck(s) reused from an earlier submission are in no "
@@ -1575,6 +1596,8 @@ def analyse_tuple(
         )
     sigmas = [r["stats"]["sigma_1_s"] for r in runs]
     a_interval = jitter.mean_interval([r["stats"]["a"] for r in runs])
+    if len(runs) < 2:  # one trial has a mean and no interval
+        a_interval.update(sd=None, se=None, t=None, lo=None, hi=None)
     pooled_sigma1_sq = math.fsum(s * s for s in sigmas) / len(sigmas)
     pooled = {
         k: math.fsum(r["stats"]["sigma_k_s"][k] ** 2 for r in runs) / len(runs)
@@ -1907,6 +1930,20 @@ def rings_for(a: float, r: dict) -> float:
     return jitter.RAW_RATE_FLOOR_HZ / window["f_s_max_ring_hz"]
 
 
+def _rings_interval(r: dict) -> list | None:
+    """Tuple ``r``'s ring counts at the upper and the lower end of its
+    interval of ``a`` (``None`` for a count without bound), or ``None`` when
+    a single trial gave no interval."""
+    lo, hi = r["a"]["lo"], r["a"]["hi"]
+    if lo is None:
+        return None
+    return [math.ceil(rings_for(hi, r)), math.ceil(rings_for(lo, r)) if lo > 0 else None]
+
+
+def _interval_text(a: dict) -> str:
+    return "unavailable" if a["lo"] is None else f"[{a['lo']:.2f}, {a['hi']:.2f}]"
+
+
 def binding_summary(results: list[dict]) -> dict | None:
     """Which measured tuple needs the most rings, and what could displace it:
     the tuples whose own 95 % interval of ``a`` reaches the binding tuple's
@@ -1925,10 +1962,7 @@ def binding_summary(results: list[dict]) -> dict | None:
         "passes_every_check": top in passing,
         "rings_exact": needed[top["tuple"]],
         "rings": math.ceil(needed[top["tuple"]]),
-        "rings_interval": [
-            math.ceil(rings_for(top["a"]["hi"], top)),
-            math.ceil(rings_for(top["a"]["lo"], top)) if top["a"]["lo"] > 0 else None,
-        ],
+        "rings_interval": _rings_interval(top),
         "expected": next(
             (
                 {"tuple": r["tuple"], "rings_exact": needed[r["tuple"]]}
@@ -1940,8 +1974,11 @@ def binding_summary(results: list[dict]) -> dict | None:
         "within_interval": [
             r["tuple"]
             for r in measured
-            if r is not top and rings_for(r["a"]["lo"], r) >= needed[top["tuple"]]
+            if r is not top
+            and r["a"]["lo"] is not None
+            and rings_for(r["a"]["lo"], r) >= needed[top["tuple"]]
         ],
+        "no_interval": [r["tuple"] for r in measured if r["a"]["lo"] is None],
         "binding_among_passing": top_passing["tuple"] if top_passing else None,
         "not_measured": [r["tuple"] for r in results if r.get("failed")],
     }
@@ -2816,11 +2853,17 @@ def render_grid(results: list[dict], binding: dict | None, time: dict | None) ->
         lines.append("- **Binding tuple**: none, no tuple was measured")
     else:
         top = by_name[binding["tuple"]]
-        low, high = binding["rings_interval"]
+        if binding["rings_interval"] is None:
+            span = "no interval: one trial"
+        else:
+            low, high = binding["rings_interval"]
+            span = (
+                f"{low} to {high if high is not None else 'unbounded'} over the 95 % interval "
+                "of `a`"
+            )
         lines.append(
             f"- **Binding tuple (most rings)**: {_point(top)}, **{binding['rings']} rings** "
-            f"({binding['rings_exact']:.2f} before rounding up; {low} to "
-            f"{high if high is not None else 'unbounded'} over the 95 % interval of `a`) for the "
+            f"({binding['rings_exact']:.2f} before rounding up; {span}) for the "
             "8.0 MHz raw floor at one ring's measured power. "
             + (
                 "This is the tuple the spec expects to bind"
@@ -2851,6 +2894,13 @@ def render_grid(results: list[dict], binding: dict | None, time: dict | None) ->
                 f"maximum: {named(near)}."
                 if near
                 else "no other tuple reaches its count within its own 95 % interval of `a`."
+                if not binding["no_interval"]
+                else "not resolved."
+            )
+            + (
+                f" {len(binding['no_interval'])} tuple(s) had one trial and so no interval."
+                if binding["no_interval"]
+                else ""
             )
         )
     lines.append(
@@ -2892,12 +2942,17 @@ def render_grid(results: list[dict], binding: dict | None, time: dict | None) ->
             continue
         a, p = r["a"], r["pooled"]
         bad = [c["name"] for c in r["checks"] if not c["pass"]]
-        high = math.ceil(rings_for(a["lo"], r)) if a["lo"] > 0 else "unbounded"
+        span = _rings_interval(r)
+        over = (
+            "no interval"
+            if span is None
+            else f"{span[0]} to {span[1] if span[1] is not None else 'unbounded'}"
+        )
         mark = " **(binding)**" if binding and r["tuple"] == binding["tuple"] else ""
         lines.append(
-            f"| {_point(r)}{mark} | {a['mean']:.2f} | [{a['lo']:.2f}, {a['hi']:.2f}] | "
+            f"| {_point(r)}{mark} | {a['mean']:.2f} | {_interval_text(a)} | "
             f"{_fj(p['e_cycle_j'])} | {_ps(p['period_s'])} | {r['planning']['rings_needed']} "
-            f"[{math.ceil(rings_for(a['hi'], r))} to {high}] | "
+            f"[{over}] | "
             f"{rings_for(a['mean'], r):.2f} | "
             + ("pass" if not bad else "**FAIL** " + ", ".join(f"`{n}`" for n in bad))
             + " |"
@@ -2923,9 +2978,18 @@ def render_evidence(
     from . import HARNESS_VERSION
 
     everything, results = results, [r for r in results if not r.get("failed")]
+    # A tuple that failed calibration never had its start-up decks submitted.
+    no_startup = [r for r in everything if r.get("failed") and r["failed"]["phase"] == "cal"]
+    started_at = (
+        f"at {len(everything) - len(no_startup)} of {len(everything)} tuples (not at "
+        + ", ".join(_point(r) for r in no_startup)
+        + ", where calibration failed)"
+        if no_startup
+        else "at every tuple"
+    )
     startup_lines = (
         [
-            "- **Start-up**: at every tuple the ring also ran with no `.ic`, its supply "
+            f"- **Start-up**: {started_at} the ring also ran with no `.ic`, its supply "
             "ramping up from 0 V, noise-free and with the calibrated noise; the trials "
             "themselves keep the `.ic` every earlier record used, and their transient holds "
             f"{results[0]['startup']['periods_target']:g} periods after the start-up skip "
@@ -2981,7 +3045,7 @@ def render_evidence(
         inside = "**inside**" if pl["floor_inside"] else "**outside**"
         lines.append(
             f"| `{r['corner']}` / {r['temp_c']:g} C / {r['vdd']:.2f} V | {a['mean']:.2f} | "
-            f"[{a['lo']:.2f}, {a['hi']:.2f}] | {_fj(p['e_cycle_j'])} | {_uw(p['power_w'])} | "
+            f"{_interval_text(a)} | {_fj(p['e_cycle_j'])} | {_uw(p['power_w'])} | "
             f"{_ps(p['period_s'])} | {_ps(p['sigma_1_s'])} | {_sci(p['kappa2_s'], 2)} | "
             f"{a['n']} | {worst:.3f} | {_sci(r['control']['stats']['sigma_1_s'], 2)} | "
             f"{_start_cell(r.get('startup'))} | "
@@ -3152,8 +3216,8 @@ def _tuple_lines(r: dict) -> list[str]:
         + ")"
     )
     out.append(
-        f"- **Result**: `a` = {r['a']['mean']:.2f}, 95 % interval [{r['a']['lo']:.2f}, "
-        f"{r['a']['hi']:.2f}] over {r['a']['n']} trials; `E_cycle` = {_fj(p['e_cycle_j'])}; "
+        f"- **Result**: `a` = {r['a']['mean']:.2f}, 95 % interval {_interval_text(r['a'])} "
+        f"over {r['a']['n']} trial{'' if r['a']['n'] == 1 else 's'}; `E_cycle` = {_fj(p['e_cycle_j'])}; "
         f"ring power {_uw(p['power_w'])}; period {_ps(p['period_s'])}; `sigma_1` "
         f"{_ps(p['sigma_1_s'])}; `kappa^2` {_sci(p['kappa2_s'])} s; pooled `sigma_k` "
         + ", ".join(f"k={k}: {_ps(math.sqrt(v))}" for k, v in p["sigma_k_sq_s2"].items())
@@ -3235,7 +3299,7 @@ def format_report(report: dict) -> str:
                 continue
             p = r["pooled"]
             lines.append(
-                f"  {r['tuple']:<16} a={r['a']['mean']:.2f} [{r['a']['lo']:.2f}, {r['a']['hi']:.2f}] "
+                f"  {r['tuple']:<16} a={r['a']['mean']:.2f} {_interval_text(r['a'])} "
                 f"E_cycle={_fj(p['e_cycle_j'])} P={_uw(p['power_w'])} T0={_ps(p['period_s'])} "
                 f"sigma1={_ps(p['sigma_1_s'])} floor "
                 f"{'inside' if r['planning']['floor_inside'] else 'outside'}"
