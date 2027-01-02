@@ -957,12 +957,12 @@ def _stage_klt(
     return staged, units, request
 
 
-def _grade_klt(jobs, staged, units, report, outdir, dispatch, *, timeout_s):
+def _grade_klt(jobs, staged, units, entries, outdir, dispatch, *, timeout_s):
     """Every unit of one ``klt sim`` report graded from the collected
     streams, the same whether the report was just submitted or read back."""
     out = []
     for job, deck, unit in zip(jobs, staged, units):
-        outcome = klt_request.read_unit(report, outdir, unit.id)
+        outcome = klt_request.read_unit(entries, outdir, unit.id)
         if outcome is None:
             result = runner.PointResult(
                 point=job.point,
@@ -1050,8 +1050,9 @@ def run_klt(
         **local_pdk,
     )
     dispatch = klt_request.dispatch_record(routing, report, capacity_wait_s=wait)
+    entries = klt_request.units_by_id(report)
     return (
-        _grade_klt(jobs, staged, units, report, outdir, dispatch, timeout_s=timeout_s),
+        _grade_klt(jobs, staged, units, entries, outdir, dispatch, timeout_s=timeout_s),
         dispatch,
     )
 
@@ -1106,7 +1107,7 @@ def replay_klt(
         capacity_wait_s=_retained_capacity_wait(request_path),
     )
     with tempfile.TemporaryDirectory(prefix="klt-replay-") as scratch:
-        _, _, request = stage(Path(scratch))
+        staged, _, request = stage(Path(scratch))
         if (
             request_path.is_file()
             and request_path.read_text() != klt_request.request_text(request)
@@ -1131,11 +1132,11 @@ def replay_klt(
     report = klt_request.retained_report(request_path, [job.point.corner_id for job in jobs])
     if report is None:
         return None
-    staged, units, _ = stage(workdir)
+    entries = klt_request.units_by_id(report)
     outdir = workdir / klt_request.ARTIFACTS_DIRNAME
     for job, deck in zip(jobs, staged):
         fault = klt_request.replay_fault(
-            report, outdir, job.point.corner_id, deck_sha256=deck.deck_sha256, deck_dir=workdir,
+            entries, outdir, job.point.corner_id, deck_sha256=deck.deck_sha256, deck_dir=workdir,
             include=f"{testbench_mod.FROZEN_DIRNAME}/{job.tb.netlist.name}",
         )
         if fault:
@@ -1144,7 +1145,7 @@ def replay_klt(
             )
     if routing.backend == klt_request.BATCH:
         unknown = klt_request.unaccounted_units(
-            report, klt_request.prior_reports(request_path).values()
+            report, klt_request.prior_reports(request_path).values(), units=entries
         )
         if unknown:
             raise klt_request.KltReplayError(
@@ -1153,12 +1154,13 @@ def replay_klt(
                 f"{', ...' if len(unknown) > 3 else ''}); keep that submission's report as "
                 f"klt-report-prior-<n>.json beside {request_path.name}"
             )
+    staged, units, _ = stage(workdir)
     dispatch = klt_request.dispatch_record(
         routing, report, capacity_wait_s=request["batch"]["capacity_wait_s"]
     )
     dispatch["replayed"] = True
     return (
-        _grade_klt(jobs, staged, units, report, outdir, dispatch, timeout_s=timeout_s),
+        _grade_klt(jobs, staged, units, entries, outdir, dispatch, timeout_s=timeout_s),
         dispatch,
     )
 
@@ -1421,8 +1423,10 @@ def startup_summary(
         t for t in entropy_mod.crossing_times(time_s, voltage_v, vdd / 2) if t >= ramp_s
     ]
     after = [v for t, v in zip(time_s, voltage_v) if t >= ramp_s]
-    high = max(after) / vdd if after else 0.0
-    low = min(after) / vdd if after else 0.0
+    if len(after) < 2:
+        raise jitter.TraceError("truncated start-up waveform: need two samples at or after the ramp")
+    high = max(after) / vdd
+    low = min(after) / vdd
     rail_to_rail = high >= high_fraction and low <= low_fraction
     half = len(edges) // 2
     period = (edges[-1] - edges[half]) / (len(edges) - 1 - half) if len(edges) >= 4 else None
@@ -1452,14 +1456,24 @@ def startup_result(bench: Bench, outcome: DeckOutcome) -> dict:
         "error": None,
     }
     if outcome.result.status != "ok":
-        summary["error"] = outcome.result.message
+        summary["error"] = outcome.result.message or "no start-up result"
         return summary
-    rows = read_wrdata_pairs(outcome.files[WAVE_FILE])
-    summary.update(
-        startup_summary(
+    try:
+        rows = read_wrdata_pairs(outcome.files[WAVE_FILE])
+        # Allow for wrdata rounding the last timestamp to text.
+        stop = bench.startup_tstop_s
+        last = rows[-1][0] if rows else 0.0
+        if last < stop and not math.isclose(last, stop, rel_tol=1e-8):
+            raise jitter.TraceError(
+                f"truncated start-up waveform: ends at {last:g} s, expected {stop:g} s"
+            )
+        result = startup_summary(
             [r[0] for r in rows], [r[1] for r in rows], outcome.job.tup.vdd, bench.startup_ramp_s
         )
-    )
+    except ValueError as exc:
+        summary["error"] = str(exc)
+    else:
+        summary.update(result)
     return summary
 
 
@@ -1938,6 +1952,7 @@ def fleet_time(run: BenchRun) -> dict | None:
     state them, and the total in instance-hours.  The total is ``None`` when
     a job reported no time; the whole result is when no phase was a batch."""
     jobs = []
+    by_id = {}
     for dispatch in run.dispatches:
         if dispatch.get("resolved") != klt_request.BATCH:
             continue
@@ -1951,7 +1966,22 @@ def fleet_time(run: BenchRun) -> dict | None:
         times = klt_request.job_times(report) or [
             {"job_id": None, "instance_type": None, "elapsed_seconds": None}
         ]
-        jobs += [{"phase": dispatch["phase"], **job} for job in times]
+        for job in times:
+            # A split job can appear in both an earlier report and the
+            # finished one. Keep its furthest reported elapsed time once.
+            job_id = job["job_id"]
+            if job_id and job_id in by_id:
+                existing = by_id[job_id]
+                elapsed = job["elapsed_seconds"]
+                previous = existing["elapsed_seconds"]
+                if elapsed is not None and (previous is None or elapsed > previous):
+                    existing["elapsed_seconds"] = elapsed
+                existing["instance_type"] = existing["instance_type"] or job["instance_type"]
+                continue
+            entry = {"phase": dispatch["phase"], **job}
+            jobs.append(entry)
+            if job_id:
+                by_id[job_id] = entry
     if not jobs:
         return None
     unknown = [j for j in jobs if j["elapsed_seconds"] is None]
@@ -2084,6 +2114,7 @@ class BenchRun:
         no_write=False,
         tune: Callable | None = None,
         validate: Callable | None = None,
+        prepare_workspace: Callable | None = None,
         pdk_finder=sg13g2.find_sg13g2_pdk,
         osdi_support=None,
         ngspice_version=runner.ngspice_version,
@@ -2093,8 +2124,9 @@ class BenchRun:
         loaded bench's design netlists and ``tune`` is the bench's own
         adjustment of it. ``validate`` checks the selected configuration
         before the run acquires resources. An unknown tuple or a failed
-        validation raises. ``False`` ends the run here:
-        the report carries the usage error, the skip or the pin drift."""
+        validation raises. ``prepare_workspace`` checks campaign identity
+        before a record is reserved. ``False`` ends the run here with the
+        reason in the report."""
         report = self.report
         try:
             bench = load(self.experiment_dir / testbench_mod.TESTBENCH_DIRNAME / BENCH_FILENAME)
@@ -2154,11 +2186,6 @@ class BenchRun:
         if self.resume is not None and not Path(self.resume).is_dir():
             raise BenchError(f"--resume: {self.resume} is not a scratch workspace")
         self.record_id, self.bundle = None, None
-        if not no_write:
-            self.record_id, self.bundle = report_mod.reserve_record_id(
-                self.sim_dir.parent, self.experiment_dir, self.started, self.git
-            )
-            report["record_id"] = self.record_id
         self.workspace = (
             Path(self.resume)
             if self.resume is not None
@@ -2167,6 +2194,17 @@ class BenchRun:
         report["scratch_workspace"] = str(self.workspace)
         if self.resume is not None:
             report["resumed_from"] = str(self.workspace)
+        if prepare_workspace is not None:
+            try:
+                prepare_workspace(self)
+            except klt_request.KltReplayError as exc:
+                self.aborted(exc)
+                return False
+        if not no_write:
+            self.record_id, self.bundle = report_mod.reserve_record_id(
+                self.sim_dir.parent, self.experiment_dir, self.started, self.git
+            )
+            report["record_id"] = self.record_id
         report["started_utc"] = self.started.isoformat()
         return True
 
@@ -2176,6 +2214,7 @@ class BenchRun:
         the ``klt`` request and report.  A resumed run first replays the
         phase from a complete report the earlier run left in the workspace;
         only a phase without one is run."""
+        request_path = self.workspace / name / "klt" / klt_request.REQUEST_FILENAME
         replayed = None
         if self.resume is not None:
             replayed = replay_decks(
@@ -2194,14 +2233,10 @@ class BenchRun:
                 self.replayed.append(name)
             else:
                 self._refuse_another_grid(name, len(jobs))
-                # The phase runs again: what the refused submission left in
-                # its output directory (a partial report, unit trees of the
-                # shards that ran) is stale and must not be read as this
-                # run's.
-                shutil.rmtree(
-                    self.workspace / name / "klt" / klt_request.ARTIFACTS_DIRNAME,
-                    ignore_errors=True,
-                )
+                klt_request.preserve_attempt(request_path)
+                outdir = request_path.parent / klt_request.ARTIFACTS_DIRNAME
+                if outdir.exists():
+                    shutil.rmtree(outdir)
         outcomes, dispatch = replayed or self.run_decks(
             jobs,
             self.pdk,
@@ -2219,8 +2254,8 @@ class BenchRun:
             max_concurrent_jobs=self.max_concurrent_jobs,
             job_timeout_s=self.job_timeout_s,
         )
-        request_path = self.workspace / name / "klt" / klt_request.REQUEST_FILENAME
-        for prior, report in klt_request.prior_reports(request_path).items() if replayed else ():
+        priors = klt_request.prior_reports(request_path) if self.resume is not None else {}
+        for prior, report in priors.items():
             # The reports of this phase's earlier submissions: their jobs ran
             # decks of it, so they are recorded and held to the pins too.
             earlier = klt_request.dispatch_record(
@@ -2475,6 +2510,51 @@ def cli_main(
     return report["exit"]
 
 
+def _prepare_campaign(run: BenchRun) -> None:
+    """Pin the whole run before calibration. Later requests depend on earlier
+    measurements and may not even exist when a run is interrupted. A changed
+    fleet capacity wait is allowed, as in :func:`replay_klt`."""
+    bench = run.bench
+    path = run.workspace / "jitter-campaign.json"
+    settings = {
+        "grid": bench.grid,
+        "tuples": [t.name for t in bench.tuples],
+        "candidate": bench.candidate.name if bench.candidate else None,
+        "trials": bench.trials,
+        "backend": run.backend or klt_request.BATCH,  # every phase has at least three decks
+        "timeout_s": run.timeout_s,
+        "max_workers": run.max_workers,
+        "max_units_per_job": run.max_units_per_job,
+        "max_concurrent_jobs": run.max_concurrent_jobs,
+        "job_timeout_s": run.job_timeout_s,
+        "pdk": [run.pdk.variant, run.pdk.version],
+        "inputs": {
+            key: hashlib.sha256(getattr(bench, key).read_bytes()).hexdigest()
+            for key in ("source", "design", "cell_fragment", "ring_fragment", "startup_fragment")
+        },
+    }
+    if run.resume is None:
+        path.write_text(json.dumps(settings, indent=2) + "\n")
+        return
+    if run.backend == klt_request.LOCAL:
+        raise klt_request.KltReplayError(
+            "--resume requires fleet reports and cannot be used with --backend local"
+        )
+    try:
+        original = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        raise klt_request.KltReplayError(
+            f"{path}: cannot verify the original campaign ({exc})"
+        ) from exc
+    if not isinstance(original, dict):
+        raise klt_request.KltReplayError(f"{path}: invalid campaign settings")
+    changed = [k for k, v in settings.items() if k not in original or original[k] != v]
+    if changed:
+        raise klt_request.KltReplayError(
+            f"{path}: workspace is another campaign's (changed settings: {', '.join(changed)})"
+        )
+
+
 def run_bench(
     sim_dir: Path | None = None,
     workdir: Path | None = None,
@@ -2574,6 +2654,7 @@ def run_bench(
         tuples=tuples,
         no_write=no_write,
         tune=tune,
+        prepare_workspace=_prepare_campaign,
         pdk_finder=pdk_finder,
         osdi_support=osdi_support,
         ngspice_version=ngspice_version,
@@ -3007,7 +3088,7 @@ def phase_lines(dispatches) -> str:
             f"{dispatch.get('phase', '?')}: {execution}"
             + (" (replayed from the earlier run's report)" if dispatch.get("replayed") else "")
             + (
-                " (an earlier submission of this phase, whose finished decks were kept)"
+                " (an earlier submission of this phase)"
                 if dispatch.get("prior_report")
                 else ""
             )
@@ -3212,7 +3293,7 @@ def main(argv: list[str] | None = None) -> int:
             ),
             (
                 "--resume",
-                dict(default=None, help="the scratch workspace of an earlier run of the same "
+                dict(default=None, help="the scratch workspace of an earlier fleet run of the same "
                 "campaign: its finished phases are replayed, not run again"),
             ),
             (

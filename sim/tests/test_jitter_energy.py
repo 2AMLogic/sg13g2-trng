@@ -427,6 +427,9 @@ class StartUpTests(unittest.TestCase):
     def test_start_up_summary_refuses_a_broken_waveform(self):
         with self.assertRaises(jit.TraceError):
             bench_mod.startup_summary([0.0, 1e-9], [0.0], VDD, 5e-9)
+        for end in (1e-15, 5e-9):
+            with self.subTest(end=end), self.assertRaisesRegex(jit.TraceError, "after the ramp"):
+                bench_mod.startup_summary([0.0, end], [0.0, 0.6], VDD, 5e-9)
         with self.assertRaises(ValueError):
             bench_mod.startup_summary([0.0, 1e-9], [0.0, 0.0], VDD, -1.0)
 
@@ -1744,6 +1747,14 @@ class BindingTests(unittest.TestCase):
                 {"phase": "tran", "resolved": "batch"},
             ]
             self.assertEqual(bench_mod.fleet_time(run)["instance_hours"], 1.0)
+            # The final report can also list a shard from the first attempt.
+            previous = Path(tmp) / "tran" / "klt" / "klt-report-prior-1.json"
+            previous.write_text(json.dumps({"environment": {"remote": {
+                "split": True, "shards": [shard(1, None), shard(3, 900)],
+            }}}))
+            time = bench_mod.fleet_time(run)
+            self.assertEqual(time["instance_hours"], 1.0)
+            self.assertCountEqual([j["job_id"] for j in time["jobs"]], ["j1", "j2", "j3"])
             run.dispatches = [{"phase": "cal", "resolved": "local"}]
             self.assertIsNone(bench_mod.fleet_time(run))
 
@@ -2015,7 +2026,7 @@ class EndToEndTests(BenchCase):
             if "t_ramp" in tb.params:
                 # The output follows the supply to a level and stays there.
                 (Path(result.deck_path).parent / "wave.txt").write_text(
-                    f"0.000000000e+00 0.000000000e+00\n6.000000000e-08 {0.49 * point.vdd:.9e}\n"
+                    f"0 0\n5e-9 {0.49 * point.vdd:.9e}\n6e-8 {0.49 * point.vdd:.9e}\n"
                 )
             return result
 
@@ -2091,6 +2102,31 @@ class EndToEndTests(BenchCase):
         )
         self.assertGreater(report["tuples"][0]["a"]["mean"], 0.0)
         self.assertIn("**FAIL** `starts_unforced_with_noise`", self._record(report).read_text())
+
+    def test_a_truncated_startup_export_is_not_a_quiet_non_start(self):
+        healthy = _fake_run_point(2e-12, sense_sigma=math.sqrt(S1 / (2 * NT)))
+
+        def trace(tb, pdk, point, workdir, **kwargs):
+            result = healthy(tb, pdk, point, workdir, **kwargs)
+            if point.corner_id == f"tt-startup-{kind}_25c_1.20v":
+                (Path(workdir) / bench_mod.WAVE_FILE).write_text(
+                    f"0 0\n{end / 2} 0.58\n{end} 0.58\n"
+                )
+            return result
+
+        for kind, end in (("quiet", 1e-15), ("noise", 1e-15), ("quiet", 6e-9), ("quiet", 60e-9)):
+            with self.subTest(kind=kind, end=end):
+                report = self._run(grid="full", tuples="nominal", run_point=trace)
+                check = next(c for c in report["checks"] if c["name"] == "starts_unforced_with_noise")
+                if end == 60e-9:
+                    self.assertTrue(check["pass"])
+                    self.assertIn("noise-free the ring did not start", check["detail"])
+                    self.assertEqual(report["status"], "characterized")
+                else:
+                    self.assertFalse(check["pass"])
+                    self.assertIn("start-up", check["detail"])
+                    self.assertIn("truncated", check["detail"])
+                    self.assertEqual(report["status"], "fail")
 
     def test_a_resumed_phase_records_the_jobs_of_its_earlier_submission(self):
         scratch = self.root / "finished"
@@ -2258,7 +2294,9 @@ class ResumeTests(BenchCase):
         self.assertIn("KltReplayError", report.get("reason", ""))
         self.assertIn(reason, report["reason"])
         self.assertEqual(fleet.calls, [])
-        self.assertFalse(self._record(report).exists())
+        self.assertFalse(report.get("record"))
+        if "record_id" in report:
+            self.assertFalse(self._record(report).exists())
         self.assertEqual(self._files(workspace), before)
 
     @staticmethod
@@ -2274,9 +2312,93 @@ class ResumeTests(BenchCase):
 
     def test_a_finished_run_is_replayed_without_a_submission(self):
         workspace, fleet = self._finished(), RingFleet()
-        report = self._fleet_run(fleet, resume=workspace)
+        report = self._fleet_run(fleet, resume=workspace, capacity_wait_s=2700)
         self.assertEqual(report["status"], "characterized", report.get("reason"))
         self.assertEqual(fleet.calls, [])
+
+    def test_a_local_workspace_cannot_supply_old_outputs_to_a_new_run(self):
+        workspace = self._finished(backend="local")
+        local = mock.Mock(side_effect=AssertionError("started a local deck"))
+        for candidate in ("l050-3s", "l050-3s-ob"):
+            with self.subTest(candidate=candidate):
+                self._refused(
+                    workspace, "local", backend="local", candidate=candidate, run_point=local
+                )
+        local.assert_not_called()
+        self._refused(workspace, "backend")
+
+    def test_duplicate_ids_cannot_hide_a_changed_stream(self):
+        workspace = self._finished()
+        path = self._report_path(workspace)
+        unit = "tt_25c_1.20v_seed1"
+        stdout = path.parent / unit / "stdout.bin"
+        stdout.write_text(stdout.read_text().replace("9.3e-06", "1.7e-05"))
+        self._edit(path, lambda r: r["units"].append({"id": unit, "timed_out": True}))
+        self._refused(workspace, f"duplicate unit id {unit}")
+
+    def test_campaign_options_are_checked_before_an_incomplete_phase_runs(self):
+        workspace = self._finished()
+        self._edit(self._report_path(workspace, "cal"), lambda r: r["units"].pop())
+        with mock.patch.object(
+            report_mod, "reserve_record_id", side_effect=AssertionError("reserved")
+        ):
+            for key, value in (
+                ("trials", 9), ("timeout_s", 17), ("max_workers", 3),
+                ("max_units_per_job", 8), ("job_timeout_s", 600),
+            ):
+                with self.subTest(option=key):
+                    self._refused(workspace, key, **{key: value})
+            # Even an input used only after calibration must be checked now.
+            ring = self.sim / bench_mod.EXPERIMENT / "testbench" / "ring.sp"
+            ring.write_text(ring.read_text() + "\n")
+            self._refused(workspace, "inputs")
+            (workspace / "jitter-campaign.json").unlink()
+            self._refused(workspace, "cannot verify the original campaign")
+
+    def test_retry_preserves_distinct_jobs_and_their_elapsed_time(self):
+        workspace = self._finished()
+        for phase in ("cal", "sense-a", "tran"):
+            self._edit(
+                self._report_path(workspace, phase),
+                lambda r: r["environment"]["remote"].update(job_id=phase, elapsed_seconds=900),
+            )
+        path = self._report_path(workspace)
+        self._edit(path, lambda r: r["units"].pop())
+        partial = path.read_bytes()
+        prior = path.parent.parent / "klt-report-prior-1.json"
+
+        fleet = RingFleet()
+
+        def retry(request_path, **kwargs):
+            report = fleet(request_path, **kwargs)
+            report["environment"]["remote"].update(job_id="replacement", elapsed_seconds=900)
+            path.write_text(json.dumps(report))
+            return report
+
+        report = self._fleet_run(retry, resume=workspace)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        self.assertEqual(len(fleet.calls), 1)
+        time = report["fleet_time"]
+        self.assertEqual(time["instance_hours"], 1.0)
+        self.assertCountEqual(
+            [j["job_id"] for j in time["jobs"]], ["cal", "sense-a", "tran", "replacement"]
+        )
+        self.assertEqual(prior.read_bytes(), partial)
+        self.assertIn("1.00 over 4 fleet job(s)", self._record(report).read_text())
+
+        # A second incomplete attempt has no elapsed time and must not
+        # overwrite the saved first attempt.
+        self._edit(path, lambda r: r["units"].pop())
+        self._edit(path, lambda r: r["environment"]["remote"].pop("elapsed_seconds"))
+        partial = path.read_bytes()
+        report = self._fleet_run(RingFleet(), resume=workspace)
+        self.assertEqual(report["status"], "characterized", report.get("reason"))
+        time = report["fleet_time"]
+        self.assertIsNone(time["instance_hours"])
+        self.assertEqual((time["known_instance_hours"], time["unknown_jobs"]), (0.75, 2))
+        units = self.sim / bench_mod.EXPERIMENT / "corners" / report["record_id"] / "units"
+        self.assertEqual((units / "tran-klt-report-prior-2.json").read_bytes(), partial)
+        self.assertIn("at least 0.75", self._record(report).read_text())
 
     def test_a_file_the_report_does_not_describe_is_not_graded(self):
         workspace = self._finished()
@@ -2301,14 +2423,22 @@ class ResumeTests(BenchCase):
 
     def test_another_campaign_is_refused_before_the_workspace_changes(self):
         workspace = self._finished()
-        self._refused(workspace, "request is not this phase's", tuples=None)
-        self._refused(workspace, "file is not this phase's", candidate="l050-3s-ob")
+        self._refused(workspace, "tuples", tuples=None)
+        self._refused(workspace, "candidate", candidate="l050-3s-ob")
         self._refused(workspace, "workspace is another campaign's", grid="fixed")
-        self._refused(workspace, "backend of the earlier run", backend="local")
+        self._refused(workspace, "backend local", backend="local")
         # Nor does an incomplete report let another campaign clear it.
         self._edit(self._report_path(workspace, "cal"), lambda r: r["units"].pop())
-        self._refused(workspace, "request is not this phase's", tuples=None)
-        self._refused(workspace, "file is not this phase's", candidate="l050-3s-ob")
+        self._refused(workspace, "tuples", tuples=None)
+        self._refused(workspace, "candidate", candidate="l050-3s-ob")
+        # Matching settings still require the actual staged files to agree.
+        directory = workspace / "cal" / "klt"
+        deck = next(directory.glob("*.spice"))
+        deck.write_text(deck.read_text() + "\n")
+        self._refused(workspace, "file is not this phase's")
+        request = directory / klt_request.REQUEST_FILENAME
+        self._edit(request, lambda r: r["decks"].pop())
+        self._refused(workspace, "request is not this phase's")
 
     def _lose_a_job(self, workspace):
         """Rewrite the trial phase as two submissions: of the first one's two
@@ -2366,6 +2496,41 @@ class ResumeTests(BenchCase):
         self.assertFalse(self._record(report).exists())
         report = self._fleet_run(RingFleet(), resume=workspace, allow_toolchain_drift=True)
         self.assertFalse(report["toolchain"]["conforms"])
+
+    def test_reuse_counts_and_the_originating_inputs_must_agree(self):
+        workspace = self._finished()
+        prior = self._lose_a_job(workspace)
+        final = self._report_path(workspace)
+        original = prior.read_bytes()
+        for field in ("include_sha256", "input_sha256"):
+            with self.subTest(field=field):
+                self._edit(prior, lambda r: r["units"][0].update({field: {"wrong.sp": "0" * 64}}))
+                self._refused(workspace, "1 deck(s) reused")
+                prior.write_bytes(original)
+        self._edit(prior, lambda r: r["units"].append(r["units"][0]))
+        self._refused(workspace, "duplicate unit id")
+        prior.unlink()
+
+        def remove_ids(report):
+            report["environment"]["resume"].pop("resumed_ids")
+            for unit in report["units"]:
+                unit.pop("resumed")
+
+        self._edit(final, remove_ids)
+        self._refused(workspace, "resumed_units")
+
+    def test_reuse_ids_and_flags_cannot_disagree(self):
+        report = {
+            "environment": {"resume": {"resumed_ids": ["u"], "resumed_units": 1}},
+            "units": [{"id": "u", "resumed": False}],
+        }
+        with self.assertRaisesRegex(klt_request.KltReplayError, "resumed_ids"):
+            klt_request.unaccounted_units(report, [])
+        report["units"][0].pop("resumed")
+        self.assertEqual(klt_request.unaccounted_units(report, []), ["u"])
+        report["environment"]["resume"].pop("resumed_ids")
+        report["units"][0]["resumed"] = True
+        self.assertEqual(klt_request.unaccounted_units(report, []), ["u"])
 
     def test_the_committed_resubmission_accounts_for_every_reused_deck(self):
         units = (

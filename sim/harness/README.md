@@ -702,33 +702,46 @@ have no first-record reference. What differs from the default:
   most, says whether it is the spec's expected `mos_ss` / 125 C / 1.08 V,
   and lists the tuples whose own 95 % interval of `a` reaches the same count
   and any tuple that was not measured.
-- It states the instance-hours: the sum of each fleet job's
-  `elapsed_seconds` in the retained `klt` reports, which leaves out instance
-  boot and any launch a Spot reclaim ended.
+- The record sums `elapsed_seconds` once per fleet job ID across all
+  attempts, including interrupted phases. If a job reported no time, the
+  record gives a lower bound. The runner's clock excludes instance boot
+  and any launch a Spot reclaim ended.
 
 `--max-units-per-job N` splits a phase into fleet jobs of at most `N` decks
 and `--max-concurrent-jobs K` keeps at most `K` of them in flight.
 `klt sim` bounds a job by the sum of its decks' timeouts and refuses a split
 job whose bound exceeds the fleet's whole-job ceiling (3600 s);
 `--job-timeout-s` states the real bound of a job that runs `--max-workers`
-decks side by side. `--resume WORKSPACE` continues a run that was refused or
-interrupted from its scratch workspace, as the sampler-mismatch campaign's
-does (below): pass the same options, and every phase with a complete report
-there is replayed instead of submitted again. When only some decks of a split
-phase were lost (a Spot reclaim), finish it with `klt sim <request> --resume`
-in the phase's own output directory, which runs the unfinished decks alone,
-and keep the first submission's report as `klt-report-prior-1.json` beside
-the phase's request: the resumed run then lists those jobs too, holds their
-workers to the PDK pin, counts their time and keeps the report in the bundle.
-Every reused deck must be in such a report with the same deck, stream and
-output digests, or the run is refused. A job that supplied results and names
-no PDK counts as an unknown release; only a job whose every deck came back
-without a run is exempt from the pin.
+decks side by side.
+
+**Resuming a fleet run.** Pass `--resume WORKSPACE` and the original
+campaign options. You can change `--capacity-wait-s`. Before reserving a
+record or submitting work, the bench compares the grid, tuple selection,
+candidate, trial count, backend, timeouts, worker and job limits, PDK and
+bench input hashes with `jitter-campaign.json` in the scratch workspace.
+Start a fresh run for `--backend local` or for an older workspace without
+that file.
+
+The bench replays complete reports. Before retrying an incomplete phase,
+it saves the partial report beside the request as `klt-report-prior-N.json`
+and clears the old outputs. The bundle includes these earlier reports.
+To rerun only the unfinished decks after a Spot reclaim, save the first
+report as `klt-report-prior-1.json` beside the request **before** running
+`klt sim <request> --resume` in the phase's own output directory.
+
+Each unit ID must be unique in its report. The reuse count must agree with
+the identified units. Each reused unit must match its originating job's
+deck, stimulus, input, stream and output digests. A job that supplied
+results and names no PDK counts as an unknown release. Only a job whose
+every deck came back without a run is exempt from the pin.
 
 A tuple with an unusable trace (an empty noise export, a sense trace with no
 noise, trials with no jitter) is recorded as failed and the other tuples go
-on. `starts_unforced_with_noise` also fails when either start-up deck gave no
-result; a noise-free ring that ran and did not start is only reported.
+on. Both start-up decks must supply a trace with at least two samples at
+or after the ramp and reach `startup_tstop_s`. A missing or truncated trace
+fails `starts_unforced_with_noise`. A complete noise-free trace with no
+crossings records a ring that did not start and leaves that check to the
+noisy deck.
 
 The `committed` candidate carries `control`, the first record's account,
 stated before the sweep runs: `a` with its 95 % interval, `E_cycle`, the

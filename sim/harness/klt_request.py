@@ -77,9 +77,8 @@ DEFAULT_CAPACITY_WAIT_S = 600
 REQUEST_FILENAME = "klt-request.json"
 REPORT_FILENAME = "klt-report.json"
 
-#: The reports of a phase's earlier submissions, kept beside its request when
-#: ``klt sim --resume`` finished it: the reused decks' own fleet jobs are
-#: named only there.
+#: Reports saved beside a phase's request before retrying it or finishing
+#: it with ``klt sim --resume``. They can be the only record of earlier jobs.
 PRIOR_REPORTS = "klt-report-prior-*.json"
 
 #: The ``.spiceinit`` lines every request declares (``options.ngspice_init``):
@@ -116,11 +115,7 @@ class KltSimError(RuntimeError):
 
 
 class KltReplayError(KltSimError):
-    """What an earlier run retained cannot be replayed as this phase's: it is
-    another request (another campaign, timeout or job cap), a file is not the
-    one the report describes, or a reused deck's job is not accounted for.
-    Raised only by a resumed run; the phase submitted nothing and its
-    retained files are untouched."""
+    """A report is ambiguous or cannot be replayed as this phase's."""
 
     def __init__(self, message: str) -> None:
         super().__init__(message, code=0)
@@ -484,7 +479,7 @@ def job_times(report: dict | None) -> list[dict]:
             {
                 "job_id": job.get("job_id"),
                 "instance_type": job.get("instance_type"),
-                "elapsed_seconds": float(elapsed) if _is_number(elapsed) else None,
+                "elapsed_seconds": float(elapsed) if _is_number(elapsed) and elapsed >= 0 else None,
             }
         )
     return out
@@ -556,11 +551,25 @@ def _stream(outdir: Path, ref: object) -> str:
     return data.decode("utf-8", errors="replace")
 
 
-def read_unit(report: dict, outdir, unit_id: str) -> UnitOutcome | None:
+def units_by_id(report: dict) -> dict[str, dict]:
+    """Index a report once. A repeated ID makes its results ambiguous,
+    even when one of the entries is a timeout."""
+    entries = {}
+    for unit in report.get("units") or []:
+        if not isinstance(unit, dict) or not isinstance(unit.get("id"), str) or not unit["id"]:
+            raise KltReplayError("invalid unit id in klt report")
+        unit_id = unit["id"]
+        if unit_id in entries:
+            raise KltReplayError(f"duplicate unit id {unit_id} in klt report")
+        entries[unit_id] = unit
+    return entries
+
+
+def read_unit(entries: dict[str, dict], outdir, unit_id: str) -> UnitOutcome | None:
     """One unit's report entry joined with its collected streams, or
     ``None`` when the report has no such unit (which the caller must treat
     as a point that did not run, never as a point to skip)."""
-    entry = next((u for u in report.get("units") or [] if u.get("id") == unit_id), None)
+    entry = entries.get(unit_id)
     if entry is None:
         return None
     outdir = Path(outdir)
@@ -593,12 +602,8 @@ def _ran(entry: object) -> bool:
     )
 
 
-def _units_by_id(report: dict) -> dict[str, dict]:
-    return {u["id"]: u for u in report.get("units") or [] if isinstance(u, dict) and "id" in u}
-
-
 def replay_fault(
-    report: dict, outdir, unit_id: str, *, deck_sha256: str, deck_dir, include: str
+    entries: dict[str, dict], outdir, unit_id: str, *, deck_sha256: str, deck_dir, include: str
 ) -> str:
     """Why one unit's collected files may not be graded in a replay, or
     ``""``.  A fresh report is read moments after ``klt`` collected the files
@@ -608,7 +613,7 @@ def replay_fault(
     streams and each delivered output.  A digest the report lacks is a fault
     too.  A unit whose engine gave no exit status is graded as an error
     whatever its files hold, so it has none."""
-    entry = _units_by_id(report).get(unit_id)
+    entry = entries.get(unit_id)
     if entry is None or entry.get("timed_out") or not _ran(entry):
         return ""
     stated = entry.get("deck_sha256")
@@ -645,26 +650,50 @@ def replay_fault(
     return ""
 
 
+def _earlier_report(path: Path) -> dict:
+    try:
+        report = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        raise KltReplayError(f"{path}: unreadable earlier report ({exc})") from exc
+    if not isinstance(report, dict):
+        raise KltReplayError(f"{path}: not a klt sim report")
+    return report
+
+
 def prior_reports(request_path) -> dict[str, dict]:
     """The reports of a phase's earlier submissions by file name, in order
     (:data:`PRIOR_REPORTS` beside the request)."""
-    out = {}
-    for path in sorted(Path(request_path).parent.glob(PRIOR_REPORTS)):
-        try:
-            report = json.loads(path.read_text())
-        except (OSError, ValueError) as exc:
-            raise KltReplayError(f"{path}: unreadable earlier report ({exc})") from exc
-        if not isinstance(report, dict):
-            raise KltReplayError(f"{path}: not a klt sim report")
-        out[path.name] = report
-    return out
+    return {
+        path.name: _earlier_report(path)
+        for path in sorted(Path(request_path).parent.glob(PRIOR_REPORTS))
+    }
+
+
+def preserve_attempt(request_path: Path) -> None:
+    """Save the incomplete report before replacing its outputs. The old
+    jobs still consumed fleet time even if every deck runs again."""
+    previous = prior_reports(request_path)
+    for report in previous.values():
+        _resumed(report, units_by_id(report))
+    path = request_path.parent / ARTIFACTS_DIRNAME / REPORT_FILENAME
+    if not path.is_file():
+        return
+    report = _earlier_report(path)
+    _resumed(report, units_by_id(report))
+    if report in previous.values():
+        return
+    n = 1
+    while f"klt-report-prior-{n}.json" in previous:
+        n += 1
+    with (request_path.parent / f"klt-report-prior-{n}.json").open("xb") as saved:
+        saved.write(path.read_bytes())
 
 
 def _remote(report: dict) -> dict:
     return (report.get("environment") or {}).get("remote") or {}
 
 
-def _job_units(report: dict) -> set[str]:
+def _job_units(report: dict, units: dict[str, dict], resumed: set[str]) -> set[str]:
     """The units a fleet job of ``report`` itself ran: the ones its shards
     list, or for a single job every unit not reused from before it."""
     remote = _remote(report)
@@ -677,35 +706,62 @@ def _job_units(report: dict) -> set[str]:
         }
     if not remote:
         return set()
-    return set(_units_by_id(report)) - _resumed(report)
+    return set(units) - resumed
 
 
-def _resumed(report: dict) -> set[str]:
+def _resumed(report: dict, units: dict[str, dict]) -> set[str]:
+    """Reconcile all the ways klt identifies reused units. An omitted
+    list or omitted flags can be recovered from the other representation,
+    but a count alone cannot identify the originating jobs."""
     resume = (report.get("environment") or {}).get("resume") or {}
-    return set(resume.get("resumed_ids") or []) | {
-        unit_id for unit_id, unit in _units_by_id(report).items() if unit.get("resumed")
-    }
+    if not isinstance(resume, dict):
+        raise KltReplayError("invalid resume metadata in klt report")
+    ids = resume.get("resumed_ids", [])
+    if not isinstance(ids, list) or any(not isinstance(i, str) or i not in units for i in ids):
+        raise KltReplayError("invalid or unknown resumed_ids in klt report")
+    reused = set(ids)
+    if len(reused) != len(ids):
+        raise KltReplayError("duplicate resumed_ids in klt report")
+    for unit_id, unit in units.items():
+        if "resumed" not in unit:
+            continue
+        if not isinstance(unit["resumed"], bool):
+            raise KltReplayError(f"invalid resumed flag for {unit_id}")
+        if "resumed_ids" in resume and unit["resumed"] != (unit_id in reused):
+            raise KltReplayError(f"resumed_ids disagree with the resumed flag for {unit_id}")
+        if unit["resumed"]:
+            reused.add(unit_id)
+    if "resumed_units" in resume:
+        count = resume["resumed_units"]
+        if type(count) is not int or count != len(reused):
+            raise KltReplayError(f"resumed_units={count!r} but identified {len(reused)} reused units")
+    return reused
 
 
-def unaccounted_units(report: dict, priors) -> list[str]:
+def unaccounted_units(report: dict, priors, *, units=None) -> list[str]:
     """The units ``report`` reuses from an earlier submission that no fleet
     job on hand is shown to have run: neither a shard the report still lists
     nor a job of one of the ``priors``, whose entry must state the same deck,
-    streams and outputs.  Their worker is unknown."""
-    same = ("deck_sha256", "stdout_sha256", "stderr_sha256", "output_sha256")
-    units = _units_by_id(report)
-    left = _resumed(report)
+    stimulus, inputs, streams and outputs. Their worker is unknown."""
+    same = (
+        "deck_sha256", "include_sha256", "input_sha256",
+        "stdout_sha256", "stderr_sha256", "output_sha256",
+    )
+    if units is None:
+        units = units_by_id(report)
+    left = _resumed(report, units)
     if _remote(report).get("split"):
-        left -= _job_units(report)
+        left -= _job_units(report, units, left)
     for prior in priors:
-        entries, ran = _units_by_id(prior), _job_units(prior)
+        entries = units_by_id(prior)
+        ran = _job_units(prior, entries, _resumed(prior, entries))
         left = {
             unit_id
             for unit_id in left
             if not (
                 unit_id in ran
                 and _ran(entries.get(unit_id))
-                and all(entries[unit_id].get(k) == units.get(unit_id, {}).get(k) for k in same)
+                and all(entries[unit_id].get(k) == units[unit_id].get(k) for k in same)
             )
         }
     return sorted(left)
@@ -716,7 +772,7 @@ def supplied_pdks(report: dict) -> list:
     results, ``None`` where such a job reports none.  A job is left out only
     when it reports no PDK and the report shows that none of its units ran
     (a Spot reclaim): there is no worker to hold then."""
-    units, remote = _units_by_id(report), _remote(report)
+    units, remote = units_by_id(report), _remote(report)
     shards = remote.get("shards")
     if remote.get("split") and isinstance(shards, list):
         jobs = [
@@ -725,7 +781,7 @@ def supplied_pdks(report: dict) -> list:
         ]
     else:
         pdk = (remote.get("worker_environment") or {}).get("pdk")
-        jobs = [(pdk if isinstance(pdk, dict) else None, set(units) - _resumed(report))]
+        jobs = [(pdk if isinstance(pdk, dict) else None, set(units) - _resumed(report, units))]
     return [
         pdk
         for pdk, ids in jobs
