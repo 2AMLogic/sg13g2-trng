@@ -25,7 +25,6 @@ nothing when a check of the run itself fails.  Exit 0 only when the verdict is
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import platform
@@ -79,10 +78,6 @@ UNPROVEN_BIT = re.compile(r"^\\(\S+?)_gold(?: \[(\d+)\])? ")
 NET = re.compile(r"(?:\\(\S+)|([A-Za-z_$][\w$]*))\s*(?:\[(\d+)\])?")
 OUTPUT = re.compile(r"^\s*output\s+(?:\[(\d+):(\d+)\]\s+)?(\w+)\s*;", re.M)
 Q_PIN = re.compile(r"\.Q\(([^)]*)\)")
-
-
-def sha256_file(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _bit(name: str, index: object) -> str:
@@ -196,7 +191,7 @@ def run_control(pin: str, name: str, build: Path) -> dict:
     entry = {
         "name": name,
         "edit": description,
-        "planted_netlist_sha256": sha256_file(planted),
+        "planted_netlist_sha256": gate_level.sha256_file(planted),
         "exit": exit_status,
         "status": (report or {}).get("status"),
         "unproven_bits": unproven_bits(Path(log).read_text(encoding="utf-8")) if log else [],
@@ -260,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
             "engine": report["engine"],
             "induction_depth": report["induction_depth"],
             "inputs": {
-                rel: sha256_file(REPO_ROOT / rel) for rel in (*RTL_SOURCES, NETLIST, REQUEST, REPORT)
+                rel: gate_level.sha256_file(REPO_ROOT / rel) for rel in (*RTL_SOURCES, NETLIST, REQUEST, REPORT)
             },
             "liberty_sha256": report["provenance"]["input"]["aux_content_hash"].removeprefix("sha256:"),
             "tools": {
