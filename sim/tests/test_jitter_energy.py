@@ -997,6 +997,83 @@ class DeckTests(unittest.TestCase):
             job.tb.claim,
         )
 
+    def _chain_jobs(self, bench):
+        """Every deck of every tuple's three phases, with nothing run."""
+        plans = [
+            bench_mod.TrialPlan(t, t, {}, {}, {}, 4e-7) for t in bench.tuples
+        ]
+        return [
+            j
+            for plan in plans
+            for j in (
+                *bench_mod.calibration_jobs(bench, plan.tup),
+                *bench_mod.sense_jobs(bench, plan.tup, 4e-7),
+                *bench_mod.trial_phase_jobs(bench, plan),
+            )
+        ]
+
+    def test_the_full_grid_is_45_unique_tuples_with_every_process_corner(self):
+        for name in (None, "l050-3s-ob", "l050-3s-puw030"):
+            with self.subTest(candidate=name):
+                bench = bench_mod.select_grid(self.bench, "full")
+                if name:
+                    bench = bench_mod.select_candidate(bench, name)
+                self.assertEqual(len(bench.tuples), 45)
+                self.assertEqual(len({t.name for t in bench.tuples}), 45)
+                expected = {
+                    (c, t, v)
+                    for c in ("tt", "ff", "ss", "fs", "sf")
+                    for t in (-40.0, 25.0, 125.0)
+                    for v in (1.08, 1.2, 1.32)
+                }
+                self.assertEqual({(t.corner, t.temp_c, t.vdd) for t in bench.tuples}, expected)
+                jobs = self._chain_jobs(bench)
+                ids = [j.point.corner_id for j in jobs]
+                # 4 calibration, 3 sense and start-up, 1 control, 8 trials, 1 sense.
+                self.assertEqual(len(ids), 45 * 17)
+                self.assertEqual(len(set(ids)), len(ids))
+                self.assertEqual(
+                    {(j.point.corner.name, j.point.temp_c, j.point.vdd)
+                     for j in jobs if j.kind == "trial"},
+                    expected,
+                )
+                self.assertEqual(
+                    {j.point.corner.sections for j in jobs if j.tup.corner in ("fs", "sf")},
+                    {("mos_fs",), ("mos_sf",)},
+                )
+                claims = {j.tb.claim for j in jobs}
+                self.assertEqual(len(claims), 1)
+                self.assertIn("at all 45 tuples of the analog grid;", claims.pop())
+                self.assertNotIn("three fixed tuples", bench_mod.scope_text(bench))
+                self.assertNotIn("45-point grid", bench_mod.scope_text(bench))
+
+    def test_the_full_grid_keeps_the_fixed_tuples_and_the_default_their_decks(self):
+        bench = bench_mod.select_grid(self.bench, "full")
+        by_name = {t.name: t for t in bench.tuples}
+        for tup in self.bench.tuples:
+            self.assertEqual(by_name[tup.name], tup)
+        default = bench_mod.select_grid(self.bench, "fixed")
+        self.assertIs(default, self.bench)
+        # The deck ids of the committed three-tuple records, name for name.
+        ids = {j.point.corner_id for j in self._chain_jobs(default)}
+        recorded = set()
+        for record in ("20261228-002950-843c4a1", "20261228-002948-843c4a1",
+                       "20261228-002954-843c4a1"):
+            units = SIM_DIR / bench_mod.EXPERIMENT / "corners" / record / "units"
+            recorded |= {path.stem for path in units.glob("*.spice")}
+        self.assertEqual(ids, recorded)
+
+    def test_a_grid_subset_and_an_unknown_grid_say_so(self):
+        full = bench_mod.select_grid(self.bench, "full")
+        some = dataclasses.replace(full, tuples=full.tuples[:4])
+        self.assertTrue(
+            bench_mod.tuples_phrase(some).startswith("4 of the 45 tuples of the analog grid (")
+        )
+        four_fixed = dataclasses.replace(self.bench, tuples=full.tuples[:4])
+        self.assertTrue(bench_mod.tuples_phrase(four_fixed).startswith("4 fixed tuples ("))
+        with self.assertRaises(bench_mod.BenchError):
+            bench_mod.select_grid(self.bench, "half")
+
     def test_a_worker_limit_is_staged_on_the_fleet_request(self):
         fleet = FakeFleet()
         jobs = bench_mod.startup_jobs(self.bench, self.tup, 4e-7)
@@ -1560,6 +1637,73 @@ class AnalysisTests(unittest.TestCase):
         self.assertIn("outside" if not result["planning"]["floor_inside"] else "inside", lines)
 
 
+class BindingTests(unittest.TestCase):
+    """Which tuple a full-grid record names, on results with known counts."""
+
+    @staticmethod
+    def _tuple(name, corner, temp_c, vdd, a, half, *, ok=True):
+        power, energy = 1e-5, 6e-15
+        return {
+            "tuple": name, "corner": corner, "temp_c": temp_c, "vdd": vdd,
+            "a": {"mean": a, "lo": a - half, "hi": a + half},
+            "pooled": {"e_cycle_j": energy, "power_w": power, "period_s": energy / power},
+            "planning": jit.planning_window(a, energy, temp_c + 273.15, power),
+            "checks": [{"name": "some_check", "pass": ok, "detail": ""}],
+        }
+
+    def test_the_most_rings_bind_and_the_near_and_unmeasured_ones_are_named(self):
+        tup = bench_mod.Tuple("lost", "fs", 125.0, 1.08, 1e-7)
+        results = [
+            self._tuple("slow_hot_low", "ss", 125.0, 1.08, 12.0, 0.1),
+            self._tuple("cold", "ss", -40.0, 1.08, 6.0, 0.5),
+            self._tuple("near", "sf", -40.0, 1.08, 6.2, 0.5, ok=False),
+            bench_mod.failed_tuple(tup, "cal", jit.TraceError("timed out")),
+        ]
+        b = bench_mod.binding_summary(results)
+        self.assertEqual((b["tuple"], b["is_expected"]), ("cold", False))
+        self.assertEqual(b["rings"], results[1]["planning"]["rings_needed"])
+        self.assertEqual(b["within_interval"], ["near"])
+        self.assertEqual(b["not_measured"], ["lost"])
+        self.assertEqual(b["expected"]["tuple"], "slow_hot_low")
+        text = "\n".join(bench_mod.render_grid(results, b, None))
+        self.assertIn("**not** the tuple the spec expects", text)
+        self.assertIn("could be the binding one", text)
+        # A failing tuple still binds by its number, and the record says so.
+        results[2] = self._tuple("near", "sf", -40.0, 1.08, 5.0, 0.1, ok=False)
+        b = bench_mod.binding_summary(results)
+        self.assertEqual((b["tuple"], b["binding_among_passing"]), ("near", "cold"))
+        self.assertIn("fails at least one bench check",
+                      "\n".join(bench_mod.render_grid(results, b, None)))
+        self.assertIsNone(bench_mod.binding_summary(results[3:]))
+
+    def test_instance_hours_add_up_every_job_and_never_guess(self):
+        shard = lambda i, s: {  # noqa: E731
+            "job_id": f"j{i}", "remote": {"instance_type": "m6i.4xlarge", "elapsed_seconds": s}
+        }
+        report = {"environment": {"remote": {"split": True, "shards": [shard(1, 1800), shard(2, 900)]}}}
+        self.assertEqual(
+            [j["elapsed_seconds"] for j in klt_request.job_times(report)], [1800.0, 900.0]
+        )
+        single = {"environment": {"remote": {"job_id": "j3", "elapsed_seconds": 900}}}
+        self.assertEqual(klt_request.job_times(single)[0]["job_id"], "j3")
+        self.assertEqual(klt_request.job_times({}), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            run = mock.Mock(workspace=Path(tmp), dispatches=[
+                {"phase": "cal", "resolved": "batch"}, {"phase": "tran", "resolved": "batch"},
+            ])
+            for phase, body in (("cal", single), ("tran", report)):
+                out = Path(tmp) / phase / "klt" / klt_request.ARTIFACTS_DIRNAME
+                out.mkdir(parents=True)
+                (out / klt_request.REPORT_FILENAME).write_text(json.dumps(body))
+            self.assertEqual(bench_mod.fleet_time(run)["instance_hours"], 1.0)
+            (Path(tmp) / "cal" / "klt" / "klt" / klt_request.REPORT_FILENAME).unlink()
+            time = bench_mod.fleet_time(run)
+            self.assertIsNone(time["instance_hours"])
+            self.assertEqual((time["known_instance_hours"], time["unknown_jobs"]), (0.75, 1))
+            run.dispatches = [{"phase": "cal", "resolved": "local"}]
+            self.assertIsNone(bench_mod.fleet_time(run))
+
+
 class EndToEndTests(unittest.TestCase):
     """The whole bench on a temporary copy of the experiment, with the
     simulator and the fleet injected."""
@@ -1693,6 +1837,63 @@ class EndToEndTests(unittest.TestCase):
             self.sim / bench_mod.EXPERIMENT / "records" / f"{report['record_id']}.md"
         ).read_text()
         self.assertIn("**FAIL**", text)
+
+    def test_a_full_grid_records_every_tuple_and_a_failed_one_as_failed(self):
+        healthy = _fake_run_point(2e-12, sense_sigma=math.sqrt(S1 / (2 * NT)))
+        phases = []
+        real = bench_mod.run_decks
+
+        def run_decks(jobs, *args, **kwargs):
+            phases.append(len(jobs))
+            return real(jobs, *args, **kwargs)
+
+        def one_bad_deck(tb, pdk, point, workdir, **kwargs):
+            result = healthy(tb, pdk, point, workdir, **kwargs)
+            # One calibration deck errors at one tuple; one trial of another
+            # comes back from a ring that stalled.
+            if point.corner_id == "fs-cal-pull_up-ac_125c_1.08v":
+                result.status, result.message = "error", "ngspice exited 1"
+            if point.corner_id == "sf_-40c_1.32v_seed1":
+                wave = _wave_text([0.0, 1.01e-9, 2.02e-9], 1.01e-9, point.vdd)
+                Path(result.deck_path).with_name(bench_mod.WAVE_FILE).write_text(wave)
+            return result
+
+        with mock.patch.object(bench_mod, "run_decks", run_decks):
+            report = self._run(
+                trials=1, grid="full", candidate="l050-3s", run_point=one_bad_deck,
+            )
+        # Three phases for the whole grid; the failed tuple leaves the later two.
+        self.assertEqual(phases, [45 * 4, 44 * 3, 44 * 3])
+        self.assertEqual((report["status"], report["exit"]), ("fail", bench_mod.EXIT_FAIL))
+        self.assertEqual(
+            [r["tuple"] for r in report["tuples"] if r.get("failed")],
+            ["fs_125c_1.08v", "sf_-40c_1.32v"],
+        )
+        self.assertEqual(len([c for c in report["checks"] if c["name"] == "tuple_measured"]), 2)
+        binding = report["binding"]
+        self.assertEqual(binding["not_measured"], ["fs_125c_1.08v", "sf_-40c_1.32v"])
+        experiment = self.sim / bench_mod.EXPERIMENT
+        text = (experiment / "records" / f"{report['record_id']}.md").read_text()
+        self.assertIn("**Status**: fail", text)
+        self.assertIn("at all 45 tuples of the analog grid;", text)
+        self.assertIn("all 45 combinations present", text)
+        self.assertNotIn("three fixed tuples", text)
+        self.assertNotIn("45-point grid", text)
+        self.assertIn("- **Binding tuple (most rings)**: `", text)
+        self.assertIn(
+            "- **Not measured**: `fs` / 125 C / 1.08 V, `sf` / -40 C / 1.32 V. No ring count", text
+        )
+        self.assertIn("- **Instance-hours**: none", text)
+        grid = text.split("### Rings needed across the grid")[1].split("### Summary per tuple")[0]
+        rows = [line.split("|")[1] for line in grid.splitlines() if line.startswith("| `")]
+        self.assertEqual((len(rows), len(set(rows))), (45, 45))
+        self.assertEqual(grid.count("**FAIL** `tuple_measured`"), 2)
+        self.assertIn("ngspice exited 1", text)
+        evidence = json.loads(
+            (experiment / "corners" / report["record_id"] / "evidence" / "jitter-energy.json")
+            .read_text()
+        )
+        self.assertEqual(len({r["tuple"] for r in evidence["tuples"]}), 45)
 
     def test_recorded_decks_include_their_stimulus_inside_the_bundle(self):
         report = self._run(trials=2)

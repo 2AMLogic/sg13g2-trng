@@ -232,6 +232,7 @@ def build_request(
     capacity_wait_s: float = DEFAULT_CAPACITY_WAIT_S,
     max_units_per_job: int | None = None,
     max_concurrent_jobs: int | None = None,
+    job_timeout_s: float | None = None,
 ) -> dict:
     """Compose one deck-list request for ``units`` (in order).
 
@@ -243,7 +244,11 @@ def build_request(
     balanced batch jobs of at most that many decks (a list that fits stays
     one job), so no job needs to outlive the fleet's whole-job ceiling;
     ``max_concurrent_jobs`` bounds the shard jobs in flight at once, so a
-    split waits for fleet capacity shard by shard.  Every request declares
+    split waits for fleet capacity shard by shard.  ``job_timeout_s`` states
+    one job's whole wall bound in place of ``klt``'s serial one (every deck's
+    timeout added up), which a job that runs its decks side by side does not
+    need; a capped list is refused when its bound exceeds the fleet's
+    whole-job ceiling.  Every request declares
     :data:`NGSPICE_INIT`, one OpenMP thread per worker.  Every refusable
     condition is refused here, before a request file exists.  A pure
     function: nothing is read or written.
@@ -280,6 +285,12 @@ def build_request(
         batch["max_concurrent_jobs"] = _positive_int(
             max_concurrent_jobs, "max_concurrent_jobs"
         )
+    if job_timeout_s is not None:
+        if not _is_number(job_timeout_s) or job_timeout_s <= 0:
+            raise ValueError(
+                f"job_timeout_s must be a positive number of seconds, got {job_timeout_s!r}"
+            )
+        batch["job_timeout_s"] = job_timeout_s
     return {
         "backend": BATCH,
         "models": {"pdk": pdk.variant},
@@ -441,6 +452,34 @@ def dispatch_record(
             worker_pdks=_shard_pdks(shards),
         )
     return record
+
+
+def job_times(report: dict | None) -> list[dict]:
+    """What each fleet job of one report says it ran for: ``job_id``,
+    ``instance_type`` and ``elapsed_seconds`` (the runner's clock, from its
+    start to its last status write: no boot, and no earlier launch a Spot
+    reclaim ended), one entry per shard of a split run.  A value the report
+    does not carry is ``None``, never a guess."""
+    remote = ((report or {}).get("environment") or {}).get("remote") or {}
+    shards = remote.get("shards")
+    jobs = []
+    if remote.get("split") and isinstance(shards, list):
+        for shard in shards:
+            if isinstance(shard, dict):
+                jobs.append({"job_id": shard.get("job_id"), **(shard.get("remote") or {})})
+    elif remote:
+        jobs.append(remote)
+    out = []
+    for job in jobs:
+        elapsed = job.get("elapsed_seconds")
+        out.append(
+            {
+                "job_id": job.get("job_id"),
+                "instance_type": job.get("instance_type"),
+                "elapsed_seconds": float(elapsed) if _is_number(elapsed) else None,
+            }
+        )
+    return out
 
 
 def _shard_pdks(shards) -> list:
