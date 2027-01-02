@@ -1700,6 +1700,13 @@ class BindingTests(unittest.TestCase):
             time = bench_mod.fleet_time(run)
             self.assertIsNone(time["instance_hours"])
             self.assertEqual((time["known_instance_hours"], time["unknown_jobs"]), (0.75, 1))
+            # An earlier submission of a phase counts beside the one that finished it.
+            (Path(tmp) / "tran" / "klt" / "klt-report-prior-1.json").write_text(json.dumps(single))
+            run.dispatches = [
+                {"phase": "tran", "resolved": "batch", "prior_report": "klt-report-prior-1.json"},
+                {"phase": "tran", "resolved": "batch"},
+            ]
+            self.assertEqual(bench_mod.fleet_time(run)["instance_hours"], 1.0)
             run.dispatches = [{"phase": "cal", "resolved": "local"}]
             self.assertIsNone(bench_mod.fleet_time(run))
 
@@ -1984,6 +1991,42 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("-- it needs a forced initial condition", text)
         self.assertIn("| no / no |", text)
         self.assertIn("(the unforced ring gave no period)", text)
+
+    def test_a_resumed_phase_records_the_jobs_of_its_earlier_submission(self):
+        scratch = self.root / "finished"
+        (scratch / "cal" / "klt").mkdir(parents=True)
+        shard = lambda i, version: {  # noqa: E731
+            "job_id": f"old-{i}",
+            "worker_pdk": {"install": {"version": version}} if version else None,
+        }
+        for version, drifted in (("0.3.0", False), ("0.2.0", True)):
+            prior = {"environment": {"engine_version": "47", "remote": {
+                "split": True, "shard_count": 2, "shards": [shard(1, version), shard(2, None)],
+            }}}
+            (scratch / "cal" / "klt" / "klt-report-prior-1.json").write_text(json.dumps(prior))
+            dispatch = {
+                "resolved": "batch", "source": "default", "requested": None, "replayed": True,
+                "job_id": "new", "engine_version": "47",
+                "worker_pdk": {"install": {"version": "0.3.0"}},
+            }
+            run = bench_mod.BenchRun(
+                bench_mod.EXPERIMENT, self.sim, None, error=jit.TraceError,
+                run_decks=None, timeout_s=1, resume=scratch,
+            )
+            run.workspace, run.bundle, run.pdk, run.hook = scratch, None, None, None
+            run.toolchain = {"pins": {"pdk_version": "0.3.0", "ngspice_min_major": 46}}
+            with (
+                self.subTest(version=version),
+                mock.patch.object(bench_mod, "replay_decks", return_value=([], dispatch)),
+            ):
+                run.phase("cal", [])
+                self.assertEqual(
+                    [d.get("job_ids") or d["job_id"] for d in run.dispatches],
+                    [["old-1", "old-2"], "new"],
+                )
+                self.assertEqual(run.drift_refused(), drifted)
+                self.assertIn("an earlier submission of this phase",
+                              bench_mod.phase_lines(run.dispatches))
 
     def test_worker_drift_in_an_earlier_phase_is_refused_or_recorded(self):
         real = bench_mod.run_decks

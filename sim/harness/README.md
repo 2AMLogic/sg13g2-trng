@@ -714,7 +714,12 @@ job whose bound exceeds the fleet's whole-job ceiling (3600 s);
 decks side by side. `--resume WORKSPACE` continues a run that was refused or
 interrupted from its scratch workspace, as the sampler-mismatch campaign's
 does (below): pass the same options, and every phase with a complete report
-there is replayed instead of submitted again.
+there is replayed instead of submitted again. When only some decks of a split
+phase were lost (a Spot reclaim), finish it with `klt sim <request> --resume`
+in the phase's own output directory, which runs the unfinished decks alone,
+and keep the first submission's report as `klt-report-prior-1.json` beside
+the phase's request: the resumed run then lists those jobs too, holds their
+workers to the PDK pin, counts their time and keeps the report in the bundle.
 
 The `committed` candidate carries `control`, the first record's account,
 stated before the sweep runs: `a` with its 95 % interval, `E_cycle`, the

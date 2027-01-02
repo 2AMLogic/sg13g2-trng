@@ -1868,9 +1868,11 @@ def fleet_time(run: BenchRun) -> dict | None:
     for dispatch in run.dispatches:
         if dispatch.get("resolved") != klt_request.BATCH:
             continue
+        directory = run.workspace / dispatch["phase"] / "klt"
         path = (
-            run.workspace / dispatch["phase"] / "klt"
-            / klt_request.ARTIFACTS_DIRNAME / klt_request.REPORT_FILENAME
+            directory / dispatch["prior_report"]
+            if dispatch.get("prior_report")
+            else directory / klt_request.ARTIFACTS_DIRNAME / klt_request.REPORT_FILENAME
         )
         report = json.loads(path.read_text()) if path.is_file() else None
         times = klt_request.job_times(report) or [
@@ -2141,10 +2143,30 @@ class BenchRun:
             max_concurrent_jobs=self.max_concurrent_jobs,
             job_timeout_s=self.job_timeout_s,
         )
+        for prior in self._prior_reports(name) if replayed else ():
+            # The reports of this phase's earlier submissions: their jobs ran
+            # decks of it, so they are recorded and held to the pins too.  A
+            # job that returned nothing has no worker to hold.
+            earlier = klt_request.dispatch_record(
+                klt_request.Routing(
+                    dispatch["resolved"], dispatch["source"], dispatch["requested"]
+                ),
+                json.loads(prior.read_text()),
+            )
+            if earlier.get("worker_pdks"):
+                earlier["worker_pdks"] = [pdk for pdk in earlier["worker_pdks"] if pdk]
+            self.dispatches.append({"phase": name, "prior_report": prior.name, **earlier})
         self.dispatches.append({"phase": name, **dispatch})
         if self.bundle is not None:
             self._retain_phase(name, outcomes)
         return outcomes
+
+    def _prior_reports(self, name: str) -> list[Path]:
+        """The ``klt`` reports of a phase's earlier submissions, when it took
+        more than one (a job lost to a Spot reclaim, its decks finished by
+        ``klt sim --resume``): ``klt-report-prior-<n>.json`` beside the
+        phase's request."""
+        return sorted((self.workspace / name / "klt").glob("klt-report-prior-*.json"))
 
     def _retain_phase(self, name: str, outcomes) -> None:
         units = self.bundle / "units"
@@ -2186,6 +2208,8 @@ class BenchRun:
             fleet_report = klt_dir / klt_request.REPORT_FILENAME
             if fleet_report.is_file():
                 shutil.copyfile(fleet_report, units / f"{name}-{klt_request.REPORT_FILENAME}")
+            for prior in self._prior_reports(name) if self.resume is not None else ():
+                shutil.copyfile(prior, units / f"{name}-{prior.name}")
 
     def aborted(self, exc: Exception) -> dict:
         """End the run on a phase that failed: the reason goes on the report
@@ -2892,6 +2916,11 @@ def phase_lines(dispatches) -> str:
         phases.append(
             f"{dispatch.get('phase', '?')}: {execution}"
             + (" (replayed from the earlier run's report)" if dispatch.get("replayed") else "")
+            + (
+                " (an earlier submission of this phase, whose finished decks were kept)"
+                if dispatch.get("prior_report")
+                else ""
+            )
         )
     return "; ".join(phases)
 
