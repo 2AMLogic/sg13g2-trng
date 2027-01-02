@@ -1472,7 +1472,7 @@ class CampaignTests(unittest.TestCase):
         pdk = bench_mod.sg13g2.find_sg13g2_pdk(self.sim)
         bench = bench_mod.load_bench(self.sim / bench_mod.EXPERIMENT / "testbench" / bench_mod.BENCH_FILENAME)
         tup = bench.tuples[0]
-        jobs = mm.reference_jobs(bench, bench.mismatch, tup, self.seeds + [68004], self.seeds[:2])
+        jobs = mm.reference_jobs(bench, tup, self.seeds + [68004], self.seeds[:2])
         self.assertEqual([j.group for j in jobs][:4], ["control", "n68001", "n68002", "d68001"])
         self.assertEqual([j.retain for j in jobs], [True] * 7)
         draw = jobs[3]
@@ -1495,7 +1495,7 @@ class CampaignTests(unittest.TestCase):
         negative = runner.compose_deck(jobs[1].tb, pdk, jobs[1].point, extra_subckts=hook, seed=68001)
         self.assertIn(".param s_mm=0", negative)
         seeds = self.seeds + [68004]
-        streams = mm.streams_for(bench, bench.mismatch, tup, {g: {} for g in ("control", "n68001")}, seeds, self.seeds[:2])
+        streams = mm.streams_for(bench.mismatch, tup, {g: {} for g in ("control", "n68001")}, seeds, self.seeds[:2])
         probe_jobs = bench_mod.sweep_jobs(bench, tup, "up", 4.67e-9, [24 * PS], "s1", corner=streams[0].corner, seed=None, mm=bench_mod.NOMINAL_MM, retain=False)
         draw_jobs = bench_mod.sweep_jobs(bench, tup, "up", 4.67e-9, [24 * PS], "s1", corner=streams[-1].corner, seed=68004, mm=mm.DRAW_MM, retain=False)
         self.assertEqual(probe_jobs[0].point.corner_id, "tt-s1-up-p0024_25c_1.20v")
